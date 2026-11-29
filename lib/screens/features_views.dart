@@ -706,12 +706,14 @@ class PrayerAutoSilentSection extends ConsumerWidget {
     final now = DateTime.now();
 
     const durations = [10, 15, 20, 25, 30];
+    const jumuahDurations = [0, 25, 30, 45, 60];
+    final bool useAdhanStart = settings.autoSilentStartRef == 'adhan';
 
     String? silentWindowFor(String key) {
       DateTime? startDt;
       for (final slot in alarmState.slots) {
         if (slot.prayerKey == key) {
-          startDt = slot.iqamahTime;
+          startDt = useAdhanStart ? slot.adhanTime : slot.iqamahTime;
           break;
         }
       }
@@ -721,26 +723,37 @@ class PrayerAutoSilentSection extends ConsumerWidget {
           settings.tuneFor(key),
           now,
         );
-        final gap = settings.alarmConfigFor(key).iqamahGapMinutes;
-        startDt = adhanDt.add(Duration(minutes: gap));
+        if (useAdhanStart) {
+          startDt = adhanDt;
+        } else {
+          final gap = settings.alarmConfigFor(key).iqamahGapMinutes;
+          startDt = adhanDt.add(Duration(minutes: gap));
+        }
       }
       if (startDt == null) return null;
-      final endDt = startDt.add(
-        Duration(minutes: settings.autoSilentDurationMinutes),
-      );
+      final durMins = settings.autoSilentDurationForSlot(key, startDt);
+      final endDt = startDt.add(Duration(minutes: durMins));
       return '${DailyPrayerData.format12Hour(startDt, am: t.amLabel, pm: t.pmLabel)} – ${DailyPrayerData.format12Hour(endDt, am: t.amLabel, pm: t.pmLabel)}';
     }
 
     final IconData headerIcon;
     if (!settings.autoSilentEnabled) {
-      headerIcon = Icons.do_not_disturb_off_outlined;
-    } else if (settings.autoSilentMode == 'mute') {
-      headerIcon = Icons.volume_off_rounded;
+      headerIcon = Icons.notifications_active_outlined;
     } else if (settings.autoSilentMode == 'vibrate') {
       headerIcon = Icons.vibration_rounded;
-    } else {
+    } else if (settings.autoSilentMode == 'mute') {
+      headerIcon = Icons.volume_off_rounded;
+    } else if (settings.autoSilentMode == 'dnd') {
       headerIcon = Icons.do_not_disturb_on_rounded;
+    } else {
+      headerIcon = Icons.notifications_off_rounded;
     }
+
+    final bool isMuteMode = settings.autoSilentMode == 'mute';
+    final bool isVibrateMode = settings.autoSilentMode == 'vibrate';
+    final String permissionNeededMsg = settings.autoSilentMode == 'dnd'
+        ? t.dndPermissionNeeded
+        : t.soundPolicyNeededForSilent;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -788,7 +801,7 @@ class PrayerAutoSilentSection extends ConsumerWidget {
                 if (!ok && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(t.dndPermissionNeeded),
+                      content: Text(permissionNeededMsg),
                       duration: const Duration(seconds: 3),
                     ),
                   );
@@ -809,8 +822,7 @@ class PrayerAutoSilentSection extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.notifications_paused_rounded,
-                    size: 18, color: cs.primary),
+                Icon(headerIcon, size: 18, color: cs.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -836,56 +848,85 @@ class PrayerAutoSilentSection extends ConsumerWidget {
 
         if (isNative) ...[
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: alarmState.dndPermissionGranted
-                  ? cs.primaryContainer.withValues(alpha: 0.35)
-                  : cs.errorContainer.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  alarmState.dndPermissionGranted
-                      ? Icons.verified_user_rounded
-                      : Icons.security_rounded,
-                  size: 17,
-                  color: alarmState.dndPermissionGranted
-                      ? cs.primary
-                      : cs.onErrorContainer,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    alarmState.dndPermissionGranted
-                        ? t.dndPermissionGranted
-                        : t.dndPermissionNeeded,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: alarmState.dndPermissionGranted
-                          ? cs.primary
-                          : cs.onErrorContainer,
-                    ),
+          if (isVibrateMode && !alarmState.dndPermissionGranted)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: cs.primaryContainer.withValues(alpha: 0.32),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 17,
+                    color: cs.primary,
                   ),
-                ),
-                if (!alarmState.dndPermissionGranted)
-                  FilledButton.tonal(
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    onPressed: () => alarmNotifier.openDndPolicySettings(),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      t.grantDndPermissionBtn,
-                      style: const TextStyle(fontSize: 12),
+                      t.vibrateNoPermissionNote,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.primary,
+                      ),
                     ),
                   ),
-              ],
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: alarmState.dndPermissionGranted
+                    ? cs.primaryContainer.withValues(alpha: 0.35)
+                    : cs.errorContainer.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    alarmState.dndPermissionGranted
+                        ? Icons.verified_user_rounded
+                        : Icons.security_rounded,
+                    size: 17,
+                    color: alarmState.dndPermissionGranted
+                        ? cs.primary
+                        : cs.onErrorContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      alarmState.dndPermissionGranted
+                          ? t.dndPermissionGranted
+                          : permissionNeededMsg,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: alarmState.dndPermissionGranted
+                            ? cs.primary
+                            : cs.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                  if (!alarmState.dndPermissionGranted)
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: () => alarmNotifier.openDndPolicySettings(),
+                      child: Text(
+                        t.grantDndPermissionBtn,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (alarmState.dndPermissionGranted &&
+          if ((isVibrateMode || alarmState.dndPermissionGranted) &&
               !alarmState.exactAlarmPermissionGranted) ...[
             const SizedBox(height: 8),
             Container(
@@ -968,7 +1009,12 @@ class PrayerAutoSilentSection extends ConsumerWidget {
             (
               id: 'silent',
               label: t.autoSilentModeSilent,
-              icon: Icons.do_not_disturb_on_rounded,
+              icon: Icons.notifications_off_rounded,
+            ),
+            (
+              id: 'vibrate',
+              label: t.autoSilentModeVibrate,
+              icon: Icons.vibration_rounded,
             ),
             (
               id: 'mute',
@@ -976,9 +1022,9 @@ class PrayerAutoSilentSection extends ConsumerWidget {
               icon: Icons.volume_off_rounded,
             ),
             (
-              id: 'vibrate',
-              label: t.autoSilentModeVibrate,
-              icon: Icons.vibration_rounded,
+              id: 'dnd',
+              label: t.autoSilentModeDnd,
+              icon: Icons.do_not_disturb_on_rounded,
             ),
           ].map((option) {
             final selected = settings.autoSilentMode == option.id;
@@ -1008,9 +1054,12 @@ class PrayerAutoSilentSection extends ConsumerWidget {
                     settings.autoSilentEnabled &&
                     !alarmState.dndPermissionGranted &&
                     context.mounted) {
+                  final msg = option.id == 'dnd'
+                      ? t.dndPermissionNeeded
+                      : t.soundPolicyNeededForSilent;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(t.dndPermissionNeeded),
+                      content: Text(msg),
                       duration: const Duration(seconds: 3),
                     ),
                   );
@@ -1034,6 +1083,91 @@ class PrayerAutoSilentSection extends ConsumerWidget {
               height: 1.35,
             ),
           ),
+        ),
+
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.24),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.4),
+            ),
+          ),
+          child: SwitchListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            secondary: Icon(
+              Icons.music_off_rounded,
+              size: 19,
+              color: (isMuteMode || settings.autoSilentMuteMedia)
+                  ? cs.primary
+                  : cs.onSurfaceVariant,
+            ),
+            title: Text(
+              t.autoSilentMuteMediaLabel,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: Text(
+              isMuteMode
+                  ? t.autoSilentMuteMediaIncludedHint
+                  : t.autoSilentMuteMediaHint,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            value: isMuteMode || settings.autoSilentMuteMedia,
+            onChanged: isMuteMode
+                ? null
+                : (val) => settingsNotifier.updateWith(
+                      (s) => s.copyWith(autoSilentMuteMedia: val),
+                    ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+        Text(
+          t.autoSilentStartRefLabel,
+          style: TextStyle(
+            fontSize: compact ? 12.5 : 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            (id: 'iqamah', label: t.autoSilentStartIqamah, icon: Icons.mosque_rounded),
+            (id: 'adhan', label: t.autoSilentStartAdhan, icon: Icons.schedule_rounded),
+          ].map((opt) {
+            final selected = settings.autoSilentStartRef == opt.id;
+            return ChoiceChip(
+              avatar: Icon(
+                opt.icon,
+                size: 16,
+                color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+              ),
+              label: Text(
+                opt.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? cs.onPrimary : cs.onSurface,
+                ),
+              ),
+              selected: selected,
+              selectedColor: cs.primary,
+              showCheckmark: false,
+              onSelected: (_) => settingsNotifier.updateWith(
+                (s) => s.copyWith(autoSilentStartRef: opt.id),
+              ),
+            );
+          }).toList(),
         ),
 
         const SizedBox(height: 12),
@@ -1072,6 +1206,43 @@ class PrayerAutoSilentSection extends ConsumerWidget {
 
         const SizedBox(height: 12),
         Text(
+          t.autoSilentJumuahDurationLabel,
+          style: TextStyle(
+            fontSize: compact ? 12.5 : 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: jumuahDurations.map((mins) {
+            final selected = settings.autoSilentJumuahDurationMinutes == mins;
+            final label = mins == 0
+                ? t.autoSilentJumuahSameLabel
+                : '$mins ${t.minutesUnitShort}';
+            return ChoiceChip(
+              label: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? cs.onPrimary : cs.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              selected: selected,
+              selectedColor: cs.primary,
+              showCheckmark: false,
+              onSelected: (_) => settingsNotifier.updateWith(
+                (s) => s.copyWith(autoSilentJumuahDurationMinutes: mins),
+              ),
+            );
+          }).toList(),
+        ),
+
+        const SizedBox(height: 12),
+        Text(
           t.autoSilentPrayersLabel,
           style: TextStyle(
             fontSize: compact ? 12.5 : 13,
@@ -1085,6 +1256,9 @@ class PrayerAutoSilentSection extends ConsumerWidget {
             final windowText = silentWindowFor(key);
             final activeAccent =
                 isDark ? AppBranding.accentGold : cs.primary;
+            final isFridayJumuah = key == 'dhuhr' &&
+                now.weekday == DateTime.friday &&
+                settings.autoSilentJumuahDurationMinutes > 0;
             return Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Material(
@@ -1126,16 +1300,44 @@ class PrayerAutoSilentSection extends ConsumerWidget {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            _prayerName(key, t),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight:
-                                  enabled ? FontWeight.w700 : FontWeight.w600,
-                              color: enabled
-                                  ? cs.onSurface
-                                  : cs.onSurfaceVariant,
-                            ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _prayerName(key, t),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight:
+                                        enabled ? FontWeight.w700 : FontWeight.w600,
+                                    color: enabled
+                                        ? cs.onSurface
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (isFridayJumuah) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: activeAccent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    t.autoSilentJumuahBadge,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: activeAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         if (windowText != null)

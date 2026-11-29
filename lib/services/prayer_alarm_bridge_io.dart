@@ -310,12 +310,18 @@ class PrayerAlarmBridge {
     if (!Platform.isAndroid) return;
     try {
       final mode = settings.autoSilentMode;
+      final muteMedia = settings.autoSilentMuteMedia || mode == 'mute';
       final bannerTitle = strings.dndActiveNowBannerForMode(mode);
-      final durationMins = settings.autoSilentDurationMinutes.clamp(5, 60);
+      final normalDurationMins =
+          settings.autoSilentDurationMinutes.clamp(5, 60);
+      final jumuahDurationMins = settings.autoSilentJumuahDurationMinutes;
+      final useAdhan = settings.autoSilentStartRef == 'adhan';
       final windows = <Map<String, dynamic>>[];
       for (final slot in slots) {
         if (!settings.isAutoSilentEnabledFor(slot.prayerKey)) continue;
-        final startDt = slot.iqamahTime;
+        final startDt = useAdhan ? slot.adhanTime : slot.iqamahTime;
+        final durationMins =
+            settings.autoSilentDurationForSlot(slot.prayerKey, startDt);
         final endDt = startDt.add(Duration(minutes: durationMins));
         final pName = strings.prayerName(slot.prayerKey);
         windows.add({
@@ -324,7 +330,11 @@ class PrayerAlarmBridge {
           'startMillis': startDt.millisecondsSinceEpoch,
           'endMillis': endDt.millisecondsSinceEpoch,
           'durationMinutes': durationMins,
+          'normalDurationMinutes': normalDurationMins,
+          'jumuahDurationMinutes':
+              slot.prayerKey == 'dhuhr' ? jumuahDurationMins : 0,
           'mode': mode,
+          'muteMedia': muteMedia,
           'notifTitle': '$bannerTitle ($pName)',
           'restoreBtn': strings.restoreSoundNowBtn,
         });
@@ -333,6 +343,7 @@ class PrayerAlarmBridge {
       await _channel.invokeMethod<bool>('schedulePrayerDndWindows', {
         'enabled': settings.autoSilentEnabled,
         'mode': mode,
+        'muteMedia': muteMedia,
         'windows': windows,
       });
     } catch (_) {}

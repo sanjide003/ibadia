@@ -153,7 +153,7 @@ class AppStrings {
   String get actionBookmarks => _p('Bookmarks', 'ബുക്ക്‌മാർക്ക്', 'المحفوظات');
   String get actionPrayer => _p('Prayer Times', 'നിസ്കാര സമയം', 'أوقات الصلاة');
   String get actionHijri => _p('Hijri Calendar', 'ഹിജ്‌രി കലണ്ടർ', 'التقويم الهجري');
-  String get actionAutoSilent => _p('Auto-Silent DND', 'ഓട്ടോ സൈലന്റ്', 'الصامت التلقائي');
+  String get actionAutoSilent => _p('Prayer Sound Mode', 'പ്രെയർ സൗണ്ട് മോഡ്', 'وضع الصوت وقت الصلاة');
   String get actionAdhkar => _p('Adhkar & Duas', 'ദിക്ർ & ദുആ', 'الأذكار اليومية');
   String get actionCounter => _p('Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'العدّاد');
   String get actionNames99 => _p('99 Names', '99 നാമങ്ങൾ', 'أسماء الله');
@@ -341,71 +341,125 @@ class AppStrings {
         'ഇന്നത്തേക്ക് മാത്രം ഓഫ് ആകും — നാളെ തനിയെ പ്രവർത്തിക്കും.',
         'يتوقف لليوم فقط — ويعود تلقائياً غداً.',
       );
-  String get autoSilentTitle => _p('Auto-Silent (DND) during Prayer', 'നിസ്കാര സമയത്ത് ഓട്ടോ സൈലന്റ് (DND)', 'الوضع الصامت التلقائي وقت الصلاة');
+  String get autoSilentTitle => _p('Prayer Sound Mode', 'നിസ്കാര സമയത്തെ സൗണ്ട് മോഡ്', 'وضع الصوت وقت الصلاة');
   String get autoSilentDesc => _p(
-        'Automatically applies your selected Silent, Mute, or Vibrate mode from Iqamah time and restores previous sound afterward.',
-        'ഇഖാമത്ത് സമയത്ത് തിരഞ്ഞെടുത്ത സൈലന്റ്, മ്യൂട്ട് അല്ലെങ്കിൽ വൈബ്രേഷൻ മോഡ് ഓൺ ആക്കുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
-        'يطبّق وضع الصامت أو الكتم أو الاهتزاز تلقائياً عند الإقامة ويعيد الصوت بعد انتهاء المدة.',
+        'Automatically applies only your chosen mode (Silent, Vibrate, Mute, or DND) during prayer and restores previous sound afterward.',
+        'നിസ്കാര സമയത്ത് തിരഞ്ഞെടുത്ത മോഡ് (സൈലന്റ്, വൈബ്രേഷൻ, മ്യൂട്ട് അല്ലെങ്കിൽ DND) മാത്രം കൃത്യമായി ഓൺ ആക്കുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
+        'يطبّق الوضع المختار فقط (صامت أو اهتزاز أو كتم أو DND) وقت الصلاة ثم يعيد الصوت السابق.',
       );
   String get autoSilentModeLabel => _p('Prayer Sound Mode', 'നിസ്കാര സമയത്തെ മോഡ്', 'وضع الصوت وقت الصلاة');
-  String get autoSilentModeSilent => _p('Silent (DND)', 'സൈലന്റ് (DND)', 'صامت (DND)');
-  String get autoSilentModeMute => _p('Mute (Full + Media)', 'മ്യൂട്ട് (പൂർണ്ണം + മീഡിയ)', 'كتم كامل (مع الوسائط)');
+  String get autoSilentModeSilent => _p('Silent', 'സൈലന്റ്', 'صامت');
   String get autoSilentModeVibrate => _p('Vibrate', 'വൈബ്രേഷൻ', 'اهتزاز');
+  String get autoSilentModeMute => _p('Mute', 'മ്യൂട്ട്', 'كتم كامل');
+  String get autoSilentModeDnd => _p('DND', 'DND', 'عدم الإزعاج (DND)');
   String autoSilentModeHint(String mode) {
-    if (mode == 'mute') {
-      return _p(
-        'Silences calls, notifications, and device media volume (0) during prayer, keeping alarms active.',
-        'നിസ്കാര സമയത്ത് കോളുകളും നോട്ടിഫിക്കേഷനുകളും മീഡിയ ശബ്ദവും (0) പൂർണ്ണമായി മ്യൂട്ട് ആക്കും; അലാറം പ്രവർത്തിക്കും.',
-        'يكتم المكالمات والإشعارات وصوت الوسائط (0) وقت الصلاة مع بقاء المنبهات.',
-      );
+    switch (mode) {
+      case 'vibrate':
+        return _p(
+          'Vibrate only — switches ringer to Vibrate without turning on DND.',
+          'വൈബ്രേഷൻ മാത്രം — DND ഓൺ ആക്കാതെ ഫോൺ വൈബ്രേഷൻ മോഡിലേക്ക് മാറ്റും.',
+          'اهتزاز فقط — يحوّل الرنين إلى الاهتزاز دون تفعيل عدم الإزعاج.',
+        );
+      case 'mute':
+        return _p(
+          'Mute only — silences calls, notifications, system sounds & Media (0) without turning on DND; alarms stay active.',
+          'മ്യൂട്ട് മാത്രം — DND ഓൺ ആക്കാതെ കോളുകളും നോട്ടിഫിക്കേഷനുകളും മീഡിയ ശബ്ദവും (0) മ്യൂട്ട് ആക്കും; അലാറം പ്രവർത്തിക്കും.',
+          'كتم فقط — يكتم المكالمات والإشعارات وصوت الوسائط (0) دون تفعيل DND مع بقاء المنبهات.',
+        );
+      case 'dnd':
+        return _p(
+          'DND only — enables Android Do Not Disturb (Alarms Only) during prayer and restores afterward.',
+          'DND മാത്രം — നിസ്കാര സമയത്ത് Android DND (Alarms Only) ഓൺ ആക്കുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
+          'عدم الإزعاج فقط — يفعّل وضع عدم الإزعاج (المنبهات فقط) وقت الصلاة ثم يعيد الوضع السابق.',
+        );
+      default:
+        return _p(
+          'Silent only — silences calls & notifications without turning on DND; alarms stay active.',
+          'സൈലന്റ് മാത്രം — DND ഓൺ ആക്കാതെ കോളുകളും നോട്ടിഫിക്കേഷനുകളും മാത്രം സൈലന്റ് ആക്കും; അലാറം പ്രവർത്തിക്കും.',
+          'صامت فقط — يصمت المكالمات والإشعارات دون تفعيل DND مع بقاء المنبهات.',
+        );
     }
-    if (mode == 'vibrate') {
-      return _p(
-        'Switches phone ringer to Vibrate-only during prayer and restores your previous mode afterward.',
-        'നിസ്കാര സമയത്ത് ഫോൺ വൈബ്രേഷൻ മോഡിലേക്ക് മാറ്റുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
-        'يحوّل الهاتف إلى وضع الاهتزاز فقط وقت الصلاة ثم يعيد الوضع السابق.',
-      );
-    }
-    return _p(
-      'Enables Do Not Disturb (Alarms Only) and Silent ringer during prayer, then restores prior sound.',
-      'നിസ്കാര സമയത്ത് ഫോൺ DND സൈലന്റ് ആക്കുകയും നിശ്ചിത സമയത്തിന് ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
-      'يفعّل عدم الإزعاج (المنبهات فقط) والوضع الصامت وقت الصلاة ثم يعيد الصوت.',
-    );
   }
 
   String dndActiveNowBannerForMode(String mode) {
-    if (mode == 'mute') {
-      return _p(
-        'Auto-Mute (Full + Media) Active Now',
-        'ഇപ്പോൾ ഓട്ടോ-മ്യൂട്ട് (പൂർണ്ണം + മീഡിയ) ഓൺ ആണ്',
-        'الكتم الكامل التلقائي مفعّل الآن',
-      );
+    switch (mode) {
+      case 'vibrate':
+        return _p(
+          'Prayer Vibrate Mode Active Now',
+          'ഇപ്പോൾ നിസ്കാര വൈബ്രേഷൻ മോഡ് ഓൺ ആണ്',
+          'وضع الاهتزاز للصلاة مفعّل الآن',
+        );
+      case 'mute':
+        return _p(
+          'Prayer Mute Mode Active Now',
+          'ഇപ്പോൾ നിസ്കാര മ്യൂട്ട് മോഡ് ഓൺ ആണ്',
+          'وضع الكتم للصلاة مفعّل الآن',
+        );
+      case 'dnd':
+        return _p(
+          'Prayer DND Mode Active Now',
+          'ഇപ്പോൾ നിസ്കാര DND മോഡ് ഓൺ ആണ്',
+          'وضع عدم الإزعاج للصلاة مفعّل الآن',
+        );
+      default:
+        return _p(
+          'Prayer Silent Mode Active Now',
+          'ഇപ്പോൾ നിസ്കാര സൈലന്റ് മോഡ് ഓൺ ആണ്',
+          'الوضع الصامت للصلاة مفعّل الآن',
+        );
     }
-    if (mode == 'vibrate') {
-      return _p(
-        'Auto-Vibrate Mode Active Now',
-        'ഇപ്പോൾ ഓട്ടോ-വൈബ്രേഷൻ മോഡ് ഓൺ ആണ്',
-        'وضع الاهتزاز التلقائي مفعّل الآن',
-      );
-    }
-    return dndActiveNowBanner;
   }
 
-  String get autoSilentDurationLabel => _p('Silent Duration from Iqamah', 'സൈലന്റ് സമയം (മിനിറ്റ്)', 'مدة الصامت من الإقامة');
-  String get dndPermissionGranted => _p('Do Not Disturb policy active', 'DND അനുമതി സജ്ജമാണ്', 'صلاحية عدم الإزعاج مفعّلة');
+  String get autoSilentMuteMediaLabel => _p(
+        'Also Mute Media Volume (0)',
+        'മീഡിയ ശബ്ദവും (0) കൂടി മ്യൂട്ട് ആക്കുക',
+        'كتم صوت الوسائط أيضاً (0)',
+      );
+  String get autoSilentMuteMediaHint => _p(
+        'Mutes video, music & reels volume while active and restores afterward.',
+        'നിസ്കാര സമയത്ത് വീഡിയോ/ഓഡിയോ ശബ്ദം 0 ആക്കി ശേഷം പഴയപടിയാക്കും.',
+        'يكتم صوت الفيديو والوسائط أثناء الصلاة ويعيده بعدها.',
+      );
+  String get autoSilentMuteMediaIncludedHint => _p(
+        'Always included automatically in Mute mode.',
+        'മ്യൂട്ട് മോഡിൽ മീഡിയ മ്യൂട്ട് എപ്പോഴും ഉൾപ്പെടുത്തിയിട്ടുണ്ട്.',
+        'مضمّن تلقائياً في وضع الكتم الكامل.',
+      );
+  String get autoSilentStartRefLabel => _p('Start Timing', 'എപ്പോൾ തുടങ്ങണം?', 'وقت البدء');
+  String get autoSilentStartIqamah => _p('At Iqamah', 'ഇഖാമത്ത് സമയത്ത്', 'عند الإقامة');
+  String get autoSilentStartAdhan => _p('At Adhan', 'ബാങ്ക് സമയത്ത്', 'عند الأذان');
+  String get autoSilentDurationLabel => _p('Prayer Mode Duration', 'മോഡ് പ്രവർത്തിക്കേണ്ട സമയം', 'مدة التفعيل');
+  String get autoSilentJumuahDurationLabel => _p(
+        'Friday Jumu’ah Duration (Dhuhr)',
+        'ജുമുഅ ദിവസത്തെ സമയം (വെള്ളി ളുഹർ)',
+        'مدة صلاة الجمعة (الظهر)',
+      );
+  String get autoSilentJumuahSameLabel => _p('Same', 'സാധാരണ പോലെ', 'نفس المدة');
+  String get autoSilentJumuahBadge => _p('Jumu’ah', 'ജുമുഅ', 'الجمعة');
+  String get dndPermissionGranted => _p('Sound & DND Policy access granted', 'സൗണ്ട് / DND അനുമതി സജ്ജമാണ്', 'تم منح صلاحية التحكم بالصوت و DND');
   String get dndPermissionNeeded => _p('Allow DND Policy Access on Android', 'ഫോണിൽ DND അനുമതി നൽകുക', 'مطلوب صلاحية عدم الإزعاج');
+  String get soundPolicyNeededForSilent => _p(
+        'Allow Sound Policy Access (DND stays off for Silent/Mute)',
+        'സൗണ്ട് പോളിസി അനുമതി നൽകുക (Silent/Mute-ൽ DND ഓണാകില്ല)',
+        'امنح صلاحية الصوت (لن يُفعّل DND في الصامت/الكتم)',
+      );
+  String get vibrateNoPermissionNote => _p(
+        'Vibrate mode works directly without DND Policy permission.',
+        'വൈബ്രേഷൻ മോഡിന് DND അനുമതി ആവശ്യമില്ല — നേരിട്ട് പ്രവർത്തിക്കും.',
+        'وضع الاهتزاز يعمل مباشرة دون الحاجة لصلاحية DND.',
+      );
   String get exactAlarmNeeded => _p('Allow Exact Alarms on Android', 'കൃത്യ സമയ അലാറത്തിന് അനുമതി നൽകുക', 'مطلوب صلاحية المنبه الدقيق');
-  String get grantDndPermissionBtn => _p('Grant DND Access', 'അനുമതി നൽകുക', 'منح الصلاحية');
+  String get grantDndPermissionBtn => _p('Allow Access', 'അനുമതി നൽകുക', 'منح الصلاحية');
   String get grantExactAlarmBtn => _p('Allow Exact Alarms', 'അനുമതി നൽകുക', 'تفعيل الدقة');
   String get restoreSoundNowBtn => _p('Restore Sound Now', 'സൗണ്ട് പഴയപടിയാക്കുക', 'إعادة الصوت الآن');
-  String get dndActiveNowBanner => _p('Auto-Silent DND Active Right Now', 'ഇപ്പോൾ ഓട്ടോ സൈലന്റ് (DND) ഓൺ ആണ്', 'الوضع الصامت مفعّل الآن');
+  String get dndActiveNowBanner => _p('Prayer Sound Mode Active Right Now', 'ഇപ്പോൾ പ്രെയർ സൗണ്ട് മോഡ് ഓൺ ആണ്', 'وضع صوت الصلاة مفعّل الآن');
   String get dndActiveBanner => dndActiveNowBanner;
   String get autoSilentWebNote => _p(
-        'Auto-Silent preference syncs immediately to Android APK native alarms & DND engine.',
-        'ഈ സെറ്റിംഗ്സ് തനിയെ സേവ് ആകുകയും ആൻഡ്രോയിഡ് APK DND എഞ്ചിനിലേക്ക് സിങ്ക് ചെയ്യുകയും ചെയ്യുന്നു.',
-        'تُحفظ الإعدادات تلقائياً وتُزامن مع محرك DND في تطبيق أندرويد.',
+        'Prayer Sound Mode preferences sync automatically to Android APK native audio & alarm engine.',
+        'ഈ സെറ്റിംഗ്സ് തനിയെ സേവ് ആകുകയും ആൻഡ്രോയിഡ് APK എഞ്ചിനിലേക്ക് സിങ്ക് ചെയ്യുകയും ചെയ്യുന്നു.',
+        'تُحفظ الإعدادات تلقائياً وتُزامن مع محرك الصوت في تطبيق أندرويد.',
       );
-  String get autoSilentPrayersLabel => _p('Prayers for Auto-Silent', 'ഓട്ടോ-സൈലന്റ് വേണ്ട നമസ്കാരങ്ങൾ', 'الصلوات المفعّلة للصامت');
+  String get autoSilentPrayersLabel => _p('Prayers for Sound Mode', 'പ്രവർത്തിക്കേണ്ട നമസ്കാരങ്ങൾ', 'الصلوات المفعّلة');
   String get hijriCalendarTitle => _p('Hijri Calendar', 'ഹിജ്രി കലണ്ടർ', 'التقويم الهجري');
   String get hijriAdjustment => _p('Moon Adjustment (-1 / 0 / +1)', 'മാസപ്പിറവി മാറ്റം (-1 / 0 / +1)', 'تعديل الهلال');
   String get dayMinusOne => _p('-1 Day', '-1 ദിവസം', '-1 يوم');

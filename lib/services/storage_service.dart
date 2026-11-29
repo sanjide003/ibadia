@@ -63,10 +63,13 @@ class AppSettings {
   int get prayerTuneIsha => _prayerTuneIsha ?? 0;
   int get hijriAdjustment => (_hijriAdjustment ?? 0).clamp(-1, 1);
 
-  // Prayer Auto-Silent (DND) settings (Iqamah -> +N min, default 15 min)
+  // Prayer Auto Sound Mode settings
   final bool? _autoSilentEnabled;
-  final String? _autoSilentMode;
+  final String? _autoSilentMode; // 'silent' | 'vibrate' | 'mute' | 'dnd'
+  final bool? _autoSilentMuteMedia;
+  final String? _autoSilentStartRef; // 'iqamah' | 'adhan'
   final int? _autoSilentDurationMinutes;
+  final int? _autoSilentJumuahDurationMinutes; // 0 = same as daily duration
   final Map<String, bool>? _autoSilentPrayers;
 
   bool get prayerAlarmMasterEnabled => _prayerAlarmMasterEnabled ?? false;
@@ -85,11 +88,29 @@ class AppSettings {
 
   bool get autoSilentEnabled => _autoSilentEnabled ?? false;
   String get autoSilentMode =>
-      (_autoSilentMode == 'mute' || _autoSilentMode == 'vibrate')
+      (_autoSilentMode == 'vibrate' ||
+              _autoSilentMode == 'mute' ||
+              _autoSilentMode == 'dnd')
           ? _autoSilentMode!
           : 'silent';
+  bool get autoSilentMuteMedia => _autoSilentMuteMedia ?? false;
+  String get autoSilentStartRef =>
+      _autoSilentStartRef == 'adhan' ? 'adhan' : 'iqamah';
   int get autoSilentDurationMinutes =>
       (_autoSilentDurationMinutes ?? 15).clamp(5, 60);
+  int get autoSilentJumuahDurationMinutes {
+    final v = _autoSilentJumuahDurationMinutes ?? 30;
+    if (v <= 0) return 0;
+    return v.clamp(10, 90);
+  }
+  int autoSilentDurationForSlot(String prayerKey, DateTime slotDay) {
+    if (prayerKey == 'dhuhr' &&
+        slotDay.weekday == DateTime.friday &&
+        autoSilentJumuahDurationMinutes > 0) {
+      return autoSilentJumuahDurationMinutes;
+    }
+    return autoSilentDurationMinutes;
+  }
   Map<String, bool> get autoSilentPrayers =>
       _autoSilentPrayers ??
       const {
@@ -186,7 +207,10 @@ class AppSettings {
     int? kahfFriMinute = 0,
     bool? autoSilentEnabled = false,
     String? autoSilentMode = 'silent',
+    bool? autoSilentMuteMedia = false,
+    String? autoSilentStartRef = 'iqamah',
     int? autoSilentDurationMinutes = 15,
+    int? autoSilentJumuahDurationMinutes = 30,
     Map<String, bool>? autoSilentPrayers,
     String? names99ViewMode = 'grid',
     String? exportScope = 'range',
@@ -230,7 +254,10 @@ class AppSettings {
         _kahfFriMinute = kahfFriMinute,
         _autoSilentEnabled = autoSilentEnabled,
         _autoSilentMode = autoSilentMode,
+        _autoSilentMuteMedia = autoSilentMuteMedia,
+        _autoSilentStartRef = autoSilentStartRef,
         _autoSilentDurationMinutes = autoSilentDurationMinutes,
+        _autoSilentJumuahDurationMinutes = autoSilentJumuahDurationMinutes,
         _autoSilentPrayers = autoSilentPrayers,
         _names99ViewMode = names99ViewMode,
         _exportScope = exportScope,
@@ -356,7 +383,10 @@ class AppSettings {
     int? kahfFriMinute,
     bool? autoSilentEnabled,
     String? autoSilentMode,
+    bool? autoSilentMuteMedia,
+    String? autoSilentStartRef,
     int? autoSilentDurationMinutes,
+    int? autoSilentJumuahDurationMinutes,
     Map<String, bool>? autoSilentPrayers,
     String? names99ViewMode,
     String? exportScope,
@@ -417,8 +447,12 @@ class AppSettings {
       kahfFriMinute: kahfFriMinute ?? this.kahfFriMinute,
       autoSilentEnabled: autoSilentEnabled ?? this.autoSilentEnabled,
       autoSilentMode: autoSilentMode ?? this.autoSilentMode,
+      autoSilentMuteMedia: autoSilentMuteMedia ?? this.autoSilentMuteMedia,
+      autoSilentStartRef: autoSilentStartRef ?? this.autoSilentStartRef,
       autoSilentDurationMinutes:
           autoSilentDurationMinutes ?? this.autoSilentDurationMinutes,
+      autoSilentJumuahDurationMinutes: autoSilentJumuahDurationMinutes ??
+          this.autoSilentJumuahDurationMinutes,
       autoSilentPrayers: autoSilentPrayers ?? this.autoSilentPrayers,
       names99ViewMode: names99ViewMode ?? this.names99ViewMode,
       exportScope: exportScope ?? this.exportScope,
@@ -629,7 +663,10 @@ class StorageService {
   static const _kahfFriMinKey = 'pref_kahf_fri_min_v1';
   static const _autoSilentEnabledKey = 'pref_auto_silent_enabled_v1';
   static const _autoSilentModeKey = 'pref_auto_silent_mode_v1';
+  static const _autoSilentMuteMediaKey = 'pref_auto_silent_mute_media_v1';
+  static const _autoSilentStartRefKey = 'pref_auto_silent_start_ref_v1';
   static const _autoSilentDurationKey = 'pref_auto_silent_duration_v1';
+  static const _autoSilentJumuahDurKey = 'pref_auto_silent_jumuah_dur_v1';
   static const _autoSilentPrayersKey = 'pref_auto_silent_prayers_v1';
   static const _recentActivityKey = 'user_recent_activity_v1';
   static const _names99ViewModeKey = 'pref_names99_view_mode_v1';
@@ -824,8 +861,14 @@ class StorageService {
       kahfFriMinute: _readInt(box, _kahfFriMinKey) ?? 0,
       autoSilentEnabled: _readTyped<bool>(box, _autoSilentEnabledKey) ?? false,
       autoSilentMode: _readTyped<String>(box, _autoSilentModeKey) ?? 'silent',
+      autoSilentMuteMedia:
+          _readTyped<bool>(box, _autoSilentMuteMediaKey) ?? false,
+      autoSilentStartRef:
+          _readTyped<String>(box, _autoSilentStartRefKey) ?? 'iqamah',
       autoSilentDurationMinutes:
           (_readInt(box, _autoSilentDurationKey) ?? 15).clamp(5, 60),
+      autoSilentJumuahDurationMinutes:
+          _readInt(box, _autoSilentJumuahDurKey) ?? 30,
       autoSilentPrayers: autoSilentPrayersMap,
       names99ViewMode: _readTyped<String>(box, _names99ViewModeKey) ?? 'grid',
       exportScope: _readTyped<String>(box, _exportScopeKey) ?? 'range',
@@ -890,7 +933,10 @@ class StorageService {
       _kahfFriMinKey: settings.kahfFriMinute,
       _autoSilentEnabledKey: settings.autoSilentEnabled,
       _autoSilentModeKey: settings.autoSilentMode,
+      _autoSilentMuteMediaKey: settings.autoSilentMuteMedia,
+      _autoSilentStartRefKey: settings.autoSilentStartRef,
       _autoSilentDurationKey: settings.autoSilentDurationMinutes,
+      _autoSilentJumuahDurKey: settings.autoSilentJumuahDurationMinutes,
       _autoSilentPrayersKey: jsonEncode(settings.autoSilentPrayers),
       _names99ViewModeKey: settings.names99ViewMode,
       _exportScopeKey: settings.exportScope,

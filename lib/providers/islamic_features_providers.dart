@@ -506,8 +506,9 @@ class PrayerAlarmNotifier extends StateNotifier<PrayerAlarmState> {
         );
       }
 
+      final useAdhan = settings.autoSilentStartRef == 'adhan';
       final dndSig =
-          '${state.currentDateKey}|${settings.autoSilentEnabled}|${settings.autoSilentMode}|${settings.autoSilentDurationMinutes}|${settings.appLanguage}|${AlAdhanCatalog.fivePrayerKeys.map((k) => '$k:${settings.isAutoSilentEnabledFor(k)}').join(',')}|${slots.map((s) => '${s.prayerKey}:${s.iqamahTime.millisecondsSinceEpoch}').join(',')}';
+          '${state.currentDateKey}|${settings.autoSilentEnabled}|${settings.autoSilentMode}|${settings.autoSilentMuteMedia}|${settings.autoSilentStartRef}|${settings.autoSilentDurationMinutes}|${settings.autoSilentJumuahDurationMinutes}|${settings.appLanguage}|${AlAdhanCatalog.fivePrayerKeys.map((k) => '$k:${settings.isAutoSilentEnabledFor(k)}').join(',')}|${slots.map((s) => '${s.prayerKey}:${(useAdhan ? s.adhanTime : s.iqamahTime).millisecondsSinceEpoch}').join(',')}';
       if (dndSig != _lastDndSignature) {
         _lastDndSignature = dndSig;
         unawaited(

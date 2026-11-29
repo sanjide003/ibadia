@@ -684,26 +684,34 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             ? Icons.volume_off_rounded
             : (settings.autoSilentMode == 'vibrate'
                 ? Icons.vibration_rounded
-                : Icons.do_not_disturb_on_rounded),
+                : (settings.autoSilentMode == 'dnd'
+                    ? Icons.do_not_disturb_on_rounded
+                    : Icons.notifications_off_rounded)),
         accent: const Color(0xFFC62828),
         titleEn: t.actionAutoSilent,
         titleMl: t.actionAutoSilent,
         titleAr: t.actionAutoSilent,
         subtitleEn: settings.autoSilentMode == 'mute'
-            ? '${settings.autoSilentDurationMinutes}m Full Mute'
+            ? '${settings.autoSilentDurationMinutes}m Mute'
             : (settings.autoSilentMode == 'vibrate'
                 ? '${settings.autoSilentDurationMinutes}m Vibrate'
-                : '${settings.autoSilentDurationMinutes}m Silent Mode'),
+                : (settings.autoSilentMode == 'dnd'
+                    ? '${settings.autoSilentDurationMinutes}m DND'
+                    : '${settings.autoSilentDurationMinutes}m Silent')),
         subtitleMl: settings.autoSilentMode == 'mute'
-            ? '${settings.autoSilentDurationMinutes}മി. ഫുൾ മ്യൂട്ട്'
+            ? '${settings.autoSilentDurationMinutes}മി. മ്യൂട്ട്'
             : (settings.autoSilentMode == 'vibrate'
                 ? '${settings.autoSilentDurationMinutes}മി. വൈബ്രേഷൻ'
-                : '${settings.autoSilentDurationMinutes}മി. സൈലന്റ്'),
+                : (settings.autoSilentMode == 'dnd'
+                    ? '${settings.autoSilentDurationMinutes}മി. DND'
+                    : '${settings.autoSilentDurationMinutes}മി. സൈലന്റ്')),
         subtitleAr: settings.autoSilentMode == 'mute'
             ? '${settings.autoSilentDurationMinutes} د كتم كامل'
             : (settings.autoSilentMode == 'vibrate'
                 ? '${settings.autoSilentDurationMinutes} د اهتزاز'
-                : '${settings.autoSilentDurationMinutes} د صامت'),
+                : (settings.autoSilentMode == 'dnd'
+                    ? '${settings.autoSilentDurationMinutes} د DND'
+                    : '${settings.autoSilentDurationMinutes} د صامت')),
         keywords: const ['silent', 'dnd', 'mute', 'vibrate', 'സൈലന്റ്', 'നിശബ്ദം', 'മ്യൂട്ട്', 'വൈബ്രേഷൻ'],
         onTap: () => _openAutoSilent(t),
       ),
@@ -1687,7 +1695,9 @@ class _DashboardFloatingPrayerCardState
                                     ? Icons.volume_off_rounded
                                     : (settings.autoSilentMode == 'vibrate'
                                         ? Icons.vibration_rounded
-                                        : Icons.notifications_paused_rounded),
+                                        : (settings.autoSilentMode == 'dnd'
+                                            ? Icons.do_not_disturb_on_rounded
+                                            : Icons.notifications_off_rounded)),
                                 size: 16,
                                 color: accentColor),
                             const SizedBox(width: 6),
