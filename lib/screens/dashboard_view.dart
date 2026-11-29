@@ -680,15 +680,31 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       ),
       _DashboardQuickAction(
         id: 'auto_silent',
-        icon: Icons.do_not_disturb_on_rounded,
+        icon: settings.autoSilentMode == 'mute'
+            ? Icons.volume_off_rounded
+            : (settings.autoSilentMode == 'vibrate'
+                ? Icons.vibration_rounded
+                : Icons.do_not_disturb_on_rounded),
         accent: const Color(0xFFC62828),
         titleEn: t.actionAutoSilent,
         titleMl: t.actionAutoSilent,
         titleAr: t.actionAutoSilent,
-        subtitleEn: '${settings.autoSilentDurationMinutes}m Silent Mode',
-        subtitleMl: '${settings.autoSilentDurationMinutes}മി. സൈലന്റ്',
-        subtitleAr: '${settings.autoSilentDurationMinutes} د صامت',
-        keywords: const ['silent', 'dnd', 'mute', 'സൈലന്റ്', 'നിശബ്ദം'],
+        subtitleEn: settings.autoSilentMode == 'mute'
+            ? '${settings.autoSilentDurationMinutes}m Full Mute'
+            : (settings.autoSilentMode == 'vibrate'
+                ? '${settings.autoSilentDurationMinutes}m Vibrate'
+                : '${settings.autoSilentDurationMinutes}m Silent Mode'),
+        subtitleMl: settings.autoSilentMode == 'mute'
+            ? '${settings.autoSilentDurationMinutes}മി. ഫുൾ മ്യൂട്ട്'
+            : (settings.autoSilentMode == 'vibrate'
+                ? '${settings.autoSilentDurationMinutes}മി. വൈബ്രേഷൻ'
+                : '${settings.autoSilentDurationMinutes}മി. സൈലന്റ്'),
+        subtitleAr: settings.autoSilentMode == 'mute'
+            ? '${settings.autoSilentDurationMinutes} د كتم كامل'
+            : (settings.autoSilentMode == 'vibrate'
+                ? '${settings.autoSilentDurationMinutes} د اهتزاز'
+                : '${settings.autoSilentDurationMinutes} د صامت'),
+        keywords: const ['silent', 'dnd', 'mute', 'vibrate', 'സൈലന്റ്', 'നിശബ്ദം', 'മ്യൂട്ട്', 'വൈബ്രേഷൻ'],
         onTap: () => _openAutoSilent(t),
       ),
     ];
@@ -1666,12 +1682,19 @@ class _DashboardFloatingPrayerCardState
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.notifications_paused_rounded,
-                                size: 16, color: accentColor),
+                            Icon(
+                                settings.autoSilentMode == 'mute'
+                                    ? Icons.volume_off_rounded
+                                    : (settings.autoSilentMode == 'vibrate'
+                                        ? Icons.vibration_rounded
+                                        : Icons.notifications_paused_rounded),
+                                size: 16,
+                                color: accentColor),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                t.dndActiveNowBanner,
+                                t.dndActiveNowBannerForMode(
+                                    settings.autoSilentMode),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

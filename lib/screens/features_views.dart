@@ -731,15 +731,24 @@ class PrayerAutoSilentSection extends ConsumerWidget {
       return '${DailyPrayerData.format12Hour(startDt, am: t.amLabel, pm: t.pmLabel)} – ${DailyPrayerData.format12Hour(endDt, am: t.amLabel, pm: t.pmLabel)}';
     }
 
+    final IconData headerIcon;
+    if (!settings.autoSilentEnabled) {
+      headerIcon = Icons.do_not_disturb_off_outlined;
+    } else if (settings.autoSilentMode == 'mute') {
+      headerIcon = Icons.volume_off_rounded;
+    } else if (settings.autoSilentMode == 'vibrate') {
+      headerIcon = Icons.vibration_rounded;
+    } else {
+      headerIcon = Icons.do_not_disturb_on_rounded;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             Icon(
-              settings.autoSilentEnabled
-                  ? Icons.do_not_disturb_on_rounded
-                  : Icons.do_not_disturb_off_outlined,
+              headerIcon,
               size: compact ? 19 : 22,
               color:
                   settings.autoSilentEnabled ? cs.primary : cs.onSurfaceVariant,
@@ -805,7 +814,7 @@ class PrayerAutoSilentSection extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    t.dndActiveNowBanner,
+                    t.dndActiveNowBannerForMode(settings.autoSilentMode),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -942,6 +951,90 @@ class PrayerAutoSilentSection extends ConsumerWidget {
             ),
           ),
         ],
+
+        const SizedBox(height: 12),
+        Text(
+          t.autoSilentModeLabel,
+          style: TextStyle(
+            fontSize: compact ? 12.5 : 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            (
+              id: 'silent',
+              label: t.autoSilentModeSilent,
+              icon: Icons.do_not_disturb_on_rounded,
+            ),
+            (
+              id: 'mute',
+              label: t.autoSilentModeMute,
+              icon: Icons.volume_off_rounded,
+            ),
+            (
+              id: 'vibrate',
+              label: t.autoSilentModeVibrate,
+              icon: Icons.vibration_rounded,
+            ),
+          ].map((option) {
+            final selected = settings.autoSilentMode == option.id;
+            return ChoiceChip(
+              avatar: Icon(
+                option.icon,
+                size: 16,
+                color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+              ),
+              label: Text(
+                option.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? cs.onPrimary : cs.onSurface,
+                ),
+              ),
+              selected: selected,
+              selectedColor: cs.primary,
+              showCheckmark: false,
+              onSelected: (_) async {
+                await settingsNotifier.updateWith(
+                  (s) => s.copyWith(autoSilentMode: option.id),
+                );
+                if (isNative &&
+                    option.id != 'vibrate' &&
+                    settings.autoSilentEnabled &&
+                    !alarmState.dndPermissionGranted &&
+                    context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(t.dndPermissionNeeded),
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                }
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            t.autoSilentModeHint(settings.autoSilentMode),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: cs.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+        ),
 
         const SizedBox(height: 12),
         Text(

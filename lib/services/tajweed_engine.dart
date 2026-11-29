@@ -59,6 +59,24 @@ class TajweedToken {
   const TajweedToken(this.text, this.rule);
 }
 
+class TajweedReferenceAyah {
+  final int surahNumber;
+  final int ayahNumber;
+  final String surahNameEn;
+  final String surahNameAr;
+  final String taggedText;
+  final bool isTaggedSource;
+
+  const TajweedReferenceAyah({
+    required this.surahNumber,
+    required this.ayahNumber,
+    required this.surahNameEn,
+    required this.surahNameAr,
+    required this.taggedText,
+    this.isTaggedSource = true,
+  });
+}
+
 class _TajweedCluster {
   final String base;
   final String marks;
@@ -667,4 +685,214 @@ class TajweedEngine {
     _cache[cacheKey] = tokens;
     return tokens;
   }
+
+  static bool containsRule(
+    String text,
+    TajweedRule targetRule, {
+    bool? isTaggedSource,
+  }) {
+    if (targetRule == TajweedRule.none || text.isEmpty) return false;
+    final tokens = tokenize(text, isTaggedSource: isTaggedSource);
+    for (final tok in tokens) {
+      if (tok.rule == targetRule) return true;
+    }
+    return false;
+  }
+
+  static const Map<TajweedRule, List<TajweedReferenceAyah>> _curatedExamples = {
+    TajweedRule.ghunnah: [
+      TajweedReferenceAyah(
+        surahNumber: 108,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Kawthar',
+        surahNameAr: 'سُورَةُ الكَوۡثَرِ',
+        taggedText: 'إِ[g[نّ][o[َآ] أَعْطَيْنَ[n[ـٰ]كَ [h:14659[ٱ]لْكَوْثَرَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 114,
+        ayahNumber: 1,
+        surahNameEn: 'An-Naas',
+        surahNameAr: 'سُورَةُ النَّاسِ',
+        taggedText: 'قُلْ أَعُوذُ بِرَبِّ [h:14683[ٱ][l[ل][g[نّ][p[َا]سِ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 78,
+        ayahNumber: 1,
+        surahNameEn: 'An-Naba',
+        surahNameAr: 'سُورَةُ النَّبَإِ',
+        taggedText: 'عَ[g[مّ]َ يَتَس[o[َا]ٓءَل[p[ُو]نَ',
+      ),
+    ],
+    TajweedRule.idghamGhunnah: [
+      TajweedReferenceAyah(
+        surahNumber: 2,
+        ayahNumber: 5,
+        surahNameEn: 'Al-Baqara',
+        surahNameAr: 'سُورَةُ البَقَرَةِ',
+        taggedText:
+            'أُ[s[وْ]لَ[o[ـٰٓ]ئِكَ عَلَىٰ هُ[a:21[دًى م]ّ[u:22[ِن ر]َّبِّهِمْ\u200cۖ وَأُ[s[وْ]لَ[o[ـٰٓ]ئِكَ هُمُ [h:23[ٱ]لْمُفْلِح[p[ُو]نَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 99,
+        ayahNumber: 7,
+        surahNameEn: 'Az-Zalzala',
+        surahNameAr: 'سُورَةُ الزَّلۡزَلَةِ',
+        taggedText:
+            'فَم[a:8855[َن ي]َعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْ[a:14608[رًا ي]َرَهُۥ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 104,
+        ayahNumber: 2,
+        surahNameEn: 'Al-Humaza',
+        surahNameAr: 'سُورَةُ الهُمَزَةِ',
+        taggedText: 'ٱلَّذِى جَمَعَ مَال[a:14634[اً و]َعَدَّدَهُۥ',
+      ),
+    ],
+    TajweedRule.idghamNoGhunnah: [
+      TajweedReferenceAyah(
+        surahNumber: 2,
+        ayahNumber: 2,
+        surahNameEn: 'Al-Baqara',
+        surahNameAr: 'سُورَةُ البَقَرَةِ',
+        taggedText:
+            'ذ[n[َٲ]لِكَ [h:11[ٱ]لْكِتَ[n[ـٰ]بُ لَا رَيْبَ\u200cۛ فِيهِ\u200cۛ هُ[u:12[دًى ل]ِّلْمُتَّق[p[ِي]نَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 112,
+        ayahNumber: 4,
+        surahNameEn: 'Al-Ikhlaas',
+        surahNameAr: 'سُورَةُ الإِخۡلَاصِ',
+        taggedText: 'وَلَمْ يَك[u:2596[ُن ل]َّهُ[n[ۥ] كُفُوًا أَحَ[q[د]ُۢ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 104,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Humaza',
+        surahNameAr: 'سُورَةُ الهُمَزَةِ',
+        taggedText: 'وَيْ[u:12392[لٌ ل]ِّكُلِّ هُمَزَ[u:14633[ةٍ ل]ُّمَزَةٍ',
+      ),
+    ],
+    TajweedRule.ikhfa: [
+      TajweedReferenceAyah(
+        surahNumber: 105,
+        ayahNumber: 4,
+        surahNameEn: 'Al-Fil',
+        surahNameAr: 'سُورَةُ الفِيلِ',
+        taggedText: 'تَرْمِيه[c:14644[ِم ب]ِحِجَارَ[a:14645[ةٍ م]ِّ[f:6445[ن س]ِجّ[p[ِي]لٍ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 113,
+        ayahNumber: 2,
+        surahNameEn: 'Al-Falaq',
+        surahNameAr: 'سُورَةُ الفَلَقِ',
+        taggedText: 'مِ[f:14679[ن ش]َرِّ مَا خَلَ[q[ق]َ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 103,
+        ayahNumber: 2,
+        surahNameEn: 'Al-Asr',
+        surahNameAr: 'سُورَةُ العَصۡرِ',
+        taggedText: 'إِ[g[نّ]َ [h:7137[ٱ]لْإِ[f:5969[نس]َ[n[ـٰ]نَ لَفِى خُسْرٍ',
+      ),
+    ],
+    TajweedRule.iqlab: [
+      TajweedReferenceAyah(
+        surahNumber: 2,
+        ayahNumber: 10,
+        surahNameEn: 'Al-Baqara',
+        surahNameAr: 'سُورَةُ البَقَرَةِ',
+        taggedText:
+            'فِى قُلُوبِه[w:39[ِم م]َّرَ[f:40[ضٌ ف]َزَادَهُمُ [h:41[ٱ]للَّهُ مَرَ[a:42[ضًا\u200cۖ و]َلَهُمْ عَذَابٌ أَلِي[i:43[مُۢ ب]ِمَا كَانُو[s[اْ] يَكْذِب[p[ُو]نَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 96,
+        ayahNumber: 15,
+        surahNameEn: 'Al-Alaq',
+        surahNameAr: 'سُورَةُ العَلَقِ',
+        taggedText:
+            'كَلَّا لَئ[u:4195[ِن ل]َّمْ يَ[f:10891[نت]َهِ لَنَسْفَع[i:14572[َۢا ب]ِ[h:14573[ٱ][l[ل][g[نّ]َاصِيَةِ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 104,
+        ayahNumber: 4,
+        surahNameEn: 'Al-Humaza',
+        surahNameAr: 'سُورَةُ الهُمَزَةِ',
+        taggedText: 'كَلَّا\u200cۖ لَيُ[i:14635[نۢب]َذَ[g[نّ]َ فِى [h:14636[ٱ]لْحُطَمَةِ',
+      ),
+    ],
+    TajweedRule.qalqalah: [
+      TajweedReferenceAyah(
+        surahNumber: 112,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Ikhlaas',
+        surahNameAr: 'سُورَةُ الإِخۡلَاصِ',
+        taggedText: 'قُلْ هُوَ [h:8078[ٱ]للَّهُ أَحَ[q[د]ٌ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 112,
+        ayahNumber: 3,
+        surahNameEn: 'Al-Ikhlaas',
+        surahNameAr: 'سُورَةُ الإِخۡلَاصِ',
+        taggedText: 'لَمْ يَلِ[q:14676[دْ] وَلَمْ يُولَ[q:14677[دْ]',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 113,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Falaq',
+        surahNameAr: 'سُورَةُ الفَلَقِ',
+        taggedText: 'قُلْ أَعُوذُ بِرَبِّ [h:14678[ٱ]لْفَلَ[q[ق]ِ',
+      ),
+    ],
+    TajweedRule.madd: [
+      TajweedReferenceAyah(
+        surahNumber: 1,
+        ayahNumber: 7,
+        surahNameEn: 'Al-Faatiha',
+        surahNameAr: 'سُورَةُ ٱلْفَاتِحَةِ',
+        taggedText:
+            'صِر[n[َٲ]طَ [h:8[ٱ]لَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ [h:9[ٱ]لْمَغْضُوبِ عَلَيْهِمْ وَلَا [h:10[ٱ][l[ل]ضّ[m[َا]ٓلّ[p[ِي]نَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 108,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Kawthar',
+        surahNameAr: 'سُورَةُ الكَوۡثَرِ',
+        taggedText: 'إِ[g[نّ][o[َآ] أَعْطَيْنَ[n[ـٰ]كَ [h:14659[ٱ]لْكَوْثَرَ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 109,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Kaafiroon',
+        surahNameAr: 'سُورَةُ الكَافِرُونَ',
+        taggedText: 'قُلْ يَ[o[ـٰٓ]أَيُّهَا [h:14663[ٱ]لْكَ[n[ـٰ]فِر[p[ُو]نَ',
+      ),
+    ],
+    TajweedRule.silent: [
+      TajweedReferenceAyah(
+        surahNumber: 1,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Faatiha',
+        surahNameAr: 'سُورَةُ ٱلْفَاتِحَةِ',
+        taggedText:
+            'بِسْمِ [h:1[ٱ]للَّهِ [h:2[ٱ][l[ل]رَّحْمَ[n[ـٰ]نِ [h:3[ٱ][l[ل]رَّح[p[ِي]مِ',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 91,
+        ayahNumber: 1,
+        surahNameEn: 'Ash-Shams',
+        surahNameAr: 'سُورَةُ الشَّمۡسِ',
+        taggedText: 'وَ[h:9999[ٱ][l[ل]شَّمْسِ وَضُحَ[n[ـٰ]هَا',
+      ),
+      TajweedReferenceAyah(
+        surahNumber: 103,
+        ayahNumber: 1,
+        surahNameEn: 'Al-Asr',
+        surahNameAr: 'سُورَةُ العَصۡرِ',
+        taggedText: 'وَ[h:9999[ٱ]لْعَصْرِ',
+      ),
+    ],
+  };
+
+  static List<TajweedReferenceAyah> curatedExamplesFor(TajweedRule rule) =>
+      _curatedExamples[rule] ?? const [];
 }

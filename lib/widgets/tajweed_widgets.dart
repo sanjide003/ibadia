@@ -2,10 +2,74 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
+import '../models/surah_model.dart';
 import '../services/tajweed_engine.dart';
 
 export '../services/tajweed_engine.dart';
+
+List<InlineSpan> buildStaticTajweedSpans({
+  required String arabicText,
+  bool? isTaggedSource,
+  required TextStyle baseStyle,
+  required bool isDark,
+  Color? backgroundColor,
+}) {
+  final tokens = TajweedEngine.tokenize(
+    arabicText,
+    isTaggedSource: isTaggedSource,
+  );
+  if (tokens.isEmpty) {
+    return [
+      TextSpan(
+        text: arabicText,
+        style: backgroundColor != null
+            ? baseStyle.copyWith(backgroundColor: backgroundColor)
+            : baseStyle,
+      ),
+    ];
+  }
+
+  final spans = <InlineSpan>[];
+  for (final tok in tokens) {
+    if (tok.rule == TajweedRule.none) {
+      spans.add(
+        TextSpan(
+          text: tok.text,
+          style: backgroundColor != null
+              ? baseStyle.copyWith(backgroundColor: backgroundColor)
+              : baseStyle,
+        ),
+      );
+      continue;
+    }
+
+    final meta = TajweedEngine.metaForRule(tok.rule);
+    if (meta == null) {
+      spans.add(
+        TextSpan(
+          text: tok.text,
+          style: backgroundColor != null
+              ? baseStyle.copyWith(backgroundColor: backgroundColor)
+              : baseStyle,
+        ),
+      );
+      continue;
+    }
+
+    spans.add(
+      TextSpan(
+        text: tok.text,
+        style: baseStyle.copyWith(
+          color: meta.colorFor(isDark),
+          backgroundColor: backgroundColor,
+        ),
+      ),
+    );
+  }
+  return spans;
+}
 
 mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
   final List<TapGestureRecognizer> _recognizers = [];
@@ -100,6 +164,7 @@ class TajweedAyahRichText extends StatefulWidget {
   final TextStyle markerStyle;
   final AppStrings strings;
   final Color? backgroundColor;
+  final SurahDetail? surahContext;
 
   const TajweedAyahRichText({
     super.key,
@@ -110,6 +175,7 @@ class TajweedAyahRichText extends StatefulWidget {
     required this.markerStyle,
     required this.strings,
     this.backgroundColor,
+    this.surahContext,
   });
 
   @override
@@ -140,6 +206,7 @@ class _TajweedAyahRichTextState extends State<TajweedAyahRichText>
                 context,
                 meta: meta,
                 tappedArabic: sample,
+                surahContext: widget.surahContext,
                 strings: t,
                 onOpenFullGuide: () => showTajweedLegendSheet(
                   context,
@@ -228,6 +295,7 @@ class TajweedLegendMiniBar extends StatelessWidget {
   final ColorScheme cs;
   final Color cardBg;
   final Color cardBorder;
+  final SurahDetail? surahContext;
 
   const TajweedLegendMiniBar({
     super.key,
@@ -235,6 +303,7 @@ class TajweedLegendMiniBar extends StatelessWidget {
     required this.cs,
     required this.cardBg,
     required this.cardBorder,
+    this.surahContext,
   });
 
   @override
@@ -268,6 +337,7 @@ class TajweedLegendMiniBar extends StatelessWidget {
                         onTap: () => showTajweedRuleInspectorSheet(
                           context,
                           meta: meta,
+                          surahContext: surahContext,
                           strings: strings,
                           onOpenFullGuide: () =>
                               showTajweedLegendSheet(context, strings: strings),
@@ -340,33 +410,172 @@ Future<void> showTajweedRuleInspectorSheet(
   BuildContext context, {
   required TajweedRuleMeta meta,
   String? tappedArabic,
+  SurahDetail? surahContext,
   required AppStrings strings,
   VoidCallback? onOpenFullGuide,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
-    showDragHandle: true,
+    showDragHandle: false,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) {
-      final isDark = Theme.of(ctx).brightness == Brightness.dark;
-      final cs = Theme.of(ctx).colorScheme;
-      final color = meta.colorFor(isDark);
-      final cleanTapped = (tappedArabic ?? '').replaceAll('\u200D', '').trim();
+    builder: (ctx) => _TajweedRuleInspectorSheet(
+      meta: meta,
+      tappedArabic: tappedArabic,
+      surahContext: surahContext,
+      strings: strings,
+      onOpenFullGuide: onOpenFullGuide,
+      onCloseSheet: () => Navigator.of(ctx).pop(),
+    ),
+  );
+}
 
-      return Directionality(
-        textDirection: strings.textDirection,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            18,
-            4,
-            18,
-            24 + MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+class _TajweedRuleInspectorSheet extends StatefulWidget {
+  final TajweedRuleMeta meta;
+  final String? tappedArabic;
+  final SurahDetail? surahContext;
+  final AppStrings strings;
+  final VoidCallback? onOpenFullGuide;
+  final VoidCallback onCloseSheet;
+
+  const _TajweedRuleInspectorSheet({
+    required this.meta,
+    this.tappedArabic,
+    this.surahContext,
+    required this.strings,
+    this.onOpenFullGuide,
+    required this.onCloseSheet,
+  });
+
+  @override
+  State<_TajweedRuleInspectorSheet> createState() =>
+      _TajweedRuleInspectorSheetState();
+}
+
+class _TajweedRuleInspectorSheetState
+    extends State<_TajweedRuleInspectorSheet> {
+  static const double _collapsedSize = 0.48;
+  static const double _expandedSize = 0.94;
+
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
+  bool _isExpanded = false;
+
+  late final List<AyahItem> _surahMatches;
+  late final List<TajweedReferenceAyah> _curatedExamples;
+
+  @override
+  void initState() {
+    super.initState();
+    _sheetController.addListener(_onSheetMetricsChanged);
+
+    final surah = widget.surahContext;
+    if (surah != null) {
+      _surahMatches = surah.ayahs
+          .where(
+            (a) => TajweedEngine.containsRule(
+              a.tajweedSourceText,
+              widget.meta.rule,
+              isTaggedSource: a.tajweedTaggedText != null,
+            ),
+          )
+          .toList();
+    } else {
+      _surahMatches = const [];
+    }
+
+    final matchedNums = _surahMatches.map((a) => a.numberInSurah).toSet();
+    _curatedExamples = TajweedEngine.curatedExamplesFor(widget.meta.rule)
+        .where(
+          (ex) =>
+              surah == null ||
+              ex.surahNumber != surah.summary.number ||
+              !matchedNums.contains(ex.ayahNumber),
+        )
+        .toList();
+  }
+
+  void _onSheetMetricsChanged() {
+    if (!_sheetController.isAttached) return;
+    final expandedNow = _sheetController.size >= 0.72;
+    if (expandedNow != _isExpanded && mounted) {
+      setState(() => _isExpanded = expandedNow);
+    }
+  }
+
+  void _toggleExpand() {
+    if (!_sheetController.isAttached) return;
+    final target = _isExpanded ? _collapsedSize : _expandedSize;
+    _sheetController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _sheetController.removeListener(_onSheetMetricsChanged);
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
+    final meta = widget.meta;
+    final t = widget.strings;
+    final color = meta.colorFor(isDark);
+    final cleanTapped =
+        (widget.tappedArabic ?? '').replaceAll('\u200D', '').trim();
+    final surah = widget.surahContext;
+    final surahDisplayName = surah == null
+        ? ''
+        : (t.lang == 'ar'
+            ? surah.summary.nameArabic
+            : surah.summary.englishName);
+
+    final arabicRefStyle = GoogleFonts.amiri(
+      fontSize: 23,
+      height: 1.95,
+      color: cs.onSurface,
+    );
+    final arabicMarkerStyle = GoogleFonts.amiri(
+      fontSize: 20,
+      height: 1.95,
+      fontWeight: FontWeight.w700,
+      color: cs.primary,
+    );
+
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: DraggableScrollableSheet(
+        controller: _sheetController,
+        expand: false,
+        initialChildSize: _collapsedSize,
+        minChildSize: 0.34,
+        maxChildSize: _expandedSize,
+        snap: true,
+        snapSizes: const [_collapsedSize, _expandedSize],
+        builder: (_, scrollCtrl) {
+          return ListView(
+            controller: scrollCtrl,
+            padding: EdgeInsets.fromLTRB(18, 10, 18, 28 + bottomInset),
             children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
               Row(
                 children: [
                   Container(
@@ -380,7 +589,7 @@ Future<void> showTajweedRuleInspectorSheet(
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      meta.titleFor(strings.explanationLang),
+                      meta.titleFor(t.explanationLang),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -432,7 +641,7 @@ Future<void> showTajweedRuleInspectorSheet(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      meta.descriptionFor(strings.explanationLang),
+                      meta.descriptionFor(t.explanationLang),
                       style: const TextStyle(
                         fontSize: 14,
                         height: 1.55,
@@ -443,20 +652,23 @@ Future<void> showTajweedRuleInspectorSheet(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          strings.tajweedExamplesLabel,
+                          t.tajweedExamplesLabel,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: cs.onSurfaceVariant,
                           ),
                         ),
-                        Text(
-                          meta.sampleAr,
-                          textDirection: TextDirection.rtl,
-                          style: GoogleFonts.amiri(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: color,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            meta.sampleAr,
+                            textDirection: TextDirection.rtl,
+                            style: GoogleFonts.amiri(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: color,
+                            ),
                           ),
                         ),
                       ],
@@ -464,23 +676,271 @@ Future<void> showTajweedRuleInspectorSheet(
                   ],
                 ),
               ),
-              if (onOpenFullGuide != null) ...[
+              if (widget.onOpenFullGuide != null) ...[
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   onPressed: () {
-                    Navigator.of(ctx).pop();
-                    onOpenFullGuide();
+                    widget.onCloseSheet();
+                    widget.onOpenFullGuide!();
                   },
                   icon: const Icon(Icons.palette_outlined, size: 18),
-                  label: Text(strings.tajweedFullGuideBtn),
+                  label: Text(t.tajweedFullGuideBtn),
                 ),
               ],
+              const SizedBox(height: 10),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _toggleExpand,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: color.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isExpanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_up_rounded,
+                        size: 20,
+                        color: color,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.tajweedPullUpHint,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.menu_book_rounded,
+                        size: 16,
+                        color: color.withValues(alpha: 0.85),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (surah != null) ...[
+                const SizedBox(height: 18),
+                const Divider(height: 1),
+                const SizedBox(height: 16),
+                _ReferenceSectionHeader(
+                  icon: Icons.auto_stories_rounded,
+                  title: t.tajweedCurrentSurahMatchesTitle(
+                    surahDisplayName,
+                    _surahMatches.length,
+                  ),
+                  accent: color,
+                ),
+                const SizedBox(height: 10),
+                if (_surahMatches.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: cs.outlineVariant.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      t.tajweedNoSurahMatches,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  for (final ayah in _surahMatches)
+                    _ReferenceAyahCard(
+                      badgeLabel: '${surah.summary.number}:${ayah.numberInSurah}',
+                      surahLabel: surahDisplayName,
+                      arabicText: ayah.tajweedSourceText,
+                      isTaggedSource: ayah.tajweedTaggedText != null,
+                      endMarker: ApiConfig.ayahEndMarker(ayah.numberInSurah),
+                      accent: color,
+                      isDark: isDark,
+                      arabicStyle: arabicRefStyle,
+                      markerStyle: arabicMarkerStyle,
+                    ),
+              ],
+              if (_curatedExamples.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                if (surah == null) ...[
+                  const Divider(height: 1),
+                  const SizedBox(height: 16),
+                ],
+                _ReferenceSectionHeader(
+                  icon: Icons.library_books_rounded,
+                  title: t.tajweedMoreQuranExamplesTitle,
+                  accent: color,
+                ),
+                const SizedBox(height: 10),
+                for (final ex in _curatedExamples)
+                  _ReferenceAyahCard(
+                    badgeLabel: '${ex.surahNumber}:${ex.ayahNumber}',
+                    surahLabel: t.lang == 'ar'
+                        ? ex.surahNameAr
+                        : '${ex.surahNameEn} · ${ex.surahNameAr}',
+                    arabicText: ex.taggedText,
+                    isTaggedSource: ex.isTaggedSource,
+                    endMarker: ApiConfig.ayahEndMarker(ex.ayahNumber),
+                    accent: color,
+                    isDark: isDark,
+                    arabicStyle: arabicRefStyle,
+                    markerStyle: arabicMarkerStyle,
+                  ),
+              ],
             ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ReferenceSectionHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final Color accent;
+
+  const _ReferenceSectionHeader({
+    required this.icon,
+    required this.title,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
           ),
         ),
-      );
-    },
-  );
+      ],
+    );
+  }
+}
+
+class _ReferenceAyahCard extends StatelessWidget {
+  final String badgeLabel;
+  final String surahLabel;
+  final String arabicText;
+  final bool? isTaggedSource;
+  final String endMarker;
+  final Color accent;
+  final bool isDark;
+  final TextStyle arabicStyle;
+  final TextStyle markerStyle;
+
+  const _ReferenceAyahCard({
+    required this.badgeLabel,
+    required this.surahLabel,
+    required this.arabicText,
+    required this.isTaggedSource,
+    required this.endMarker,
+    required this.accent,
+    required this.isDark,
+    required this.arabicStyle,
+    required this.markerStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  surahLabel,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Text.rich(
+              TextSpan(
+                style: arabicStyle,
+                children: [
+                  ...buildStaticTajweedSpans(
+                    arabicText: arabicText,
+                    isTaggedSource: isTaggedSource,
+                    baseStyle: arabicStyle,
+                    isDark: isDark,
+                  ),
+                  TextSpan(
+                    text: endMarker,
+                    style: markerStyle,
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> showTajweedLegendSheet(

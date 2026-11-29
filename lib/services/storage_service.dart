@@ -65,6 +65,7 @@ class AppSettings {
 
   // Prayer Auto-Silent (DND) settings (Iqamah -> +N min, default 15 min)
   final bool? _autoSilentEnabled;
+  final String? _autoSilentMode;
   final int? _autoSilentDurationMinutes;
   final Map<String, bool>? _autoSilentPrayers;
 
@@ -83,6 +84,10 @@ class AppSettings {
   int get kahfFriMinute => (_kahfFriMinute ?? 0).clamp(0, 59);
 
   bool get autoSilentEnabled => _autoSilentEnabled ?? false;
+  String get autoSilentMode =>
+      (_autoSilentMode == 'mute' || _autoSilentMode == 'vibrate')
+          ? _autoSilentMode!
+          : 'silent';
   int get autoSilentDurationMinutes =>
       (_autoSilentDurationMinutes ?? 15).clamp(5, 60);
   Map<String, bool> get autoSilentPrayers =>
@@ -180,6 +185,7 @@ class AppSettings {
     int? kahfFriHour = 8,
     int? kahfFriMinute = 0,
     bool? autoSilentEnabled = false,
+    String? autoSilentMode = 'silent',
     int? autoSilentDurationMinutes = 15,
     Map<String, bool>? autoSilentPrayers,
     String? names99ViewMode = 'grid',
@@ -223,6 +229,7 @@ class AppSettings {
         _kahfFriHour = kahfFriHour,
         _kahfFriMinute = kahfFriMinute,
         _autoSilentEnabled = autoSilentEnabled,
+        _autoSilentMode = autoSilentMode,
         _autoSilentDurationMinutes = autoSilentDurationMinutes,
         _autoSilentPrayers = autoSilentPrayers,
         _names99ViewMode = names99ViewMode,
@@ -348,6 +355,7 @@ class AppSettings {
     int? kahfFriHour,
     int? kahfFriMinute,
     bool? autoSilentEnabled,
+    String? autoSilentMode,
     int? autoSilentDurationMinutes,
     Map<String, bool>? autoSilentPrayers,
     String? names99ViewMode,
@@ -408,6 +416,7 @@ class AppSettings {
       kahfFriHour: kahfFriHour ?? this.kahfFriHour,
       kahfFriMinute: kahfFriMinute ?? this.kahfFriMinute,
       autoSilentEnabled: autoSilentEnabled ?? this.autoSilentEnabled,
+      autoSilentMode: autoSilentMode ?? this.autoSilentMode,
       autoSilentDurationMinutes:
           autoSilentDurationMinutes ?? this.autoSilentDurationMinutes,
       autoSilentPrayers: autoSilentPrayers ?? this.autoSilentPrayers,
@@ -619,6 +628,7 @@ class StorageService {
   static const _kahfFriHourKey = 'pref_kahf_fri_hour_v1';
   static const _kahfFriMinKey = 'pref_kahf_fri_min_v1';
   static const _autoSilentEnabledKey = 'pref_auto_silent_enabled_v1';
+  static const _autoSilentModeKey = 'pref_auto_silent_mode_v1';
   static const _autoSilentDurationKey = 'pref_auto_silent_duration_v1';
   static const _autoSilentPrayersKey = 'pref_auto_silent_prayers_v1';
   static const _recentActivityKey = 'user_recent_activity_v1';
@@ -813,6 +823,7 @@ class StorageService {
       kahfFriHour: _readInt(box, _kahfFriHourKey) ?? 8,
       kahfFriMinute: _readInt(box, _kahfFriMinKey) ?? 0,
       autoSilentEnabled: _readTyped<bool>(box, _autoSilentEnabledKey) ?? false,
+      autoSilentMode: _readTyped<String>(box, _autoSilentModeKey) ?? 'silent',
       autoSilentDurationMinutes:
           (_readInt(box, _autoSilentDurationKey) ?? 15).clamp(5, 60),
       autoSilentPrayers: autoSilentPrayersMap,
@@ -878,6 +889,7 @@ class StorageService {
       _kahfFriHourKey: settings.kahfFriHour,
       _kahfFriMinKey: settings.kahfFriMinute,
       _autoSilentEnabledKey: settings.autoSilentEnabled,
+      _autoSilentModeKey: settings.autoSilentMode,
       _autoSilentDurationKey: settings.autoSilentDurationMinutes,
       _autoSilentPrayersKey: jsonEncode(settings.autoSilentPrayers),
       _names99ViewModeKey: settings.names99ViewMode,

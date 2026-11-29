@@ -205,6 +205,26 @@ class AppStrings {
   String get tajweedFullGuideBtn => _p('Open Full Tajweed Guide', 'പൂർണ്ണ തജ്‌വീദ് ഗൈഡ് തുറക്കുക', 'فتح دليل التجويد الكامل');
   String get tajweedLegendShort => _p('Tajweed Colors', 'തജ്‌വീദ് നിറങ്ങൾ', 'ألوان التجويد');
   String get tajweedTapHint => _p('Tap rule for details', 'വിവരങ്ങൾക്ക് ടാപ്പ് ചെയ്യുക', 'اضغط للتفاصيل');
+  String get tajweedPullUpHint => _p(
+        'Pull up to view full Quran reference Ayahs',
+        'പൂർണ്ണ ആയത്ത് റഫറൻസുകൾ കാണാൻ മുകളിലേക്ക് വലിക്കുക',
+        'اسحب للأعلى لعرض الآيات الكاملة كمرجع',
+      );
+  String tajweedCurrentSurahMatchesTitle(String surahName, int count) => _p(
+        'In $surahName ($count)',
+        '$surahName സൂറത്തിൽ ($count ആയത്തുകൾ)',
+        'في $surahName ($count)',
+      );
+  String get tajweedNoSurahMatches => _p(
+        'No verses with this rule in the current Surah.',
+        'ഈ സൂറത്തിൽ ഈ നിയമം വരുന്ന ആയത്തുകൾ ഇല്ല.',
+        'لا توجد آيات بهذا الحكم في هذه السورة.',
+      );
+  String get tajweedMoreQuranExamplesTitle => _p(
+        'More Full-Ayah Examples from Quran',
+        'ഖുർആനിൽ നിന്നുള്ള കൂടുതൽ പൂർണ്ണ ആയത്തുകൾ',
+        'آيات كاملة أخرى من القرآن الكريم',
+      );
 
   // Audio Recitation
   String get reciter => _p('Reciter', 'ഖാരിഅ്', 'القارئ');
@@ -323,10 +343,54 @@ class AppStrings {
       );
   String get autoSilentTitle => _p('Auto-Silent (DND) during Prayer', 'നിസ്കാര സമയത്ത് ഓട്ടോ സൈലന്റ് (DND)', 'الوضع الصامت التلقائي وقت الصلاة');
   String get autoSilentDesc => _p(
-        'Switches phone to Do Not Disturb from Iqamah time and restores previous sound cleanly after the selected duration.',
-        'ഇഖാമത്ത് സമയത്ത് ഫോൺ തനിയെ സൈലന്റ് (DND) ആകുകയും നിശ്ചിത സമയത്തിന് ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
-        'يحول الهاتف إلى وضع عدم الإزعاج تلقائياً عند الإقامة ويعيد الصوت تلقائياً بعد انتهاء المدة.',
+        'Automatically applies your selected Silent, Mute, or Vibrate mode from Iqamah time and restores previous sound afterward.',
+        'ഇഖാമത്ത് സമയത്ത് തിരഞ്ഞെടുത്ത സൈലന്റ്, മ്യൂട്ട് അല്ലെങ്കിൽ വൈബ്രേഷൻ മോഡ് ഓൺ ആക്കുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
+        'يطبّق وضع الصامت أو الكتم أو الاهتزاز تلقائياً عند الإقامة ويعيد الصوت بعد انتهاء المدة.',
       );
+  String get autoSilentModeLabel => _p('Prayer Sound Mode', 'നിസ്കാര സമയത്തെ മോഡ്', 'وضع الصوت وقت الصلاة');
+  String get autoSilentModeSilent => _p('Silent (DND)', 'സൈലന്റ് (DND)', 'صامت (DND)');
+  String get autoSilentModeMute => _p('Mute (Full + Media)', 'മ്യൂട്ട് (പൂർണ്ണം + മീഡിയ)', 'كتم كامل (مع الوسائط)');
+  String get autoSilentModeVibrate => _p('Vibrate', 'വൈബ്രേഷൻ', 'اهتزاز');
+  String autoSilentModeHint(String mode) {
+    if (mode == 'mute') {
+      return _p(
+        'Silences calls, notifications, and device media volume (0) during prayer, keeping alarms active.',
+        'നിസ്കാര സമയത്ത് കോളുകളും നോട്ടിഫിക്കേഷനുകളും മീഡിയ ശബ്ദവും (0) പൂർണ്ണമായി മ്യൂട്ട് ആക്കും; അലാറം പ്രവർത്തിക്കും.',
+        'يكتم المكالمات والإشعارات وصوت الوسائط (0) وقت الصلاة مع بقاء المنبهات.',
+      );
+    }
+    if (mode == 'vibrate') {
+      return _p(
+        'Switches phone ringer to Vibrate-only during prayer and restores your previous mode afterward.',
+        'നിസ്കാര സമയത്ത് ഫോൺ വൈബ്രേഷൻ മോഡിലേക്ക് മാറ്റുകയും ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
+        'يحوّل الهاتف إلى وضع الاهتزاز فقط وقت الصلاة ثم يعيد الوضع السابق.',
+      );
+    }
+    return _p(
+      'Enables Do Not Disturb (Alarms Only) and Silent ringer during prayer, then restores prior sound.',
+      'നിസ്കാര സമയത്ത് ഫോൺ DND സൈലന്റ് ആക്കുകയും നിശ്ചിത സമയത്തിന് ശേഷം പഴയപടിയാക്കുകയും ചെയ്യും.',
+      'يفعّل عدم الإزعاج (المنبهات فقط) والوضع الصامت وقت الصلاة ثم يعيد الصوت.',
+    );
+  }
+
+  String dndActiveNowBannerForMode(String mode) {
+    if (mode == 'mute') {
+      return _p(
+        'Auto-Mute (Full + Media) Active Now',
+        'ഇപ്പോൾ ഓട്ടോ-മ്യൂട്ട് (പൂർണ്ണം + മീഡിയ) ഓൺ ആണ്',
+        'الكتم الكامل التلقائي مفعّل الآن',
+      );
+    }
+    if (mode == 'vibrate') {
+      return _p(
+        'Auto-Vibrate Mode Active Now',
+        'ഇപ്പോൾ ഓട്ടോ-വൈബ്രേഷൻ മോഡ് ഓൺ ആണ്',
+        'وضع الاهتزاز التلقائي مفعّل الآن',
+      );
+    }
+    return dndActiveNowBanner;
+  }
+
   String get autoSilentDurationLabel => _p('Silent Duration from Iqamah', 'സൈലന്റ് സമയം (മിനിറ്റ്)', 'مدة الصامت من الإقامة');
   String get dndPermissionGranted => _p('Do Not Disturb policy active', 'DND അനുമതി സജ്ജമാണ്', 'صلاحية عدم الإزعاج مفعّلة');
   String get dndPermissionNeeded => _p('Allow DND Policy Access on Android', 'ഫോണിൽ DND അനുമതി നൽകുക', 'مطلوب صلاحية عدم الإزعاج');

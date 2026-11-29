@@ -309,6 +309,8 @@ class PrayerAlarmBridge {
   }) async {
     if (!Platform.isAndroid) return;
     try {
+      final mode = settings.autoSilentMode;
+      final bannerTitle = strings.dndActiveNowBannerForMode(mode);
       final durationMins = settings.autoSilentDurationMinutes.clamp(5, 60);
       final windows = <Map<String, dynamic>>[];
       for (final slot in slots) {
@@ -322,13 +324,15 @@ class PrayerAlarmBridge {
           'startMillis': startDt.millisecondsSinceEpoch,
           'endMillis': endDt.millisecondsSinceEpoch,
           'durationMinutes': durationMins,
-          'notifTitle': '${strings.dndActiveNowBanner} ($pName)',
+          'mode': mode,
+          'notifTitle': '$bannerTitle ($pName)',
           'restoreBtn': strings.restoreSoundNowBtn,
         });
       }
 
       await _channel.invokeMethod<bool>('schedulePrayerDndWindows', {
         'enabled': settings.autoSilentEnabled,
+        'mode': mode,
         'windows': windows,
       });
     } catch (_) {}

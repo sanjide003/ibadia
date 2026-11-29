@@ -375,10 +375,12 @@ class MainActivity : FlutterActivity() {
                 "schedulePrayerDndWindows" -> {
                     try {
                         val enabled = call.argument<Boolean>("enabled") ?: false
+                        val mode = call.argument<String>("mode") ?: "silent"
                         val windows = call.argument<List<Map<String, Any?>>>("windows") ?: emptyList()
                         PrayerAlarmController.saveAndScheduleDnd(
                             context = applicationContext,
                             enabled = enabled,
+                            mode = mode,
                             windows = windows
                         )
                         result.success(true)
@@ -464,12 +466,15 @@ object PrayerAlarmController {
     private const val DND_CHANNEL_NAME = "Prayer Auto-Silent Status"
     private const val DND_NOTIFICATION_ID = 7703
     private const val KEY_DND_ENABLED = "dnd_auto_enabled"
+    private const val KEY_DND_MODE = "dnd_auto_mode"
     private const val KEY_DND_WINDOWS_JSON = "dnd_windows_json"
     private const val KEY_DND_ACTIVE = "dnd_session_active"
     private const val KEY_DND_ACTIVE_END_MS = "dnd_session_active_end_ms"
     private const val KEY_DND_SUPPRESSED_END_MS = "dnd_suppressed_end_ms"
     private const val KEY_DND_PREV_FILTER = "dnd_prev_filter"
     private const val KEY_DND_PREV_RINGER = "dnd_prev_ringer"
+    private const val KEY_DND_PREV_MEDIA_VOL = "dnd_prev_media_vol"
+    private const val KEY_DND_MEDIA_MUTED = "dnd_media_muted"
     private val DND_START_CODES = mapOf(
         "fajr" to 8301,
         "dhuhr" to 8302,
@@ -1080,13 +1085,23 @@ object PrayerAlarmController {
         return prefs.getBoolean(KEY_DND_ACTIVE, false)
     }
 
+    private fun normalizeDndMode(raw: String?): String {
+        return when (raw) {
+            "mute", "vibrate" -> raw
+            else -> "silent"
+        }
+    }
+
     fun saveAndScheduleDnd(
         context: Context,
         enabled: Boolean,
+        mode: String = "silent",
         windows: List<Map<String, Any?>>
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val wasEnabled = prefs.getBoolean(KEY_DND_ENABLED, false)
+        val prevMode = normalizeDndMode(prefs.getString(KEY_DND_MODE, "silent"))
+        val safeMode = normalizeDndMode(mode)
         val prevJson = prefs.getString(KEY_DND_WINDOWS_JSON, null)
         val arr = JSONArray()
         for (w in windows) {
@@ -1096,6 +1111,7 @@ object PrayerAlarmController {
             obj.put("startMillis", (w["startMillis"] as? Number)?.toLong() ?: 0L)
             obj.put("endMillis", (w["endMillis"] as? Number)?.toLong() ?: 0L)
             obj.put("durationMinutes", (w["durationMinutes"] as? Number)?.toInt() ?: 15)
+            obj.put("mode", normalizeDndMode(w["mode"] as? String ?: safeMode))
             obj.put("notifTitle", w["notifTitle"] ?: "Prayer Auto-Silent Active")
             obj.put("restoreBtn", w["restoreBtn"] ?: "Restore Sound")
             arr.put(obj)
@@ -1103,6 +1119,7 @@ object PrayerAlarmController {
         val nextJson = arr.toString()
         val editor = prefs.edit()
             .putBoolean(KEY_DND_ENABLED, enabled)
+            .putString(KEY_DND_MODE, safeMode)
             .putString(KEY_DND_WINDOWS_JSON, nextJson)
         if ((enabled && !wasEnabled) || (prevJson != null && prevJson != nextJson)) {
             editor.remove(KEY_DND_SUPPRESSED_END_MS)
@@ -1111,7 +1128,10 @@ object PrayerAlarmController {
         if (!enabled && isDndSessionActive(context)) {
             restoreSavedDndFilter(context)
         }
-        rescheduleStoredDndWindows(context)
+        rescheduleStoredDndWindows(
+            context = context,
+            forceReapplyActive = enabled && isDndSessionActive(context) && prevMode != safeMode
+        )
     }
 
     private fun scheduleExactAlarm(
@@ -1227,7 +1247,10 @@ object PrayerAlarmController {
         }
     }
 
-    fun rescheduleStoredDndWindows(context: Context) {
+    fun rescheduleStoredDndWindows(
+        context: Context,
+        forceReapplyActive: Boolean = false
+    ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -1275,6 +1298,7 @@ object PrayerAlarmController {
         if (suppressedEndMs > 0L && now > suppressedEndMs + 10_000L) {
             prefs.edit().remove(KEY_DND_SUPPRESSED_END_MS).apply()
         }
+        val fallbackMode = normalizeDndMode(prefs.getString(KEY_DND_MODE, "silent"))
         var anyInsideNow = false
 
         for (i in 0 until arr.length()) {
@@ -1296,18 +1320,20 @@ object PrayerAlarmController {
             val title = obj.optString("notifTitle", "Ibadia Auto-Silent Active")
             val restoreBtn = obj.optString("restoreBtn", "Restore Sound")
             val durMin = obj.optInt("durationMinutes", 15)
+            val windowMode = normalizeDndMode(obj.optString("mode", fallbackMode))
 
             // If we are currently inside an active prayer Silent window, activate immediately
             // and schedule its Doze-exempt End alarm + tomorrow's Start alarm.
             val isCurrentlyInsideWindow = startMs <= now + 5000L && now < endMs
             if (isCurrentlyInsideWindow) {
                 anyInsideNow = true
-                if (!prefs.getBoolean(KEY_DND_ACTIVE, false)) {
+                if (!prefs.getBoolean(KEY_DND_ACTIVE, false) || forceReapplyActive) {
                     activateSilentSessionNow(
                         context = context,
                         title = title,
                         restoreBtn = restoreBtn,
                         durMin = durMin,
+                        mode = windowMode,
                         endMillis = endMs
                     )
                 } else {
@@ -1321,6 +1347,7 @@ object PrayerAlarmController {
                 putExtra("notifTitle", title)
                 putExtra("restoreBtn", restoreBtn)
                 putExtra("durationMinutes", durMin)
+                putExtra("mode", windowMode)
                 putExtra("endMillis", if (isCurrentlyInsideWindow) endMs + dayMs else endMs)
             }
             val startPi = PendingIntent.getBroadcast(
@@ -1376,18 +1403,24 @@ object PrayerAlarmController {
         title: String,
         restoreBtn: String,
         durMin: Int,
+        mode: String = "silent",
         endMillis: Long = System.currentTimeMillis() + durMin * 60_000L
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!nm.isNotificationPolicyAccessGranted) return
-
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val safeMode = normalizeDndMode(mode)
+
+        // Silent & Mute require Notification Policy Access; Vibrate can run even if policy isn't granted
+        if (safeMode != "vibrate" && !nm.isNotificationPolicyAccessGranted) return
+
         if (!prefs.getBoolean(KEY_DND_ACTIVE, false)) {
             prefs.edit()
                 .putInt(KEY_DND_PREV_FILTER, nm.currentInterruptionFilter)
                 .putInt(KEY_DND_PREV_RINGER, am.ringerMode)
+                .putInt(KEY_DND_PREV_MEDIA_VOL, am.getStreamVolume(AudioManager.STREAM_MUSIC))
+                .putBoolean(KEY_DND_MEDIA_MUTED, false)
                 .putBoolean(KEY_DND_ACTIVE, true)
                 .putLong(KEY_DND_ACTIVE_END_MS, endMillis)
                 .commit()
@@ -1395,14 +1428,47 @@ object PrayerAlarmController {
             prefs.edit().putLong(KEY_DND_ACTIVE_END_MS, endMillis).commit()
         }
 
-        // Apply Silent Mode: silence calls/messages/notifications via INTERRUPTION_FILTER_ALARMS
-        // and explicitly force Android ringer to RINGER_MODE_SILENT while keeping alarms working.
-        try {
-            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
-        } catch (_: Exception) {}
-        try {
-            am.ringerMode = AudioManager.RINGER_MODE_SILENT
-        } catch (_: Exception) {}
+        when (safeMode) {
+            "mute" -> {
+                if (!prefs.getBoolean(KEY_DND_MEDIA_MUTED, false)) {
+                    prefs.edit()
+                        .putInt(KEY_DND_PREV_MEDIA_VOL, am.getStreamVolume(AudioManager.STREAM_MUSIC))
+                        .putBoolean(KEY_DND_MEDIA_MUTED, true)
+                        .commit()
+                }
+                try {
+                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+                } catch (_: Exception) {}
+                try {
+                    am.ringerMode = AudioManager.RINGER_MODE_SILENT
+                } catch (_: Exception) {}
+                try {
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+                } catch (_: Exception) {}
+            }
+            "vibrate" -> {
+                restoreSavedMediaVolumeIfNeeded(prefs, am)
+                if (nm.isNotificationPolicyAccessGranted) {
+                    try {
+                        if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                        }
+                    } catch (_: Exception) {}
+                }
+                try {
+                    am.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                } catch (_: Exception) {}
+            }
+            else -> {
+                restoreSavedMediaVolumeIfNeeded(prefs, am)
+                try {
+                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+                } catch (_: Exception) {}
+                try {
+                    am.ringerMode = AudioManager.RINGER_MODE_SILENT
+                } catch (_: Exception) {}
+            }
+        }
 
         ensureDndNotificationChannel(context)
         val restoreIntent = Intent(context, PrayerDndRestoreReceiver::class.java)
@@ -1413,6 +1479,12 @@ object PrayerAlarmController {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val contentText = when (safeMode) {
+            "mute" -> "Full Mute + Media active ($durMin min)"
+            "vibrate" -> "Vibrate Mode active ($durMin min)"
+            else -> "Silent Mode active ($durMin min)"
+        }
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, DND_CHANNEL_ID)
         } else {
@@ -1421,11 +1493,26 @@ object PrayerAlarmController {
         val notif = builder
             .setSmallIcon(android.R.drawable.ic_lock_silent_mode)
             .setContentTitle(title)
-            .setContentText("Silent Mode active ($durMin min)")
+            .setContentText(contentText)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(0, restoreBtn, restorePi).build())
             .build()
         nm.notify(DND_NOTIFICATION_ID, notif)
+    }
+
+    private fun restoreSavedMediaVolumeIfNeeded(
+        prefs: android.content.SharedPreferences,
+        am: AudioManager
+    ) {
+        if (!prefs.getBoolean(KEY_DND_MEDIA_MUTED, false)) return
+        val prevVol = prefs.getInt(KEY_DND_PREV_MEDIA_VOL, -1)
+        if (prevVol >= 0) {
+            try {
+                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, prevVol.coerceIn(0, maxVol), 0)
+            } catch (_: Exception) {}
+        }
+        prefs.edit().putBoolean(KEY_DND_MEDIA_MUTED, false).commit()
     }
 
     fun handleDndStartFired(context: Context, intent: Intent) {
@@ -1438,9 +1525,13 @@ object PrayerAlarmController {
         } catch (_: Exception) {}
 
         try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val title = intent.getStringExtra("notifTitle") ?: "Ibadia Auto-Silent Active"
             val restoreBtn = intent.getStringExtra("restoreBtn") ?: "Restore Sound"
             val durMin = intent.getIntExtra("durationMinutes", 15)
+            val mode = normalizeDndMode(
+                intent.getStringExtra("mode") ?: prefs.getString(KEY_DND_MODE, "silent")
+            )
             val now = System.currentTimeMillis()
             val endMillis = intent.getLongExtra(
                 "endMillis",
@@ -1460,6 +1551,7 @@ object PrayerAlarmController {
                 title = title,
                 restoreBtn = restoreBtn,
                 durMin = durMin,
+                mode = mode,
                 endMillis = endMillis
             )
             rescheduleStoredDndWindows(context)
@@ -1509,6 +1601,8 @@ object PrayerAlarmController {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val rawPrevRinger = prefs.getInt(KEY_DND_PREV_RINGER, AudioManager.RINGER_MODE_NORMAL)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm.isNotificationPolicyAccessGranted) {
             val rawPrevFilter = prefs.getInt(KEY_DND_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL)
             val targetFilter = if (
@@ -1519,7 +1613,6 @@ object PrayerAlarmController {
             } else {
                 NotificationManager.INTERRUPTION_FILTER_ALL
             }
-            val rawPrevRinger = prefs.getInt(KEY_DND_PREV_RINGER, AudioManager.RINGER_MODE_NORMAL)
             val targetRinger = if (
                 rawPrevRinger == AudioManager.RINGER_MODE_NORMAL ||
                 rawPrevRinger == AudioManager.RINGER_MODE_VIBRATE
@@ -1554,12 +1647,29 @@ object PrayerAlarmController {
                     am.ringerMode = AudioManager.RINGER_MODE_NORMAL
                 }
             } catch (_: Exception) {}
+        } else {
+            val fallbackRinger = if (rawPrevRinger == AudioManager.RINGER_MODE_VIBRATE) {
+                AudioManager.RINGER_MODE_VIBRATE
+            } else {
+                AudioManager.RINGER_MODE_NORMAL
+            }
+            try {
+                if (am.ringerMode == AudioManager.RINGER_MODE_VIBRATE && am.ringerMode != fallbackRinger) {
+                    am.ringerMode = fallbackRinger
+                }
+            } catch (_: Exception) {}
         }
+
+        // Restore media volume after exiting DND filter so OEM audio policy won't block it
+        restoreSavedMediaVolumeIfNeeded(prefs, am)
+
         prefs.edit()
             .putBoolean(KEY_DND_ACTIVE, false)
             .remove(KEY_DND_ACTIVE_END_MS)
             .remove(KEY_DND_PREV_FILTER)
             .remove(KEY_DND_PREV_RINGER)
+            .remove(KEY_DND_PREV_MEDIA_VOL)
+            .remove(KEY_DND_MEDIA_MUTED)
             .commit()
         nm.cancel(DND_NOTIFICATION_ID)
     }

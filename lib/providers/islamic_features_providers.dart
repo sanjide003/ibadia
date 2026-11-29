@@ -507,7 +507,7 @@ class PrayerAlarmNotifier extends StateNotifier<PrayerAlarmState> {
       }
 
       final dndSig =
-          '${state.currentDateKey}|${settings.autoSilentEnabled}|${settings.autoSilentDurationMinutes}|${settings.appLanguage}|${AlAdhanCatalog.fivePrayerKeys.map((k) => '$k:${settings.isAutoSilentEnabledFor(k)}').join(',')}|${slots.map((s) => '${s.prayerKey}:${s.iqamahTime.millisecondsSinceEpoch}').join(',')}';
+          '${state.currentDateKey}|${settings.autoSilentEnabled}|${settings.autoSilentMode}|${settings.autoSilentDurationMinutes}|${settings.appLanguage}|${AlAdhanCatalog.fivePrayerKeys.map((k) => '$k:${settings.isAutoSilentEnabledFor(k)}').join(',')}|${slots.map((s) => '${s.prayerKey}:${s.iqamahTime.millisecondsSinceEpoch}').join(',')}';
       if (dndSig != _lastDndSignature) {
         _lastDndSignature = dndSig;
         unawaited(
@@ -680,7 +680,8 @@ class PrayerAlarmNotifier extends StateNotifier<PrayerAlarmState> {
 
   Future<bool> setAutoSilentEnabled(bool enabled) async {
     final notifier = _ref.read(settingsProvider.notifier);
-    if (enabled && _bridge.isNativeAndroid) {
+    final current = _ref.read(settingsProvider);
+    if (enabled && _bridge.isNativeAndroid && current.autoSilentMode != 'vibrate') {
       final granted = await _bridge.isDndPolicyAccessGranted();
       if (mounted) {
         state = state.copyWith(dndPermissionGranted: granted);

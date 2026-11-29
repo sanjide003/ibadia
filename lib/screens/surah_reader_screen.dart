@@ -2187,6 +2187,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                         baseStyle: styles.arabicBase,
                         markerStyle: styles.arabicMarker,
                         strings: t,
+                        surahContext: detail,
                       ),
                     ),
                     if (showTranslation)
@@ -2330,6 +2331,7 @@ class _MushafSegmentBodyState extends ConsumerState<_MushafSegmentBody>
                       context,
                       meta: meta,
                       tappedArabic: sample,
+                      surahContext: segment.detail,
                       strings: t,
                       onOpenFullGuide: () => showTajweedLegendSheet(
                         context,
