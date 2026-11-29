@@ -800,13 +800,13 @@ class DigitalTasbihView extends ConsumerWidget {
             behavior: HitTestBehavior.translucent,
             onTap: tasbih.tapAnywhere ? () => _handleTap(ref, tasbih) : null,
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 20),
+              padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: math.max(0.0, viewportConstraints.maxHeight - 32),
+                  minHeight: math.max(0.0, viewportConstraints.maxHeight - 24),
                 ),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // 1. TOP SECTION: Dropdown + Controls + Quick Stats (away from thumb tap zone)
@@ -950,13 +950,13 @@ class DigitalTasbihView extends ConsumerWidget {
                               ],
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
 
                           // Controls Card moved to TOP
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
-                              vertical: 4,
+                              vertical: 2,
                             ),
                             decoration: BoxDecoration(
                               color: cardBg,
@@ -1007,7 +1007,7 @@ class DigitalTasbihView extends ConsumerWidget {
                                 const Divider(height: 1),
                                 Padding(
                                   padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
+                                      const EdgeInsets.symmetric(vertical: 6),
                                   child: Row(
                                     children: [
                                       Expanded(
@@ -1040,7 +1040,7 @@ class DigitalTasbihView extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
 
                           // Quick metrics row
                           Row(
@@ -1082,11 +1082,11 @@ class DigitalTasbihView extends ConsumerWidget {
                       ),
                     ),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
 
-                    // 2. BOTTOM SECTION: Thumb-friendly Tap Counter Zone
+                    // 2. LOWER-MID SECTION: Raised Thumb-Zone Tap Counter Orb
                     Container(
-                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                       decoration: BoxDecoration(
                         color: cardBg,
                         borderRadius: BorderRadius.circular(22),
@@ -1104,46 +1104,46 @@ class DigitalTasbihView extends ConsumerWidget {
                                 textAlign: TextAlign.center,
                                 style: mainTextIsArabic
                                     ? GoogleFonts.amiri(
-                                        fontSize: tasbihArabicPx,
+                                        fontSize: math.min(tasbihArabicPx, 34.0),
                                         fontWeight: FontWeight.w700,
-                                        height: 1.45,
+                                        height: 1.35,
                                         color: cs.primary,
                                       )
                                     : TextStyle(
                                         fontSize:
-                                            math.max(22.0, tasbihArabicPx * 0.8),
+                                            math.max(20.0, math.min(tasbihArabicPx * 0.78, 28.0)),
                                         fontWeight: FontWeight.w800,
-                                        height: 1.35,
+                                        height: 1.3,
                                         color: cs.primary,
                                       ),
                               ),
                             ),
                           ),
                           if (hasDistinctSubtitle) ...[
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             Text(
                               presetTitle,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontSize: 15.5,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 12),
 
-                          // Interactive Circular Counter Orb (Bottom thumb zone)
+                          // Interactive Circular Counter Orb (raised into comfortable thumb arc)
                           GestureDetector(
                             onTap: () => _handleTap(ref, tasbih),
                             child: SizedBox(
-                              width: 214,
-                              height: 214,
+                              width: 210,
+                              height: 210,
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
                                   SizedBox(
-                                    width: 208,
-                                    height: 208,
+                                    width: 204,
+                                    height: 204,
                                     child: CircularProgressIndicator(
                                       value: target > 0 ? progress : 1.0,
                                       strokeWidth: 10,
@@ -1155,8 +1155,8 @@ class DigitalTasbihView extends ConsumerWidget {
                                     ),
                                   ),
                                   Container(
-                                    width: 178,
-                                    height: 178,
+                                    width: 174,
+                                    height: 174,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       gradient: LinearGradient(
@@ -1218,6 +1218,12 @@ class DigitalTasbihView extends ConsumerWidget {
                           ),
                         ],
                       ),
+                    ),
+
+                    // Open breathing space below the orb so it stays centered in the thumb zone
+                    SizedBox(
+                      height: (viewportConstraints.maxHeight * 0.11)
+                          .clamp(52.0, 96.0),
                     ),
                   ],
                 ),

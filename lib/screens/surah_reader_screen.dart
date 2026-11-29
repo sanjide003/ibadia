@@ -156,6 +156,10 @@ class SurahReaderScreen extends ConsumerStatefulWidget {
 class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
+  late final _MushafPageBoundedScrollPhysics _mushafScrollPhysics =
+      _MushafPageBoundedScrollPhysics(
+    boundsResolver: _resolveMushafFlingBounds,
+  );
   final Key _centerKey = const ValueKey<String>('reader_center_sliver');
   GlobalKey? _scrollViewKeyBacking;
   GlobalKey get _scrollViewKey => _scrollViewKeyBacking ??= GlobalKey();
@@ -931,6 +935,102 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     });
   }
 
+  _MushafPageBounds? _resolveMushafFlingBounds(
+    double currentPixels,
+    double viewportDimension,
+    double velocity,
+  ) {
+    final viewportBox =
+        _scrollViewKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.hasSize || !viewportBox.attached) {
+      return null;
+    }
+    final viewportTopY = viewportBox.localToGlobal(Offset.zero).dy;
+    final viewportH = viewportBox.size.height;
+    if (viewportH <= 0) return null;
+
+    final pages = <({double topRel, double bottomRel})>[];
+    for (final info in _mountedBlocks.values) {
+      if (info.block.type != 'mushaf_page') continue;
+      final box = info.context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize || !box.attached) continue;
+      final topRel = box.localToGlobal(Offset.zero).dy - viewportTopY;
+      final bottomRel = topRel + box.size.height;
+      pages.add((topRel: topRel, bottomRel: bottomRel));
+    }
+
+    if (pages.isEmpty) {
+      final fallbackStep = math.max(viewportH * 0.9, 320.0);
+      return _MushafPageBounds(
+        minPixels: currentPixels - fallbackStep,
+        maxPixels: currentPixels + fallbackStep,
+      );
+    }
+
+    pages.sort((a, b) => a.topRel.compareTo(b.topRel));
+
+    int activeIdx = 0;
+    double bestOverlap = -1.0;
+    for (int i = 0; i < pages.length; i++) {
+      final p = pages[i];
+      final visTop = math.max(0.0, p.topRel);
+      final visBottom = math.min(viewportH, p.bottomRel);
+      final overlap = visBottom - visTop;
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        activeIdx = i;
+      }
+    }
+
+    final active = pages[activeIdx];
+    const double edgeTolerance = 20.0;
+    // _buildMushafPageBlock has 22px bottom margin; leaving 10px margin aligns visual card cleanly
+    double endDeltaFor(({double topRel, double bottomRel}) p) =>
+        (p.bottomRel - 12.0) - viewportH;
+    double startDeltaFor(({double topRel, double bottomRel}) p) =>
+        p.topRel - 10.0;
+
+    if (velocity > 0) {
+      final currentEndDelta = endDeltaFor(active);
+      if (currentEndDelta > edgeTolerance) {
+        return _MushafPageBounds(maxPixels: currentPixels + currentEndDelta);
+      }
+      if (activeIdx + 1 < pages.length) {
+        final next = pages[activeIdx + 1];
+        final nextStartDelta = startDeltaFor(next);
+        if (nextStartDelta > edgeTolerance) {
+          return _MushafPageBounds(maxPixels: currentPixels + nextStartDelta);
+        }
+        final nextEndDelta = endDeltaFor(next);
+        if (nextEndDelta > edgeTolerance) {
+          return _MushafPageBounds(maxPixels: currentPixels + nextEndDelta);
+        }
+      }
+      final fallbackStep = math.max(viewportH * 0.9, 320.0);
+      return _MushafPageBounds(maxPixels: currentPixels + fallbackStep);
+    }
+
+    // velocity < 0 (swiping/scrolling upward)
+    final currentStartDelta = startDeltaFor(active);
+    if (currentStartDelta < -edgeTolerance) {
+      return _MushafPageBounds(minPixels: currentPixels + currentStartDelta);
+    }
+    if (activeIdx - 1 >= 0) {
+      final prev = pages[activeIdx - 1];
+      final prevVisualHeight = (prev.bottomRel - 22.0) - prev.topRel;
+      final prevEndDelta = endDeltaFor(prev);
+      final prevStartDelta = startDeltaFor(prev);
+      if (prevVisualHeight > viewportH - 20.0 && prevEndDelta < -edgeTolerance) {
+        return _MushafPageBounds(minPixels: currentPixels + prevEndDelta);
+      }
+      if (prevStartDelta < -edgeTolerance) {
+        return _MushafPageBounds(minPixels: currentPixels + prevStartDelta);
+      }
+    }
+    final fallbackStep = math.max(viewportH * 0.9, 320.0);
+    return _MushafPageBounds(minPixels: currentPixels - fallbackStep);
+  }
+
   _CapturedReadingPosition? _captureVisibleReadingPosition() {
     final viewportBox =
         _scrollViewKey.currentContext?.findRenderObject() as RenderBox?;
@@ -1540,6 +1640,9 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                       key: _scrollViewKey,
                       controller: _scrollController,
                       center: _centerKey,
+                      physics: readingMode == 'mushaf'
+                          ? _mushafScrollPhysics
+                          : null,
                       slivers: [
                         // UPWARD SLIVER: Previous Surahs (ends directly above current Surah)
                         if (_backwardBlocks.isNotEmpty)
@@ -3135,4 +3238,97 @@ class _BlockMountTrackerState extends State<_BlockMountTracker> {
   Widget build(BuildContext context) => widget.child;
 }
 
+class _MushafPageBounds {
+  final double? minPixels;
+  final double? maxPixels;
 
+  const _MushafPageBounds({this.minPixels, this.maxPixels});
+}
+
+typedef _MushafBoundsResolver = _MushafPageBounds? Function(
+  double currentPixels,
+  double viewportDimension,
+  double velocity,
+);
+
+class _MushafPageBoundedScrollPhysics extends ClampingScrollPhysics {
+  final _MushafBoundsResolver boundsResolver;
+
+  const _MushafPageBoundedScrollPhysics({
+    required this.boundsResolver,
+    super.parent,
+  });
+
+  @override
+  _MushafPageBoundedScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _MushafPageBoundedScrollPhysics(
+      boundsResolver: boundsResolver,
+      parent: buildParent(ancestor),
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final Simulation? baseSim =
+        super.createBallisticSimulation(position, velocity);
+    if (baseSim == null || position.outOfRange || velocity == 0.0) {
+      return baseSim;
+    }
+
+    final _MushafPageBounds? bounds = boundsResolver(
+      position.pixels,
+      position.viewportDimension,
+      velocity,
+    );
+    if (bounds == null) {
+      return baseSim;
+    }
+
+    final double naturalFinal = baseSim.x(5.0);
+    const SpringDescription spring = SpringDescription(
+      mass: 1.0,
+      stiffness: 196.0,
+      damping: 28.0, // Critically damped: 2 * sqrt(1 * 196) = 28 (zero overshoot)
+    );
+
+    if (velocity > 0 && bounds.maxPixels != null) {
+      final double maxBound = bounds.maxPixels!;
+      if (maxBound < position.maxScrollExtent && naturalFinal > maxBound) {
+        final double distance = maxBound - position.pixels;
+        if (distance <= 0.5) {
+          return null;
+        }
+        // Cap initial velocity <= omega * distance (omega = 14) to prevent overshoot
+        final double cappedVelocity = math.min(velocity, 14.0 * distance);
+        return ScrollSpringSimulation(
+          spring,
+          position.pixels,
+          maxBound,
+          cappedVelocity,
+          tolerance: toleranceFor(position),
+        );
+      }
+    } else if (velocity < 0 && bounds.minPixels != null) {
+      final double minBound = bounds.minPixels!;
+      if (minBound > position.minScrollExtent && naturalFinal < minBound) {
+        final double distance = position.pixels - minBound;
+        if (distance <= 0.5) {
+          return null;
+        }
+        final double cappedVelocity = -math.min(velocity.abs(), 14.0 * distance);
+        return ScrollSpringSimulation(
+          spring,
+          position.pixels,
+          minBound,
+          cappedVelocity,
+          tolerance: toleranceFor(position),
+        );
+      }
+    }
+
+    return baseSim;
+  }
+}
