@@ -198,7 +198,21 @@ class AppStrings {
   String get nextLabel => _p('Next', 'അടുത്തത്', 'التالي');
 
   // Tajweed Guide & Legends
-  String get tajweedGuideTitle => _p('Tajweed Color Guide', 'തജ്‌വീദ് കളർ ഗൈഡ്', 'دليل ألوان التجويد');
+  String get tajweedGuideTitle => _p('Tajweed Guide', 'തജ്‌വീദ് ഗൈഡ്', 'دليل التجويد');
+  String get tajweedColorPaletteTab => _p('Color Palette', 'കളർ പാലറ്റ്', 'دليل الألوان');
+  String get tajweedBriefGuideTab => _p('Brief Guide', 'ലഘു പരിചയം', 'الشرح الموجز');
+  String get tajweedBriefGuideSubtitle => _p(
+        'Introduction & 8 essential lessons with verified Quranic examples',
+        'ആമുഖവും തിരുത്തിയ 8 പ്രധാന പാഠങ്ങളും പട്ടികകളും',
+        'مقدمة و٨ دروس أساسية مع أمثلة قرآنية محققة',
+      );
+  String get tajweedExpandAll => _p('Expand All', 'എല്ലാം തുറക്കുക', 'توسيع الكل');
+  String get tajweedCollapseAll => _p('Collapse All', 'എല്ലാം ചുരുക്കുക', 'طي الكل');
+  String get tajweedLetterCol => _p('Letter', 'അക്ഷരം', 'الحرف');
+  String get tajweedArticulationCol => _p('Articulation Point', 'ഉച്ചാരണസ്ഥാനം', 'المخرج');
+  String get tajweedExampleCol => _p('Example', 'ഉദാഹരണം', 'مثال');
+  String get tajweedSignCol => _p('Sign', 'ചിഹ്നം', 'العلامة');
+  String get tajweedMeaningCol => _p('Rule & Meaning', 'നിയമവും അർത്ഥവും', 'الحكم والمعنى');
   String get tajweedColorCoding => _p('Tajweed Color Coding', 'തജ്‌വീദ് കളർ കോഡിംഗ്', 'ألوان التجويد');
   String get tajweedRuleHeader => _p('Tajweed Rules', 'തജ്‌വീദ് നിയമങ്ങൾ', 'أحكام التجويد');
   String get tajweedExamplesLabel => _p('Examples from Quran', 'ഖുർആനിലെ ഉദാഹരണങ്ങൾ', 'أمثلة من القرآن');

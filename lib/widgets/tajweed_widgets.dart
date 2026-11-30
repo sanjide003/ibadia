@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
+import '../data/tajweed_primer_data.dart';
 import '../models/surah_model.dart';
 import '../services/tajweed_engine.dart';
 
@@ -946,123 +947,1195 @@ class _ReferenceAyahCard extends StatelessWidget {
 Future<void> showTajweedLegendSheet(
   BuildContext context, {
   required AppStrings strings,
+  int initialTab = 0,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
-    showDragHandle: true,
+    showDragHandle: false,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) {
-      final isDark = Theme.of(ctx).brightness == Brightness.dark;
-      final cs = Theme.of(ctx).colorScheme;
+    builder: (ctx) => _TajweedGuideSheet(
+      strings: strings,
+      initialTab: initialTab,
+    ),
+  );
+}
 
-      return Directionality(
-        textDirection: strings.textDirection,
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.78,
-          minChildSize: 0.45,
-          maxChildSize: 0.94,
-          builder: (_, scrollCtrl) {
-            return ListView.separated(
-              controller: scrollCtrl,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: TajweedEngine.legend.length + 1,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, idx) {
-                if (idx == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+class _TajweedGuideSheet extends StatefulWidget {
+  final AppStrings strings;
+  final int initialTab;
+
+  const _TajweedGuideSheet({
+    required this.strings,
+    this.initialTab = 0,
+  });
+
+  @override
+  State<_TajweedGuideSheet> createState() => _TajweedGuideSheetState();
+}
+
+class _TajweedGuideSheetState extends State<_TajweedGuideSheet> {
+  late int _activeTab;
+  late Set<String> _expandedChapterIds;
+  final Map<String, GlobalKey> _chapterKeys = {
+    for (final c in TajweedPrimerData.chapters) c.id: GlobalKey(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _activeTab = widget.initialTab.clamp(0, 1);
+    _expandedChapterIds = {TajweedPrimerData.chapters.first.id};
+  }
+
+  bool get _allExpanded =>
+      _expandedChapterIds.length == TajweedPrimerData.chapters.length;
+
+  void _toggleExpandAll() {
+    setState(() {
+      if (_allExpanded) {
+        _expandedChapterIds.clear();
+      } else {
+        _expandedChapterIds =
+            TajweedPrimerData.chapters.map((c) => c.id).toSet();
+      }
+    });
+  }
+
+  void _toggleChapter(String id) {
+    setState(() {
+      if (_expandedChapterIds.contains(id)) {
+        _expandedChapterIds.remove(id);
+      } else {
+        _expandedChapterIds.add(id);
+      }
+    });
+  }
+
+  void _jumpToChapter(String id) {
+    setState(() {
+      _expandedChapterIds.add(id);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _chapterKeys[id]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: 0.04,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
+    final t = widget.strings;
+    final expLang = t.explanationLang;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.88,
+        minChildSize: 0.50,
+        maxChildSize: 0.96,
+        snap: true,
+        snapSizes: const [0.68, 0.88, 0.96],
+        builder: (_, scrollCtrl) {
+          return Column(
+            children: [
+              // Drag handle + Title + Dual Section Switcher
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    Row(
                       children: [
-                        Text(
-                          strings.tajweedGuideTitle,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                        Icon(
+                          Icons.auto_stories_rounded,
+                          size: 20,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            t.tajweedGuideTitle,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.tajweedTapHint,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: cs.onSurfaceVariant,
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(context)
+                              .closeButtonTooltip,
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _GuideSectionTabCard(
+                            selected: _activeTab == 0,
+                            indexLabel: '1',
+                            title: t.tajweedColorPaletteTab,
+                            icon: Icons.palette_outlined,
+                            accent: cs.primary,
+                            isDark: isDark,
+                            trailingDots: TajweedEngine.legend
+                                .take(5)
+                                .map((m) => m.colorFor(isDark))
+                                .toList(),
+                            onTap: () => setState(() => _activeTab = 0),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _GuideSectionTabCard(
+                            selected: _activeTab == 1,
+                            indexLabel: '2',
+                            title: t.tajweedBriefGuideTab,
+                            icon: Icons.menu_book_rounded,
+                            accent: cs.primary,
+                            isDark: isDark,
+                            subtitle: expLang == 'ml'
+                                ? 'ആമുഖം + 8 പാഠങ്ങൾ'
+                                : 'Intro + 8 Lessons',
+                            onTap: () => setState(() => _activeTab = 1),
                           ),
                         ),
                       ],
                     ),
-                  );
-                }
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: _activeTab == 0
+                    ? _buildColorPaletteList(scrollCtrl, t, expLang, isDark, cs, bottomInset)
+                    : _buildBriefGuideList(scrollCtrl, t, expLang, isDark, cs, bottomInset),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
-                final meta = TajweedEngine.legend[idx - 1];
-                final color = meta.colorFor(isDark);
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: color.withValues(alpha: 0.32),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildColorPaletteList(
+    ScrollController scrollCtrl,
+    AppStrings t,
+    String expLang,
+    bool isDark,
+    ColorScheme cs,
+    double bottomInset,
+  ) {
+    return ListView.separated(
+      controller: scrollCtrl,
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + bottomInset),
+      itemCount: TajweedEngine.legend.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, idx) {
+        if (idx == 0) {
+          return Text(
+            t.tajweedTapHint,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: cs.onSurfaceVariant,
+            ),
+          );
+        }
+
+        final meta = TajweedEngine.legend[idx - 1];
+        final color = meta.colorFor(isDark);
+        return Material(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => showTajweedRuleInspectorSheet(
+              ctx,
+              meta: meta,
+              strings: t,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: color.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              meta.titleFor(strings.explanationLang),
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                                color: color,
-                              ),
-                            ),
-                          ),
-                        ],
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
+                      const SizedBox(width: 8),
+                      Expanded(
                         child: Text(
-                          meta.sampleAr,
-                          textDirection: TextDirection.rtl,
-                          style: GoogleFonts.amiri(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
+                          meta.titleFor(expLang),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
                             color: color,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        meta.descriptionFor(strings.explanationLang),
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.5,
-                          color: cs.onSurface,
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: color.withValues(alpha: 0.75),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      meta.sampleAr,
+                      textDirection: TextDirection.rtl,
+                      style: GoogleFonts.amiri(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    meta.descriptionFor(expLang),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBriefGuideList(
+    ScrollController scrollCtrl,
+    AppStrings t,
+    String expLang,
+    bool isDark,
+    ColorScheme cs,
+    double bottomInset,
+  ) {
+    final chapters = TajweedPrimerData.chapters;
+    return ListView(
+      controller: scrollCtrl,
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 32 + bottomInset),
+      children: [
+        // Top description + Expand/Collapse All button
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                t.tajweedBriefGuideSubtitle,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: _toggleExpandAll,
+              icon: Icon(
+                _allExpanded
+                    ? Icons.unfold_less_rounded
+                    : Icons.unfold_more_rounded,
+                size: 17,
+              ),
+              label: Text(
+                _allExpanded ? t.tajweedCollapseAll : t.tajweedExpandAll,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // Quick chapter jump strip
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: chapters.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, idx) {
+              final ch = chapters[idx];
+              final accent = ch.accentFor(isDark);
+              final isOpen = _expandedChapterIds.contains(ch.id);
+              return InkWell(
+                borderRadius: BorderRadius.circular(9),
+                onTap: () => _jumpToChapter(ch.id),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isOpen
+                        ? accent.withValues(alpha: 0.14)
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: isOpen
+                          ? accent.withValues(alpha: 0.55)
+                          : cs.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    ch.badge.forLang(expLang),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isOpen ? accent : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final chapter in chapters) ...[
+          _PrimerChapterCard(
+            key: _chapterKeys[chapter.id],
+            chapter: chapter,
+            expanded: _expandedChapterIds.contains(chapter.id),
+            expLang: expLang,
+            strings: t,
+            isDark: isDark,
+            onToggle: () => _toggleChapter(chapter.id),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+class _GuideSectionTabCard extends StatelessWidget {
+  final bool selected;
+  final String indexLabel;
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final Color accent;
+  final bool isDark;
+  final List<Color>? trailingDots;
+  final VoidCallback onTap;
+
+  const _GuideSectionTabCard({
+    required this.selected,
+    required this.indexLabel,
+    required this.title,
+    this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.isDark,
+    this.trailingDots,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bg = selected
+        ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
+        : cs.surfaceContainerHighest.withValues(alpha: 0.35);
+    final border = selected
+        ? accent.withValues(alpha: 0.72)
+        : cs.outlineVariant.withValues(alpha: 0.55);
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: border, width: selected ? 1.4 : 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? accent
+                          : cs.onSurfaceVariant.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      indexLabel,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? accent : cs.onSurface,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? accent : cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              if (trailingDots != null && trailingDots!.isNotEmpty)
+                Row(
+                  children: [
+                    for (int i = 0; i < trailingDots!.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 4),
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: trailingDots![i],
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
+                )
+              else if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimerChapterCard extends StatelessWidget {
+  final TajweedPrimerChapter chapter;
+  final bool expanded;
+  final String expLang;
+  final AppStrings strings;
+  final bool isDark;
+  final VoidCallback onToggle;
+
+  const _PrimerChapterCard({
+    super.key,
+    required this.chapter,
+    required this.expanded,
+    required this.expLang,
+    required this.strings,
+    required this.isDark,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final accent = chapter.accentFor(isDark);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: expanded
+              ? accent.withValues(alpha: 0.55)
+              : cs.outlineVariant.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.vertical(
+              top: const Radius.circular(15),
+              bottom: Radius.circular(expanded ? 0 : 15),
+            ),
+            onTap: onToggle,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              decoration: BoxDecoration(
+                color: expanded
+                    ? accent.withValues(alpha: isDark ? 0.14 : 0.08)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(14),
+                  bottom: Radius.circular(expanded ? 0 : 14),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      chapter.badge.forLang(expLang),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          chapter.title.forLang(expLang),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          chapter.subtitle.forLang(expLang),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: accent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (int i = 0; i < chapter.blocks.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 14),
+                    _buildBlock(
+                      context,
+                      chapter.blocks[i],
+                      accent,
+                      expLang,
+                      strings,
+                      isDark,
+                      cs,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBlock(
+    BuildContext context,
+    TajweedPrimerBlock block,
+    Color accent,
+    String expLang,
+    AppStrings strings,
+    bool isDark,
+    ColorScheme cs,
+  ) {
+    if (block is TajweedParagraphBlock) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (block.heading != null) ...[
+            Text(
+              block.heading!.forLang(expLang),
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            block.body.forLang(expLang),
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.62,
+              color: cs.onSurface,
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (block is TajweedCalloutBlock) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: accent.withValues(alpha: 0.32)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.lightbulb_outline_rounded, size: 17, color: accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    block.title.forLang(expLang),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (int i = 0; i < block.points.length; i++) ...[
+              if (i > 0) const SizedBox(height: 5),
+              Text(
+                block.points[i].forLang(expLang),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.52,
+                  color: cs.onSurface,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (block is TajweedRuleGroupBlock) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            block.title.forLang(expLang),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (int i = 0; i < block.items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _PrimerRuleItemCard(
+              item: block.items[i],
+              accent: accent,
+              expLang: expLang,
+              isDark: isDark,
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (block is TajweedMakharijTableBlock) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (block.caption != null) ...[
+            Text(
+              block.caption!.forLang(expLang),
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Container(
+                  color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 52,
+                        child: Text(
+                          strings.tajweedLetterCol,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${strings.tajweedArticulationCol} · ${strings.tajweedExampleCol}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                );
-              },
-            );
-          },
-        ),
+                ),
+                for (int i = 0; i < block.rows.length; i++)
+                  _buildMakharijRow(
+                    block.rows[i],
+                    i.isOdd,
+                    accent,
+                    expLang,
+                    cs,
+                  ),
+              ],
+            ),
+          ),
+        ],
       );
-    },
-  );
+    }
+
+    if (block is TajweedWaqfTableBlock) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (block.caption != null) ...[
+            Text(
+              block.caption!.forLang(expLang),
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Container(
+                  color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 62,
+                        child: Text(
+                          strings.tajweedSignCol,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.tajweedMeaningCol,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (int i = 0; i < block.rows.length; i++)
+                  _buildWaqfRow(
+                    block.rows[i],
+                    i.isOdd,
+                    accent,
+                    expLang,
+                    cs,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildMakharijRow(
+    TajweedMakharijRow row,
+    bool striped,
+    Color accent,
+    String expLang,
+    ColorScheme cs,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: striped
+            ? cs.surfaceContainerHighest.withValues(alpha: 0.28)
+            : Colors.transparent,
+        border: Border(
+          top: BorderSide(
+            color: cs.outlineVariant.withValues(alpha: 0.4),
+            width: 0.6,
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 52,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.11),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              row.letterAr,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.amiri(
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  row.articulation.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: 12.8,
+                    height: 1.45,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    row.exampleAr,
+                    textDirection: TextDirection.rtl,
+                    style: GoogleFonts.amiri(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWaqfRow(
+    TajweedWaqfRow row,
+    bool striped,
+    Color accent,
+    String expLang,
+    ColorScheme cs,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: striped
+            ? cs.surfaceContainerHighest.withValues(alpha: 0.28)
+            : Colors.transparent,
+        border: Border(
+          top: BorderSide(
+            color: cs.outlineVariant.withValues(alpha: 0.4),
+            width: 0.6,
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 62,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.11),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              row.symbolAr,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.amiri(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  row.label.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  row.meaning.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: 12.6,
+                    height: 1.48,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrimerRuleItemCard extends StatelessWidget {
+  final TajweedRulePoint item;
+  final Color accent;
+  final String expLang;
+  final bool isDark;
+
+  const _PrimerRuleItemCard({
+    required this.item,
+    required this.accent,
+    required this.expLang,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: cs.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (item.label != null || item.badgeAr != null) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (item.label != null)
+                  Expanded(
+                    child: Text(
+                      item.label!.forLang(expLang),
+                      style: TextStyle(
+                        fontSize: 13.2,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                if (item.badgeAr != null) ...[
+                  if (item.label != null) const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.18 : 0.11),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        item.badgeAr!,
+                        textDirection: TextDirection.rtl,
+                        style: GoogleFonts.amiri(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          Text(
+            item.description.forLang(expLang),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.54,
+              color: cs.onSurface,
+            ),
+          ),
+          if (item.examplesAr.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final ex in item.examplesAr)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Text(
+                      ex,
+                      textDirection: TextDirection.rtl,
+                      style: GoogleFonts.amiri(
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
