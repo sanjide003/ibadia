@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Node / Next.js / TypeScript
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+
+# AI Studio transient artifacts & chat uploads
+.aistudio/
+public/assets/aistudio/
+

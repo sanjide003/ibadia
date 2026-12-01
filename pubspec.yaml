@@ -42,6 +42,7 @@ flutter:
     - assets/branding/
     - assets/data/ibadah/
     - assets/audio/ibadah/
+    - assets/data/tajweed_ttq/
 
 flutter_launcher_icons:
   android: true

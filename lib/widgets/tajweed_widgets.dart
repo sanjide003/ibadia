@@ -6,6 +6,7 @@ import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../data/tajweed_primer_data.dart';
 import '../models/surah_model.dart';
+import '../screens/tajweed_screens.dart';
 import '../services/tajweed_engine.dart';
 
 export '../services/tajweed_engine.dart';
@@ -949,217 +950,33 @@ Future<void> showTajweedLegendSheet(
   required AppStrings strings,
   int initialTab = 0,
 }) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: false,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) => _TajweedGuideSheet(
-      strings: strings,
-      initialTab: initialTab,
-    ),
-  );
+  await openTajweedHub(context, strings: strings);
 }
 
-class _TajweedGuideSheet extends StatefulWidget {
+class TajweedColorPaletteBody extends StatelessWidget {
   final AppStrings strings;
-  final int initialTab;
+  final EdgeInsetsGeometry padding;
 
-  const _TajweedGuideSheet({
+  const TajweedColorPaletteBody({
+    super.key,
     required this.strings,
-    this.initialTab = 0,
+    this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 28),
   });
-
-  @override
-  State<_TajweedGuideSheet> createState() => _TajweedGuideSheetState();
-}
-
-class _TajweedGuideSheetState extends State<_TajweedGuideSheet> {
-  late int _activeTab;
-  late Set<String> _expandedChapterIds;
-  final Map<String, GlobalKey> _chapterKeys = {
-    for (final c in TajweedPrimerData.chapters) c.id: GlobalKey(),
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _activeTab = widget.initialTab.clamp(0, 1);
-    _expandedChapterIds = {TajweedPrimerData.chapters.first.id};
-  }
-
-  bool get _allExpanded =>
-      _expandedChapterIds.length == TajweedPrimerData.chapters.length;
-
-  void _toggleExpandAll() {
-    setState(() {
-      if (_allExpanded) {
-        _expandedChapterIds.clear();
-      } else {
-        _expandedChapterIds =
-            TajweedPrimerData.chapters.map((c) => c.id).toSet();
-      }
-    });
-  }
-
-  void _toggleChapter(String id) {
-    setState(() {
-      if (_expandedChapterIds.contains(id)) {
-        _expandedChapterIds.remove(id);
-      } else {
-        _expandedChapterIds.add(id);
-      }
-    });
-  }
-
-  void _jumpToChapter(String id) {
-    setState(() {
-      _expandedChapterIds.add(id);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _chapterKeys[id]?.currentContext;
-      if (ctx != null && ctx.mounted) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          alignment: 0.04,
-        );
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
-    final t = widget.strings;
-    final expLang = t.explanationLang;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final expLang = strings.explanationLang;
 
-    return Directionality(
-      textDirection: t.textDirection,
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.88,
-        minChildSize: 0.50,
-        maxChildSize: 0.96,
-        snap: true,
-        snapSizes: const [0.68, 0.88, 0.96],
-        builder: (_, scrollCtrl) {
-          return Column(
-            children: [
-              // Drag handle + Title + Dual Section Switcher
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.auto_stories_rounded,
-                          size: 20,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            t.tajweedGuideTitle,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(context)
-                              .closeButtonTooltip,
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _GuideSectionTabCard(
-                            selected: _activeTab == 0,
-                            indexLabel: '1',
-                            title: t.tajweedColorPaletteTab,
-                            icon: Icons.palette_outlined,
-                            accent: cs.primary,
-                            isDark: isDark,
-                            trailingDots: TajweedEngine.legend
-                                .take(5)
-                                .map((m) => m.colorFor(isDark))
-                                .toList(),
-                            onTap: () => setState(() => _activeTab = 0),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _GuideSectionTabCard(
-                            selected: _activeTab == 1,
-                            indexLabel: '2',
-                            title: t.tajweedBriefGuideTab,
-                            icon: Icons.menu_book_rounded,
-                            accent: cs.primary,
-                            isDark: isDark,
-                            subtitle: expLang == 'ml'
-                                ? 'ആമുഖം + 8 പാഠങ്ങൾ'
-                                : 'Intro + 8 Lessons',
-                            onTap: () => setState(() => _activeTab = 1),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: _activeTab == 0
-                    ? _buildColorPaletteList(scrollCtrl, t, expLang, isDark, cs, bottomInset)
-                    : _buildBriefGuideList(scrollCtrl, t, expLang, isDark, cs, bottomInset),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildColorPaletteList(
-    ScrollController scrollCtrl,
-    AppStrings t,
-    String expLang,
-    bool isDark,
-    ColorScheme cs,
-    double bottomInset,
-  ) {
     return ListView.separated(
-      controller: scrollCtrl,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 28 + bottomInset),
+      padding: padding,
       itemCount: TajweedEngine.legend.length + 1,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (ctx, idx) {
         if (idx == 0) {
           return Text(
-            t.tajweedTapHint,
+            strings.tajweedTapHint,
             style: TextStyle(
               fontSize: 12.5,
               color: cs.onSurfaceVariant,
@@ -1177,7 +994,7 @@ class _TajweedGuideSheetState extends State<_TajweedGuideSheet> {
             onTap: () => showTajweedRuleInspectorSheet(
               ctx,
               meta: meta,
-              strings: t,
+              strings: strings,
             ),
             child: Container(
               padding: const EdgeInsets.all(14),
@@ -1248,19 +1065,85 @@ class _TajweedGuideSheetState extends State<_TajweedGuideSheet> {
       },
     );
   }
+}
 
-  Widget _buildBriefGuideList(
-    ScrollController scrollCtrl,
-    AppStrings t,
-    String expLang,
-    bool isDark,
-    ColorScheme cs,
-    double bottomInset,
-  ) {
+class TajweedBriefGuideBody extends StatefulWidget {
+  final AppStrings strings;
+  final EdgeInsetsGeometry padding;
+
+  const TajweedBriefGuideBody({
+    super.key,
+    required this.strings,
+    this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 32),
+  });
+
+  @override
+  State<TajweedBriefGuideBody> createState() => _TajweedBriefGuideBodyState();
+}
+
+class _TajweedBriefGuideBodyState extends State<TajweedBriefGuideBody> {
+  late Set<String> _expandedChapterIds;
+  final Map<String, GlobalKey> _chapterKeys = {
+    for (final c in TajweedPrimerData.chapters) c.id: GlobalKey(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _expandedChapterIds = {TajweedPrimerData.chapters.first.id};
+  }
+
+  bool get _allExpanded =>
+      _expandedChapterIds.length == TajweedPrimerData.chapters.length;
+
+  void _toggleExpandAll() {
+    setState(() {
+      if (_allExpanded) {
+        _expandedChapterIds.clear();
+      } else {
+        _expandedChapterIds =
+            TajweedPrimerData.chapters.map((c) => c.id).toSet();
+      }
+    });
+  }
+
+  void _toggleChapter(String id) {
+    setState(() {
+      if (_expandedChapterIds.contains(id)) {
+        _expandedChapterIds.remove(id);
+      } else {
+        _expandedChapterIds.add(id);
+      }
+    });
+  }
+
+  void _jumpToChapter(String id) {
+    setState(() {
+      _expandedChapterIds.add(id);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _chapterKeys[id]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: 0.04,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
+    final t = widget.strings;
+    final expLang = t.explanationLang;
     final chapters = TajweedPrimerData.chapters;
+
     return ListView(
-      controller: scrollCtrl,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 32 + bottomInset),
+      padding: widget.padding,
       children: [
         // Top description + Expand/Collapse All button
         Row(
@@ -1357,131 +1240,6 @@ class _TajweedGuideSheetState extends State<_TajweedGuideSheet> {
           const SizedBox(height: 10),
         ],
       ],
-    );
-  }
-}
-
-class _GuideSectionTabCard extends StatelessWidget {
-  final bool selected;
-  final String indexLabel;
-  final String title;
-  final String? subtitle;
-  final IconData icon;
-  final Color accent;
-  final bool isDark;
-  final List<Color>? trailingDots;
-  final VoidCallback onTap;
-
-  const _GuideSectionTabCard({
-    required this.selected,
-    required this.indexLabel,
-    required this.title,
-    this.subtitle,
-    required this.icon,
-    required this.accent,
-    required this.isDark,
-    this.trailingDots,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final bg = selected
-        ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
-        : cs.surfaceContainerHighest.withValues(alpha: 0.35);
-    final border = selected
-        ? accent.withValues(alpha: 0.72)
-        : cs.outlineVariant.withValues(alpha: 0.55);
-
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(13),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: border, width: selected ? 1.4 : 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 20,
-                    height: 20,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? accent
-                          : cs.onSurfaceVariant.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      indexLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? cs.onPrimary : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? accent : cs.onSurface,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: selected ? accent : cs.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              if (trailingDots != null && trailingDots!.isNotEmpty)
-                Row(
-                  children: [
-                    for (int i = 0; i < trailingDots!.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: trailingDots![i],
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ],
-                )
-              else if (subtitle != null)
-                Text(
-                  subtitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -1,0 +1,1749 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../core/config/api_config.dart';
+import '../core/config/app_branding.dart';
+import '../core/l10n/app_strings.dart';
+import '../data/ttq_curriculum_data.dart';
+import '../providers/quran_providers.dart';
+import '../widgets/tajweed_widgets.dart';
+import '../widgets/tv_mode_widgets.dart';
+
+Future<void> openTajweedHub(
+  BuildContext context, {
+  AppStrings? strings,
+}) async {
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const TajweedHubScreen(),
+    ),
+  );
+}
+
+({Color headerBg, Color canvasBg, Color cardBg, Color cardBorder})
+    _tajweedPalette(BuildContext context, String themeMode) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final isSepia = themeMode == 'sepia';
+  return (
+    headerBg: isDark ? AppBranding.darkEmerald : AppBranding.headerEmerald,
+    canvasBg: isDark
+        ? const Color(0xFF0A0D0C)
+        : (isSepia ? const Color(0xFFFBF6E9) : const Color(0xFFF3F6F4)),
+    cardBg: isDark
+        ? const Color(0xFF141A17)
+        : (isSepia ? const Color(0xFFFFFDF7) : Colors.white),
+    cardBorder: isDark
+        ? const Color(0xFF23302A)
+        : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6)),
+  );
+}
+
+class TajweedHubScreen extends ConsumerWidget {
+  const TajweedHubScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+    final expLang = t.explanationLang;
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: Text(
+            t.tajweedGuideTitle,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+          ),
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+          children: [
+            Text(
+              t.tajweedHubSubtitle,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: cs.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 14),
+            _TajweedHubListCard(
+              arabicIndex: ApiConfig.toArabicNumber(1),
+              title: t.tajweedColorPaletteTab,
+              subtitle: t.tajweedColorPaletteDesc,
+              arabicCalligraphy: 'دَلِيلُ الأَلْوَانِ',
+              trailingDots: TajweedEngine.legend
+                  .take(5)
+                  .map((m) => m.colorFor(Theme.of(context).brightness == Brightness.dark))
+                  .toList(),
+              accent: cs.primary,
+              cardBg: pal.cardBg,
+              cardBorder: pal.cardBorder,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TajweedColorPaletteScreen(),
+                ),
+              ),
+            ),
+            _TajweedHubListCard(
+              arabicIndex: ApiConfig.toArabicNumber(2),
+              title: t.tajweedBriefGuideTab,
+              subtitle: expLang == 'ml'
+                  ? 'ആമുഖം · 8 പാഠങ്ങൾ · മഖ്‌റജ് & വഖ്ഫ് പട്ടികകൾ'
+                  : 'Introduction · 8 Lessons · Makharij & Waqf Tables',
+              arabicCalligraphy: 'الشَّرْحُ المُوجَزُ',
+              accent: const Color(0xFF0277BD),
+              cardBg: pal.cardBg,
+              cardBorder: pal.cardBorder,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TajweedBriefGuideScreen(),
+                ),
+              ),
+            ),
+            _TajweedHubListCard(
+              arabicIndex: ApiConfig.toArabicNumber(3),
+              title: t.tajweedTtqTitle,
+              subtitle: t.tajweedTtqShortSubtitle,
+              arabicCalligraphy: 'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+              accent: const Color(0xFF6A1B9A),
+              cardBg: pal.cardBg,
+              cardBorder: pal.cardBorder,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TtqCourseScreen(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TajweedHubListCard extends StatelessWidget {
+  final String arabicIndex;
+  final String title;
+  final String subtitle;
+  final String arabicCalligraphy;
+  final List<Color>? trailingDots;
+  final Color accent;
+  final Color cardBg;
+  final Color cardBorder;
+  final VoidCallback onTap;
+
+  const _TajweedHubListCard({
+    required this.arabicIndex,
+    required this.title,
+    required this.subtitle,
+    required this.arabicCalligraphy,
+    this.trailingDots,
+    required this.accent,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                _TajweedStarBadge(
+                  numberText: arabicIndex,
+                  color: accent,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                      if (trailingDots != null && trailingDots!.isNotEmpty) ...[
+                        const SizedBox(height: 7),
+                        Row(
+                          children: [
+                            for (int i = 0; i < trailingDots!.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 5),
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: trailingDots![i],
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      arabicCalligraphy,
+                      textDirection: TextDirection.rtl,
+                      style: GoogleFonts.amiri(
+                        fontSize: 19.5,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TajweedColorPaletteScreen extends ConsumerWidget {
+  const TajweedColorPaletteScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: Text(
+            t.tajweedColorPaletteTab,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+          ),
+        ),
+        body: TajweedColorPaletteBody(
+          strings: t,
+          padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
+        ),
+      ),
+    );
+  }
+}
+
+class TajweedBriefGuideScreen extends ConsumerWidget {
+  const TajweedBriefGuideScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: Text(
+            t.tajweedBriefGuideTab,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+          ),
+        ),
+        body: TajweedBriefGuideBody(
+          strings: t,
+          padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
+        ),
+      ),
+    );
+  }
+}
+
+class TtqCourseScreen extends ConsumerWidget {
+  const TtqCourseScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final expLang = t.explanationLang;
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: Text(
+            t.tajweedTtqTitle,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18.5),
+          ),
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: pal.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: pal.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.auto_stories_rounded,
+                          size: 20, color: cs.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.ttqPhaseBadgeLabel,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+                        textDirection: TextDirection.rtl,
+                        style: GoogleFonts.amiri(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    expLang == 'ml'
+                        ? 'ചിത്രസഹിത മഖ്‌റജ് അറ്റ്‌ലസ്, ഇന്ററാക്ടീവ് അക്ഷരപ്പട്ടികകൾ, വഖ്ഫ് ഗൈഡ്, ഖുർആൻ ഉദാഹരണങ്ങൾ എന്നിവ ഉൾപ്പെടുത്തിയ സമ്പൂർണ്ണ പഠനക്രമം (യൂണിറ്റ് 1–13 · പേജ് 1–342).'
+                        : 'Complete illustrated Tajweed workbook with anatomical Makharij atlas, interactive letter charts, Waqf guide, and Quranic examples (Units 1–13 · Pages 1–342).',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            for (final unit in TtqCurriculumData.allUnits) ...[
+              _TtqUnitHeader(
+                unit: unit,
+                expLang: expLang,
+                isDark: isDark,
+                strings: t,
+              ),
+              const SizedBox(height: 10),
+              for (final lesson in unit.lessons)
+                _TtqLessonIndexCard(
+                  lesson: lesson,
+                  expLang: expLang,
+                  isDark: isDark,
+                  strings: t,
+                  cardBg: pal.cardBg,
+                  cardBorder: pal.cardBorder,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TtqLessonScreen(lessonId: lesson.id),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TtqUnitHeader extends StatelessWidget {
+  final TtqUnit unit;
+  final String expLang;
+  final bool isDark;
+  final AppStrings strings;
+
+  const _TtqUnitHeader({
+    required this.unit,
+    required this.expLang,
+    required this.isDark,
+    required this.strings,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final accent = unit.accentFor(isDark);
+    final idxText = unit.unitNumber.toString().padLeft(2, '0');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$idxText. ${unit.title.forLang(expLang)}',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${unit.subtitle.forLang(expLang)} · ${strings.ttqPagesLabel(unit.pagesRange)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cs.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          unit.arabicTitle,
+          textDirection: TextDirection.rtl,
+          style: GoogleFonts.amiri(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: accent,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TtqLessonIndexCard extends StatelessWidget {
+  final TtqLesson lesson;
+  final String expLang;
+  final bool isDark;
+  final AppStrings strings;
+  final Color cardBg;
+  final Color cardBorder;
+  final VoidCallback onTap;
+
+  const _TtqLessonIndexCard({
+    required this.lesson,
+    required this.expLang,
+    required this.isDark,
+    required this.strings,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final accent = lesson.accentFor(isDark);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                _TajweedStarBadge(
+                  numberText: ApiConfig.toArabicNumber(lesson.lessonNumber),
+                  color: accent,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        lesson.title.forLang(expLang),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${lesson.subtitle.forLang(expLang)} · ${strings.ttqPagesLabel(lesson.pagesRef)}',
+                        style: TextStyle(
+                          fontSize: 11.8,
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  lesson.arabicTitle,
+                  textDirection: TextDirection.rtl,
+                  style: GoogleFonts.amiri(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TtqLessonScreen extends ConsumerWidget {
+  final String lessonId;
+
+  const TtqLessonScreen({
+    super.key,
+    required this.lessonId,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final expLang = t.explanationLang;
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+
+    final lessons = TtqCurriculumData.allLessons;
+    final idx = lessons.indexWhere((l) => l.id == lessonId);
+    final safeIdx = idx < 0 ? 0 : idx;
+    final lesson = lessons[safeIdx];
+    final prevLesson = safeIdx > 0 ? lessons[safeIdx - 1] : null;
+    final nextLesson =
+        safeIdx + 1 < lessons.length ? lessons[safeIdx + 1] : null;
+    final accent = lesson.accentFor(isDark);
+
+    void openSibling(TtqLesson target) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => TtqLessonScreen(lessonId: target.id),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                lesson.title.forLang(expLang),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 16.5),
+              ),
+              Text(
+                '${lesson.arabicTitle} · ${t.ttqPagesLabel(lesson.pagesRef)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: Colors.white.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+          children: [
+            for (int i = 0; i < lesson.blocks.length; i++) ...[
+              if (i > 0) const SizedBox(height: 16),
+              _TtqBlockRenderer(
+                block: lesson.blocks[i],
+                accent: accent,
+                expLang: expLang,
+                strings: t,
+                isDark: isDark,
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+              ),
+            ],
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: pal.cardBg,
+              border: Border(top: BorderSide(color: pal.cardBorder)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: prevLesson == null
+                      ? OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.list_rounded, size: 18),
+                          label: Text(
+                            t.ttqBackToCourse,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: () => openSibling(prevLesson),
+                          icon: const Icon(Icons.chevron_left_rounded, size: 19),
+                          label: Text(
+                            t.ttqPreviousLesson,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '${lesson.lessonNumber}/${lessons.length}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: nextLesson == null
+                      ? FilledButton.icon(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: Text(
+                            t.ttqBackToCourse,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : FilledButton.icon(
+                          onPressed: () => openSibling(nextLesson),
+                          icon: const Icon(Icons.chevron_right_rounded, size: 19),
+                          label: Text(
+                            t.ttqNextLesson,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TtqBlockRenderer extends StatelessWidget {
+  final TtqBlock block;
+  final Color accent;
+  final String expLang;
+  final AppStrings strings;
+  final bool isDark;
+  final Color cardBg;
+  final Color cardBorder;
+
+  const _TtqBlockRenderer({
+    required this.block,
+    required this.accent,
+    required this.expLang,
+    required this.strings,
+    required this.isDark,
+    required this.cardBg,
+    required this.cardBorder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final b = block;
+
+    if (b is TtqIntroBlock) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              b.heading.forLang(expLang),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              b.body.forLang(expLang),
+              style: TextStyle(
+                fontSize: 13.8,
+                height: 1.58,
+                color: cs.onSurface,
+              ),
+            ),
+            if (b.highlightAr != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: accent.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  b.highlightAr!,
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.amiri(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (b is TtqDiagramBlock) {
+      return _TtqDiagramCard(
+        block: b,
+        accent: accent,
+        expLang: expLang,
+        strings: strings,
+        cardBg: cardBg,
+        cardBorder: cardBorder,
+      );
+    }
+
+    if (b is TtqLetterGridBlock) {
+      return _TtqInteractiveLetterGrid(
+        block: b,
+        accent: accent,
+        expLang: expLang,
+        strings: strings,
+        isDark: isDark,
+        cardBg: cardBg,
+        cardBorder: cardBorder,
+      );
+    }
+
+    if (b is TtqComparisonBlock) {
+      return Container(
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Text(
+                b.title.forLang(expLang),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+            ),
+            Container(
+              color: accent.withValues(alpha: isDark ? 0.2 : 0.1),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      b.leftTitle.forLang(expLang),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      b.rightTitle.forLang(expLang),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (int i = 0; i < b.rows.length; i++)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: i.isOdd
+                      ? cs.surfaceContainerHighest.withValues(alpha: 0.22)
+                      : Colors.transparent,
+                  border: Border(
+                    top: BorderSide(color: cardBorder, width: 0.8),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      b.rows[i].aspect.forLang(expLang),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                b.rows[i].leftValue.forLang(expLang),
+                                style: const TextStyle(
+                                  fontSize: 12.8,
+                                  height: 1.45,
+                                ),
+                              ),
+                              if (b.rows[i].leftAr != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  b.rows[i].leftAr!,
+                                  textDirection: TextDirection.rtl,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                b.rows[i].rightValue.forLang(expLang),
+                                style: const TextStyle(
+                                  fontSize: 12.8,
+                                  height: 1.45,
+                                ),
+                              ),
+                              if (b.rows[i].rightAr != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  b.rows[i].rightAr!,
+                                  textDirection: TextDirection.rtl,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (b is TtqRuleListBlock) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              b.title.forLang(expLang),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (int i = 0; i < b.items.length; i++) ...[
+              if (i > 0) Divider(height: 22, color: cardBorder),
+              _TtqRuleItemTile(
+                item: b.items[i],
+                accent: accent,
+                expLang: expLang,
+                isDark: isDark,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (b is TtqPoemBlock) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.14 : 0.06),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: accent.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              b.title.forLang(expLang),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final line in b.linesAr)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  line,
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.amiri(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    height: 1.7,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              b.meaning.forLang(expLang),
+              style: TextStyle(
+                fontSize: 12.8,
+                height: 1.5,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (b is TtqAyahExamplesBlock) {
+      final baseStyle = GoogleFonts.amiri(
+        fontSize: 24,
+        height: 1.9,
+        color: cs.onSurface,
+      );
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              b.title.forLang(expLang),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (int i = 0; i < b.examples.length; i++) ...[
+              if (i > 0) Divider(height: 22, color: cardBorder),
+              Text(
+                b.examples[i].surahRef.forLang(expLang),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Text.rich(
+                  TextSpan(
+                    style: baseStyle,
+                    children: buildStaticTajweedSpans(
+                      arabicText: b.examples[i].arabicText,
+                      baseStyle: baseStyle,
+                      isDark: isDark,
+                    ),
+                  ),
+                  textAlign: TextAlign.right,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                b.examples[i].ruleNote.forLang(expLang),
+                style: TextStyle(
+                  fontSize: 12.8,
+                  height: 1.48,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+}
+
+class _TtqDiagramCard extends StatelessWidget {
+  final TtqDiagramBlock block;
+  final Color accent;
+  final String expLang;
+  final AppStrings strings;
+  final Color cardBg;
+  final Color cardBorder;
+
+  const _TtqDiagramCard({
+    required this.block,
+    required this.accent,
+    required this.expLang,
+    required this.strings,
+    required this.cardBg,
+    required this.cardBorder,
+  });
+
+  void _openZoom(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black.withValues(alpha: 0.92),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        block.title.forLang(expLang),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.5,
+                    child: Container(
+                      margin: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Image.asset(
+                        block.assetPath,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  block.title.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: strings.ttqTapDiagramHint,
+                onPressed: () => _openZoom(context),
+                icon: Icon(Icons.zoom_in_rounded, color: accent, size: 22),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _openZoom(context),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: Image.asset(
+                  block.assetPath,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            strings.ttqTapDiagramHint,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            block.caption.forLang(expLang),
+            style: TextStyle(
+              fontSize: 13.4,
+              height: 1.52,
+              color: cs.onSurface,
+            ),
+          ),
+          if (block.labels.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              strings.ttqDiagramLabelsTitle,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final label in block.labels)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '• ',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        label.forLang(expLang),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.48,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TtqInteractiveLetterGrid extends StatefulWidget {
+  final TtqLetterGridBlock block;
+  final Color accent;
+  final String expLang;
+  final AppStrings strings;
+  final bool isDark;
+  final Color cardBg;
+  final Color cardBorder;
+
+  const _TtqInteractiveLetterGrid({
+    required this.block,
+    required this.accent,
+    required this.expLang,
+    required this.strings,
+    required this.isDark,
+    required this.cardBg,
+    required this.cardBorder,
+  });
+
+  @override
+  State<_TtqInteractiveLetterGrid> createState() =>
+      _TtqInteractiveLetterGridState();
+}
+
+class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
+  int _selectedIndex = 6; // Default highlight on خ (first always-heavy letter)
+
+  Color _toneColor(TtqLetterTone tone, ColorScheme cs) {
+    switch (tone) {
+      case TtqLetterTone.heavy:
+        return widget.isDark
+            ? const Color(0xFFFF7A7A)
+            : const Color(0xFFC62828);
+      case TtqLetterTone.conditional:
+        return widget.isDark
+            ? const Color(0xFFFFCA62)
+            : const Color(0xFFB45309);
+      case TtqLetterTone.light:
+        return widget.isDark
+            ? const Color(0xFF4CD994)
+            : const Color(0xFF0B7A43);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final letters = widget.block.letters;
+    final selected = letters[_selectedIndex.clamp(0, letters.length - 1)];
+    final selectedColor = _toneColor(selected.tone, cs);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: widget.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: widget.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.block.title.forLang(widget.expLang),
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: widget.accent,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            widget.block.subtitle?.forLang(widget.expLang) ??
+                widget.strings.ttqTapLetterHint,
+            style: TextStyle(
+              fontSize: 12.2,
+              color: cs.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: letters.length,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 56,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1,
+              ),
+              itemBuilder: (ctx, index) {
+                final entry = letters[index];
+                final isSelected = index == _selectedIndex;
+                final toneColor = _toneColor(entry.tone, cs);
+                return Material(
+                  color: isSelected
+                      ? toneColor.withValues(alpha: widget.isDark ? 0.28 : 0.16)
+                      : cs.surfaceContainerHighest.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _selectedIndex = index),
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? toneColor
+                              : toneColor.withValues(alpha: 0.35),
+                          width: isSelected ? 1.8 : 1,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            entry.letterAr,
+                            style: GoogleFonts.amiri(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: toneColor,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: selectedColor.withValues(alpha: widget.isDark ? 0.14 : 0.07),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: selectedColor.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      selected.letterAr,
+                      textDirection: TextDirection.rtl,
+                      style: GoogleFonts.amiri(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        color: selectedColor,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            selected.nameAr,
+                            textDirection: TextDirection.rtl,
+                            style: GoogleFonts.amiri(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          Text(
+                            selected.category.forLang(widget.expLang),
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w700,
+                              color: selectedColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  selected.note.forLang(widget.expLang),
+                  style: TextStyle(
+                    fontSize: 13.2,
+                    height: 1.5,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    selected.exampleAr,
+                    textDirection: TextDirection.rtl,
+                    style: GoogleFonts.amiri(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: selectedColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TtqRuleItemTile extends StatelessWidget {
+  final TtqRuleItem item;
+  final Color accent;
+  final String expLang;
+  final bool isDark;
+
+  const _TtqRuleItemTile({
+    required this.item,
+    required this.accent,
+    required this.expLang,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final titleColor = item.isWarning
+        ? (isDark ? const Color(0xFFFF8A80) : const Color(0xFFC62828))
+        : cs.onSurface;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                item.title.forLang(expLang),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: titleColor,
+                ),
+              ),
+            ),
+            if (item.badgeAr != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                item.badgeAr!,
+                textDirection: TextDirection.rtl,
+                style: GoogleFonts.amiri(
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          item.detail.forLang(expLang),
+          style: TextStyle(
+            fontSize: 13.3,
+            height: 1.55,
+            color: cs.onSurface,
+          ),
+        ),
+        if (item.examplesAr.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final ex in item.examplesAr)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.14 : 0.07),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: accent.withValues(alpha: 0.25)),
+                  ),
+                  child: Text(
+                    ex,
+                    textDirection: TextDirection.rtl,
+                    style: GoogleFonts.amiri(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TajweedStarBadge extends StatelessWidget {
+  final String numberText;
+  final Color color;
+
+  const _TajweedStarBadge({
+    required this.numberText,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 42,
+      height: 42,
+      child: CustomPaint(
+        painter: _TajweedRubElHizbPainter(color: color),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              numberText,
+              style: GoogleFonts.amiri(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: color,
+                height: 1.0,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TajweedRubElHizbPainter extends CustomPainter {
+  final Color color;
+
+  const _TajweedRubElHizbPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final side = size.width * 0.62;
+    final half = side / 2;
+
+    final stroke = Paint()
+      ..color = color.withValues(alpha: 0.78)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+
+    final rect = Rect.fromCenter(center: Offset.zero, width: side, height: side);
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.drawRect(rect, stroke);
+    canvas.rotate(math.pi / 4);
+    canvas.drawRect(rect, stroke);
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      half * 0.88,
+      Paint()
+        ..color = color.withValues(alpha: 0.08)
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TajweedRubElHizbPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

@@ -239,6 +239,54 @@ class AppStrings {
         'ഖുർആനിൽ നിന്നുള്ള കൂടുതൽ പൂർണ്ണ ആയത്തുകൾ',
         'آيات كاملة أخرى من القرآن الكريم',
       );
+  String get tajweedHubSubtitle => _p(
+        'Select a guide section to open full lessons & rules',
+        'പഠിക്കാൻ ആഗ്രഹിക്കുന്ന തജ്‌വീദ് വിഭാഗം തിരഞ്ഞെടുക്കുക',
+        'اختر قسم التجويد لفتح الدروس والأحكام الكاملة',
+      );
+  String get tajweedColorPaletteDesc => _p(
+        '10 color rules · Tap for Quranic verses',
+        '10 കളർ നിയമങ്ങൾ · ആയത്ത് ഉദാഹരണങ്ങൾ സഹിതം',
+        '١٠ أحكام ملونة · مع أمثلة قرآنية',
+      );
+  String get tajweedTtqTitle => _p(
+        'Thadreebu Tajweedul Quran',
+        'തദ്‌രീബു തജ്‌വീദിൽ ഖുർആൻ',
+        'تدريب تجويد القرآن',
+      );
+  String get tajweedTtqShortSubtitle => _p(
+        'Complete illustrated textbook · 13 Units (36 Lessons)',
+        'സമ്പൂർണ്ണ ചിത്രസഹിത പുസ്തകം · 13 യൂണിറ്റുകൾ (36 പാഠങ്ങൾ)',
+        'الكتاب المصور الكامل · ١٣ وحدة (٣٦ درساً)',
+      );
+  String get ttqTapLetterHint => _p(
+        'Tap any letter to inspect its rule & example',
+        'നിയമവും ഉദാഹരണവും കാണാൻ അക്ഷരത്തിൽ തൊടുക',
+        'اضغط على أي حرف لعرض الحكم والمثال',
+      );
+  String get ttqTapDiagramHint => _p(
+        'Tap diagram to zoom',
+        'ചിത്രം വലുതാക്കി കാണാൻ തൊടുക',
+        'اضغط لتكبير الرسم التوضيحي',
+      );
+  String get ttqDiagramLabelsTitle => _p(
+        'Key Parts in Diagram',
+        'ചിത്രത്തിലെ പ്രധാന ഭാഗങ്ങൾ',
+        'أهم الأجزاء في الرسم',
+      );
+  String get ttqPhaseBadgeLabel => _p(
+        'Complete Course · 13 Units · 36 Lessons',
+        'സമ്പൂർണ്ണ പാഠ്യപദ്ധതി · 13 യൂണിറ്റുകൾ · 36 പാഠങ്ങൾ',
+        'المنهج الكامل · ١٣ وحدة · ٣٦ درساً',
+      );
+  String ttqPagesLabel(String pages) => _p(
+        'PDF pp. $pages',
+        'PDF പേജ് $pages',
+        'صفحات $pages',
+      );
+  String get ttqPreviousLesson => _p('Previous Lesson', 'മുമ്പത്തെ പാഠം', 'الدرس السابق');
+  String get ttqNextLesson => _p('Next Lesson', 'അടുത്ത പാഠം', 'الدرس التالي');
+  String get ttqBackToCourse => _p('Lesson Index', 'പാഠങ്ങളുടെ പട്ടിക', 'فهرس الدروس');
 
   // Audio Recitation
   String get reciter => _p('Reciter', 'ഖാരിഅ്', 'القارئ');
