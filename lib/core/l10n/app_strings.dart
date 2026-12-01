@@ -280,10 +280,11 @@ class AppStrings {
         'സമ്പൂർണ്ണ പാഠ്യപദ്ധതി · 13 യൂണിറ്റുകൾ · 36 പാഠങ്ങൾ',
         'المنهج الكامل · ١٣ وحدة · ٣٦ درساً',
       );
-  String ttqPagesLabel(String pages) => _p(
-        'PDF pp. $pages',
-        'PDF പേജ് $pages',
-        'صفحات $pages',
+  String get ttqResetZoom => _p('Reset zoom', 'സൂം പുനഃക്രമീകരിക്കുക', 'إعادة ضبط التكبير');
+  String get ttqZoomHint => _p(
+        'Pinch or double-tap to zoom',
+        'സൂം ചെയ്യാൻ പിഞ്ച് ചെയ്യുക അല്ലെങ്കിൽ ഡബിൾ ടാപ്പ് ചെയ്യുക',
+        'قرّب بإصبعيك أو انقر مرتين للتكبير',
       );
   String get ttqPreviousLesson => _p('Previous Lesson', 'മുമ്പത്തെ പാഠം', 'الدرس السابق');
   String get ttqNextLesson => _p('Next Lesson', 'അടുത്ത പാഠം', 'الدرس التالي');

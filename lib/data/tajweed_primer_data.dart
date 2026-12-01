@@ -223,7 +223,7 @@ class TajweedPrimerData {
             ),
             TajweedRulePoint(
               badgeAr: 'ـِ',
-              label: TajweedPrimerText(en: 'Kasrah', ml: 'കസ്റ്'),
+              label: TajweedPrimerText(en: 'Kasrah', ml: 'കസ്ർ'),
               description: TajweedPrimerText(
                 en: 'Short crisp "i" sound below the letter (not stretched).',
                 ml: 'അക്ഷരത്തിന് താഴെ വരുന്ന ചെറിയ "ഇ" ശബ്ദം (നീട്ടരുത്).',
@@ -258,7 +258,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_1',
-      badge: TajweedPrimerText(en: 'Lesson 1', ml: 'പാഠം 1'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'مَخَارِجُ الحُرُوفِ',
       title: TajweedPrimerText(
         en: 'Articulation Points (Makharij al-Huruf)',
@@ -517,7 +517,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_2',
-      badge: TajweedPrimerText(en: 'Lesson 2', ml: 'പാഠം 2'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'أَحْكَامُ المَدِّ',
       title: TajweedPrimerText(
         en: 'Elongation Rules (Ahkam al-Madd)',
@@ -554,7 +554,7 @@ class TajweedPrimerData {
               badgeAr: 'ـٰ · ـٗ · ـٖ',
               description: TajweedPrimerText(
                 en: 'Standing vertical Fathah, inverted Dammah, and standing Kasrah are also stretched for 2 counts.',
-                ml: 'കുത്തനെയുള്ള ഫത്ഹ്, തലതിരിഞ്ഞ ളമ്മ്, കുത്തനെയുള്ള കസ്റ് എന്നിവയും 2 ഹറകത്ത് നീട്ടുക.',
+                ml: 'കുത്തനെയുള്ള ഫത്ഹ്, തലതിരിഞ്ഞ ളമ്മ്, കുത്തനെയുള്ള കസ്ർ എന്നിവയും 2 ഹറകത്ത് നീട്ടുക.',
               ),
               examplesAr: ['الرَّحْمَٰنِ', 'ذَٰلِكَ', 'وَمَلَائِكَتِهِ', 'إِيَّاكَ'],
             ),
@@ -701,7 +701,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_3',
-      badge: TajweedPrimerText(en: 'Lesson 3', ml: 'പാഠം 3'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'الشَّدَّةُ وَالغُنَّةُ وَالإِدْغَامُ',
       title: TajweedPrimerText(
         en: 'Shaddah, Ghunnah & Idgham',
@@ -795,7 +795,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_4',
-      badge: TajweedPrimerText(en: 'Lesson 4', ml: 'പാഠം 4'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'الشَّمْسِيَّةُ وَالقَمَرِيَّةُ',
       title: TajweedPrimerText(
         en: 'Al-Shamsiyyah & Al-Qamariyyah',
@@ -848,7 +848,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_5',
-      badge: TajweedPrimerText(en: 'Lesson 5', ml: 'പാഠം 5'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'التَّفْخِيمُ وَالتَّرْقِيقُ',
       title: TajweedPrimerText(
         en: 'Heavy (Tafkheem) & Light (Tarqeeq)',
@@ -899,7 +899,7 @@ class TajweedPrimerData {
               ),
               description: TajweedPrimerText(
                 en: 'Heavy when ر carries Fathah/Dammah, or رْ follows Fathah/Dammah (or precedes a heavy letter in the same word). Light when ر carries Kasrah, or رْ follows an original Kasrah (without a following heavy letter), or when stopping after يْ (خَيْرٌ · قَدِيرٌ).',
-                ml: 'റാഇന് ഫത്ഹോ ളമ്മോ ഉള്ളപ്പോഴും, ഫത്ഹ്/ളമ്മിന് ശേഷം سുകൂനുള്ള رْ വരുമ്പോഴും കനപ്പിക്കുക. കസ്റുള്ളപ്പോഴും, കസ്റിന് ശേഷം സുകൂനുള്ള رْ (തുടർന്ന് കനത്ത അക്ഷരമില്ലാതെ) വരുമ്പോഴും, يْ ന് ശേഷം നിർത്തുമ്പോഴും മയപ്പെടുത്തുക.',
+                ml: 'റാഇന് ഫത്ഹോ ളമ്മോ ഉള്ളപ്പോഴും, ഫത്ഹ്/ളമ്മിന് ശേഷം സുകൂനുള്ള رْ വരുമ്പോഴും കനപ്പിക്കുക. കസ്റുള്ളപ്പോഴും, കസ്റിന് ശേഷം സുകൂനുള്ള رْ (തുടർന്ന് കനത്ത അക്ഷരമില്ലാതെ) വരുമ്പോഴും, يْ ന് ശേഷം നിർത്തുമ്പോഴും മയപ്പെടുത്തുക.',
               ),
               examplesAr: ['رَبِّ', 'قُرْآنٌ', 'رِزْقًا', 'فِرْعَوْنَ', 'خَيْرٌ', 'قَدِيرٌ'],
             ),
@@ -913,7 +913,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_6',
-      badge: TajweedPrimerText(en: 'Lesson 6', ml: 'പാഠം 6'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'النُّونُ وَالمِيمُ السَّاكِنَتَانِ',
       title: TajweedPrimerText(
         en: 'Noon Sakinah, Tanween & Meem Sakinah',
@@ -1052,7 +1052,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_7',
-      badge: TajweedPrimerText(en: 'Lesson 7', ml: 'പാഠം 7'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'هَمْزَةُ الوَصْلِ',
       title: TajweedPrimerText(
         en: 'Connecting Hamza (Hamzatul Wasl)',
@@ -1090,7 +1090,7 @@ class TajweedPrimerData {
               ),
               description: TajweedPrimerText(
                 en: '• With Fathah ("a") in "الـ" definite nouns (الْحَمْدُ).\n• With Dammah ("u") in verbs whose 3rd letter has an original Dammah (ادْعُ · انظُرْ).\n• With Kasrah ("i") in all other verbs and standard nouns (اذْهَبْ · اهْدِنَا · انْشَقَّتْ · اسْتَغْفِرُوا · اسْمُ).',
-                ml: '• "الـ" ലാം അലിഫിൽ: ഫത്ഹ് ("അ") നൽകി തുടങ്ങുക (الْحَمْدُ).\n• ക്രിയയിലെ മൂന്നാം അക്ഷരത്തിന് സ്ഥിരമായ ളമ്മ് ആണെങ്കിൽ: ളമ്മ് ("ഉ") നൽകുക (ادْعُ, انظُرْ).\n• മറ്റെല്ലാ ക്രിയകളിലും നാമങ്ങളിലും: കസ്റ് ("ഇ") നൽകി തുടങ്ങുക (اذْهَبْ, اهْدِنَا, انْشَقَّتْ, اسْتَغْفِرُوا, اسْمُ).',
+                ml: '• "الـ" ലാം അലിഫിൽ: ഫത്ഹ് ("അ") നൽകി തുടങ്ങുക (الْحَمْدُ).\n• ക്രിയയിലെ മൂന്നാം അക്ഷരത്തിന് സ്ഥിരമായ ളമ്മ് ആണെങ്കിൽ: ളമ്മ് ("ഉ") നൽകുക (ادْعُ, انظُرْ).\n• മറ്റെല്ലാ ക്രിയകളിലും നാമങ്ങളിലും: കസ്ർ ("ഇ") നൽകി തുടങ്ങുക (اذْهَبْ, اهْدِنَا, انْشَقَّتْ, اسْتَغْفِرُوا, اسْمُ).',
               ),
               examplesAr: ['الْحَمْدُ', 'ادْعُ', 'انظُرْ', 'اذْهَبْ', 'اهْدِنَا', 'اسْتَغْفِرُوا'],
             ),
@@ -1104,7 +1104,7 @@ class TajweedPrimerData {
     // -------------------------------------------------------------------------
     TajweedPrimerChapter(
       id: 'lesson_8',
-      badge: TajweedPrimerText(en: 'Lesson 8', ml: 'പാഠം 8'),
+      badge: TajweedPrimerText(en: '', ml: ''),
       arabicTitle: 'عَلَامَاتُ الوَقْفِ',
       title: TajweedPrimerText(
         en: 'Pause Signs & Stopping Rules (Waqf)',
@@ -1227,7 +1227,7 @@ class TajweedPrimerData {
               ),
               description: TajweedPrimerText(
                 en: 'Drop the final Fathah, Kasrah, Dammah, ـٍ, or ـٌ and stop with Sukoon.',
-                ml: 'അവസാന അക്ഷരത്തിന് ഫത്ഹ്, കസ്റ്, ളമ്മ്, അല്ലെങ്കിൽ ـٍ, ـٌ എന്നിവയാണെങ്കിൽ അവ ഉപേക്ഷിച്ച് സുകൂൻ നൽകി നിർത്തണം.',
+                ml: 'അവസാന അക്ഷരത്തിന് ഫത്ഹ്, കസ്ർ, ളമ്മ്, അല്ലെങ്കിൽ ـٍ, ـٌ എന്നിവയാണെങ്കിൽ അവ ഉപേക്ഷിച്ച് സുകൂൻ നൽകി നിർത്തണം.',
               ),
               examplesAr: ['الْعَالَمِينْ', 'حَكِيمْ', 'أَحَدْ'],
             ),
@@ -1235,11 +1235,11 @@ class TajweedPrimerData {
               badgeAr: 'ـًا → ـَا',
               label: TajweedPrimerText(
                 en: '2. Fathatan (ـًا) -> Madd ‘Iwad (2 Counts)',
-                ml: '2. രണ്ട് ഫത്ഹ് (ـًا) -> 2 ഹറകത്ത് അലിഫ് നീട്ടി നിർത്തൽ',
+                ml: '2. തൻവീൻ ഫത്ഹ് (ـًا) -> 2 ഹറകത്ത് അലിഫ് നീട്ടി നിർത്തൽ',
               ),
               description: TajweedPrimerText(
-                en: 'When stopping on double Fathah (ـًا), replace the Tanween with a 2-count Alif sound.',
-                ml: 'അവസാന അക്ഷരത്തിന് രണ്ട് ഫത്ഹ് (ـًا) ആണെങ്കിൽ തൻവീൻ ഒഴിവാക്കി 2 ഹറകത്ത് അലിഫ് നീട്ടി നിർത്തണം.',
+                en: 'When stopping on double Fathah (ـًا), replace the Tanween with a 2-count Alif Madd sound.',
+                ml: 'അവസാന അക്ഷരത്തിന് തൻവീൻ ഫത്ഹ് (ـًا) ആണെങ്കിൽ തൻവീൻ ഒഴിവാക്കി 2 ഹറകത്ത് അലിഫ് നീട്ടി നിർത്തണം.',
               ),
               examplesAr: ['عَلِيمًا → عَلِيمَا', 'رَحِيمًا → رَحِيمَا'],
             ),

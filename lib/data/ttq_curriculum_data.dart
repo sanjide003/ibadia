@@ -331,7 +331,7 @@ class TtqCurriculumData {
       category: TtqLocalized(en: 'Conditionally Heavy or Light', ml: 'സന്ദർഭമനുസരിച്ച് കനവും നേർമയും'),
       note: TtqLocalized(
         en: 'Heavy with Fathah/Dammah; light with Kasrah (Tarqeeq ar-Raa) and specific Sukoon cases.',
-        ml: 'ഫത്ഹ്, ളമ്മ് എന്നിവയിൽ കനത്തിലും, കസ്‌റിലും ചില സുകൂൻ അവസ്ഥകളിലും നേർപ്പിച്ചും ഉച്ചരിക്കുന്നു.',
+        ml: 'ഫത്ഹ്, ളമ്മ് എന്നിവയിൽ കനത്തിലും, കസ്റിലും ചില സുകൂൻ അവസ്ഥകളിലും നേർപ്പിച്ചും ഉച്ചരിക്കുന്നു.',
       ),
       exampleAr: 'رَبِّ · بَرِقَ · فِرْعَوْنَ',
     ),
@@ -474,7 +474,7 @@ class TtqCurriculumData {
       category: TtqLocalized(en: 'Light (Heavy only in اللَّهُ)', ml: 'നേർപ്പിച്ചത് (اللَّهُ-വിൽ മാത്രം കനം വരും)'),
       note: TtqLocalized(
         en: 'Always light except in the Name of Allah (اللَّهُ) when preceded by Fathah or Dammah.',
-        ml: 'സാധാരണ എപ്പോഴും നേർപ്പിച്ചാണ്; എന്നാൽ اللَّهُ എന്ന പദത്തിൽ മുമ്പ് ഫത്‌ഹോ ളമ്മോ വന്നാൽ കനത്തിൽ ഉച്ചരിക്കണം.',
+        ml: 'സാധാരണ എപ്പോഴും നേർപ്പിച്ചാണ്; എന്നാൽ اللَّهُ എന്ന പദത്തിൽ മുമ്പ് ഫത്ഹോ ളമ്മോ വന്നാൽ കനത്തിൽ ഉച്ചരിക്കണം.',
       ),
       exampleAr: 'لَهُ · قَالَ اللَّهُ · بِسْمِ اللَّهِ',
     ),
@@ -529,7 +529,7 @@ class TtqCurriculumData {
       category: TtqLocalized(en: 'Always Light · Tongue / Jawf', ml: 'എപ്പോഴും നേർപ്പിച്ചത് · നാക്കിന്റെ മധ്യം'),
       note: TtqLocalized(
         en: 'Middle tongue rises toward palate; acts as a Madd letter when Sakinah after Kasrah.',
-        ml: 'നാക്കിന്റെ മധ്യം ഉയർത്തി നേർപ്പിച്ച് ഉച്ചരിക്കുന്നു; കസ്‌റിന് ശേഷം സുകൂനായി വന്നാൽ മദ്ദാകും.',
+        ml: 'നാക്കിന്റെ മധ്യം ഉയർത്തി നേർപ്പിച്ച് ഉച്ചരിക്കുന്നു; കസ്റിന് ശേഷം സുകൂനായി വന്നാൽ മദ്ദാകും.',
       ),
       exampleAr: 'يَوْمِ · قِيلَ',
     ),
@@ -682,12 +682,12 @@ class TtqCurriculumData {
 
   static const List<TtqLetterEntry> tenWaslNouns7 = [
     TtqLetterEntry(letterAr: 'اِسْم', nameAr: 'اِسْم (الحجرات ٤٩:١١)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: 'Always starts with Kasrah (اِسْم) when begun independently; drops in link (بِئْسَ الِاسْمُ).', ml: 'തുടങ്ങുമ്പോൾ കസ്റോടെ (اِسْم) ഉച്ചരിക്കും; ചേർത്ത് ഓതുമ്പോൾ ഹംസ വീഴും.'), exampleAr: 'بِئْسَ الِاسْمُ الْفُسُوقُ'),
-    TtqLetterEntry(letterAr: 'اِثْنَانِ', nameAr: 'اِثْنَانِ (التوبة ٩:٣٦)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: 'Masculine "two": begins with Kasrah (اِثْنَا عَشَرَ), silent in continuous reading (عِندَ اللَّهِ اثْنَا عَشَرَ).', ml: 'തുടങ്ങുമ്പോൾ കസ്റ് (اِثْنَا عَشَرَ); ചേർത്ത് വായിക്കുമ്പോൾ ഹംസ ഉച്ചരിക്കില്ല.'), exampleAr: 'إِنَّ عِدَّةَ الشُّهُورِ عِندَ اللَّهِ اثْنَا عَشَرَ'),
-    TtqLetterEntry(letterAr: 'اِثْنَتَانِ', nameAr: 'اِثْنَتَانِ (البقرة ٢:٦٠)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: 'Feminine "two": starts with Kasrah (اِثْنَتَا عَشَرَةَ), dropped when linked (مِنْهُ اثْنَتَا).', ml: 'സ്ത്രീലിംഗ സംഖ്യ: തുടങ്ങുമ്പോൾ കസ്റ് (اِثْنَتَا), ചേർക്കുമ്പോൾ ഉച്ചരിക്കില്ല.'), exampleAr: 'فَانفَجَرَتْ مِنْهُ اثْنَتَا عَشَرَةَ عَيْنًا'),
+    TtqLetterEntry(letterAr: 'اِثْنَانِ', nameAr: 'اِثْنَانِ (التوبة ٩:٣٦)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: 'Masculine "two": begins with Kasrah (اِثْنَا عَشَرَ), silent in continuous reading (عِندَ اللَّهِ اثْنَا عَشَرَ).', ml: 'തുടങ്ങുമ്പോൾ കസ്ർ (اِثْنَا عَشَرَ); ചേർത്ത് വായിക്കുമ്പോൾ ഹംസ ഉച്ചരിക്കില്ല.'), exampleAr: 'إِنَّ عِدَّةَ الشُّهُورِ عِندَ اللَّهِ اثْنَا عَشَرَ'),
+    TtqLetterEntry(letterAr: 'اِثْنَتَانِ', nameAr: 'اِثْنَتَانِ (البقرة ٢:٦٠)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: 'Feminine "two": starts with Kasrah (اِثْنَتَا عَشَرَةَ), dropped when linked (مِنْهُ اثْنَتَا).', ml: 'സ്ത്രീലിംഗ സംഖ്യ: തുടങ്ങുമ്പോൾ കസ്ർ (اِثْنَتَا), ചേർക്കുമ്പോൾ ഉച്ചരിക്കില്ല.'), exampleAr: 'فَانفَجَرَتْ مِنْهُ اثْنَتَا عَشَرَةَ عَيْنًا'),
     TtqLetterEntry(letterAr: 'اِبْن', nameAr: 'اِبْن (لقمان ٣١:١٣)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Son": starts with Kasrah (اِبْن) when standing alone; dropped when linked (لِابْنِهِ).', ml: 'തുടങ്ങുമ്പോൾ കസ്റോടെ (اِبْن); ചേർത്ത് വായിക്കുമ്പോൾ വീഴും (لِابْنِهِ).'), exampleAr: 'وَإِذْ قَالَ لُقْمَانُ لِابْنِهِ'),
     TtqLetterEntry(letterAr: 'اِبْنَتَ', nameAr: 'اِبْنَة (التحريم ٦٦:١٢)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Daughter": starts with Kasrah (اِبْنَتَ), linked smoothly after Maryam (وَمَرْيَمَ ابْنَتَ).', ml: 'മകൾ എന്നർത്ഥം: ചേർത്ത് ഓതുമ്പോൾ ഹംസ ഉച്ചരിക്കാതെ മർയം ഇബ്നത എന്ന് ഓതും.'), exampleAr: 'وَمَرْيَمَ ابْنَتَ عِمْرَانَ'),
-    TtqLetterEntry(letterAr: 'اِمْرُؤ', nameAr: 'اِمْرُؤ (المعارج ٧٠:٣٨)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Person / Man" (also appears as اِمْرِئٍ / اِمْرَأً): always starts with Kasrah.', ml: 'മനുഷ്യൻ/വ്യക്തി: ഏത് രൂപത്തിലും തുടക്കത്തിൽ കസ്റ് നൽകണം.'), exampleAr: 'أَيَطْمَعُ كُلُّ امْرِئٍ مِّنْهُمْ'),
-    TtqLetterEntry(letterAr: 'اِمْرَأَتَ', nameAr: 'اِمْرَأَة (التحريم ٦٦:١٠)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Woman / Wife": starts with Kasrah (اِمْرَأَتَ); linked seamlessly in recitation.', ml: 'സ്ത്രീ/ഭാര്യ: തുടങ്ങുമ്പോൾ കസ്റ്; ചേർക്കുമ്പോൾ ഹംസ വീഴും.'), exampleAr: 'امْرَأَتَ نُوحٍ وَامْرَأَتَ لُوطٍ'),
+    TtqLetterEntry(letterAr: 'اِمْرُؤ', nameAr: 'اِمْرُؤ (المعارج ٧٠:٣٨)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Person / Man" (also appears as اِمْرِئٍ / اِمْرَأً): always starts with Kasrah.', ml: 'മനുഷ്യൻ/വ്യക്തി: ഏത് രൂപത്തിലും തുടക്കത്തിൽ കസ്ർ നൽകണം.'), exampleAr: 'أَيَطْمَعُ كُلُّ امْرِئٍ مِّنْهُمْ'),
+    TtqLetterEntry(letterAr: 'اِمْرَأَتَ', nameAr: 'اِمْرَأَة (التحريم ٦٦:١٠)', tone: TtqLetterTone.light, category: TtqLocalized(en: 'Quranic Noun · Starts with Kasrah', ml: 'ഖുർആൻ നാമം · കസ്റോടെ ആരംഭിക്കുക'), note: TtqLocalized(en: '"Woman / Wife": starts with Kasrah (اِمْرَأَتَ); linked seamlessly in recitation.', ml: 'സ്ത്രീ/ഭാര്യ: തുടങ്ങുമ്പോൾ കസ്ർ; ചേർക്കുമ്പോൾ ഹംസ വീഴും.'), exampleAr: 'امْرَأَتَ نُوحٍ وَامْرَأَتَ لُوطٍ'),
   ];
 
   static const List<TtqLetterEntry> sevenAlifs7 = [
@@ -811,41 +811,50 @@ class TtqCurriculumData {
                 ml: 'അക്ഷരങ്ങളുടെ മൂന്ന് വിഭാഗങ്ങൾ',
               ),
               leftTitle: TtqLocalized(en: 'Group & Rule', ml: 'വിഭാഗവും നിയമവും'),
-              rightTitle: TtqLocalized(en: 'Letters & Examples', ml: 'അക്ഷരങ്ങളും ഉദാഹരണങ്ങളും'),
+              rightTitle: TtqLocalized(en: 'Count & Characteristics', ml: 'എണ്ണവും സ്വഭാവവും'),
               rows: [
                 TtqComparisonRow(
-                  aspect: TtqLocalized(en: '1. Always Heavy', ml: '1. എപ്പോഴും കനം'),
+                  aspect: TtqLocalized(en: '1. Always Heavy (Tafkheem)', ml: '1. എപ്പോഴും കനം (തഫ്ഖീം)'),
                   leftValue: TtqLocalized(
                     en: 'Huruf al-Isti\'la: Back of the tongue always rises toward the upper palate.',
                     ml: 'ഹുറൂഫുൽ ഇസ്തിഅ്‌ലാഅ്: നാക്കിന്റെ പിൻഭാഗം ഉയർത്തി എപ്പോഴും കനത്തിൽ ഉച്ചരിക്കണം.',
                   ),
-                  rightValue: TtqLocalized(en: '7 Letters', ml: '7 അക്ഷരങ്ങൾ'),
+                  rightValue: TtqLocalized(
+                    en: '7 Heavy Letters (never pronounced light).',
+                    ml: '7 കനത്ത അക്ഷരങ്ങൾ (ഒരിക്കലും നേർപ്പിക്കരുത്).',
+                  ),
                   rightAr: 'خ ص ض غ ط ق ظ',
                 ),
                 TtqComparisonRow(
-                  aspect: TtqLocalized(en: '2. Conditional', ml: '2. സന്ദർഭാനുസൃതം'),
+                  aspect: TtqLocalized(en: '2. Conditional Weight', ml: '2. സന്ദർഭാനുസൃതം'),
                   leftValue: TtqLocalized(
-                    en: 'Sometimes heavy, sometimes light depending on surrounding vowels/letters.',
+                    en: 'Sometimes heavy and sometimes light depending on surrounding vowels or letters.',
                     ml: 'തൊട്ടടുത്ത ഹറകത്തുകളും അക്ഷരങ്ങളും അനുസരിച്ച് ചിലപ്പോൾ കനത്തിലും ചിലപ്പോൾ നേർപ്പിച്ചും വരും.',
                   ),
-                  rightValue: TtqLocalized(en: '3 Letters', ml: '3 അക്ഷരങ്ങൾ'),
+                  rightValue: TtqLocalized(
+                    en: '3 Conditional Letters (Alif, Lam of Allah, Raa).',
+                    ml: '3 അക്ഷരങ്ങൾ (അലിഫ്, അല്ലാഹുവിലെ ലാം, റാഅ്).',
+                  ),
                   rightAr: 'ا  ل  ر',
                 ),
                 TtqComparisonRow(
-                  aspect: TtqLocalized(en: '3. Always Light', ml: '3. എപ്പോഴും നേർമ'),
+                  aspect: TtqLocalized(en: '3. Always Light (Tarqeeq)', ml: '3. എപ്പോഴും നേർമ (തർഖീഖ്)'),
                   leftValue: TtqLocalized(
                     en: 'Huruf al-Istifalah: Remaining letters stay thin and relaxed; never thicken them next to heavy letters.',
-                    ml: 'ഹുറൂഫുൽ ഇസ്തിഫാല: ബാക്കി അക്ഷരങ്ങളെല്ലാം എപ്പോഴും നേർപ്പിച്ചാണ്; കനമുള്ള അക്ഷരത്തോട് ചേർന്നാലും കനമാക്കരുത്.',
+                    ml: 'ഹുറൂഫുൽ ഇസ്തിഫാല: ബാക്കി അക്ഷരങ്ങളെല്ലാം എപ്പോഴും നേർപ്പിച്ചാണ് ഉച്ചരിക്കേണ്ടത്.',
                   ),
-                  rightValue: TtqLocalized(en: 'Remaining 18 Letters', ml: 'ബാക്കിയുള്ള 18 അക്ഷരങ്ങൾ'),
+                  rightValue: TtqLocalized(
+                    en: 'Remaining 18 Light Letters (keep light even beside heavy letters).',
+                    ml: 'ബാക്കിയുള്ള 18 അക്ഷരങ്ങൾ (കനമുള്ള അക്ഷരത്തോട് ചേർന്നാലും കനമാക്കരുത്).',
+                  ),
                   rightAr: 'أ ب ت ث ج ح د ذ ز س ش ع ف ك م ن هـ و ي',
                 ),
               ],
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Common Mistake to Avoid',
-                ml: 'ശ്രദ്ധിക്കേണ്ട പ്രധാന പിഴവ്',
+                en: 'Key Practical Rules & Common Mistakes',
+                ml: 'പ്രായോഗിക നിയമങ്ങളും ശ്രദ്ധിക്കേണ്ട പിഴവുകളും',
               ),
               items: [
                 TtqRuleItem(
@@ -853,12 +862,22 @@ class TtqCurriculumData {
                     en: 'Keep Light Letters Light Beside Heavy Letters',
                     ml: 'കനമുള്ള അക്ഷരത്തിനടുത്തുള്ള നേർത്ത അക്ഷരം കനമാക്കരുത്',
                   ),
-                  badgeAr: 'أَخَذَ · مَخْمَصَةٍ · خَلَقَ',
                   detail: TtqLocalized(
-                    en: 'In أَخَذَ, Hamza (أَ) is light, Khaa (خَ) is heavy, and Dhal (ذَ) returns to light. Do not let the heaviness of خَ spill onto أَ or ذَ.',
-                    ml: 'أَخَذَ എന്നതിൽ أَ നേർപ്പിച്ചും خَ കനത്തിലും ذَ വീണ്ടും നേർപ്പിച്ചും ഉച്ചരിക്കണം. خَ-യുടെ കനം അടുത്തുള്ള അക്ഷരങ്ങളിലേക്ക് പടർത്തരുത്.',
+                    en: 'When a light letter meets a heavy letter, keep each letter pure: pronounce Hamza (أَ) light, Khaa (خَ) heavy, and Dhal (ذَ) light again without letting heaviness spill over.',
+                    ml: 'കനമുള്ള അക്ഷരത്തോട് ചേർന്നുവരുന്ന നേർത്ത അക്ഷരങ്ങളിലേക്ക് കനം പടർത്തരുത്. ഉദാഹരണമായി ആദ്യത്തെയും അവസാനത്തെയും നേർത്ത അക്ഷരങ്ങൾ നേർപ്പിച്ച് തന്നെ ഉച്ചരിക്കുകയും മധ്യത്തിലുള്ള കനത്ത അക്ഷരം മാത്രം കനത്തിൽ ഓതുകയും വേണം.',
                   ),
-                  examplesAr: ['أَخَذَ', 'خَلَقَ', 'عَصَا', 'مُخْلِصِينَ'],
+                  examplesAr: ['أَخَذَ', 'مَخْمَصَةٍ', 'خَلَقَ', 'عَصَا', 'مُخْلِصِينَ'],
+                ),
+                TtqRuleItem(
+                  title: TtqLocalized(
+                    en: 'How the 3 Conditional Letters (ا ل ر) Behave',
+                    ml: 'അലിഫ്, ലാം, റാഅ് എന്നിവയുടെ നിയമ സംഗ്രഹം',
+                  ),
+                  detail: TtqLocalized(
+                    en: 'Alif follows the letter before it (heavy after heavy, light after light). Lam is heavy only in the Name of Allah preceded by Fathah or Dammah. Raa depends on its vowel and surrounding Kasrah or Fathah/Dammah.',
+                    ml: 'മദ്ദ് അലിഫ് തൊട്ടുമുമ്പുള്ള അക്ഷരത്തെ പിന്തുടരുന്നു (കനമുള്ള അക്ഷരത്തിന് ശേഷം കനത്തിലും നേർത്തവയ്ക്ക് ശേഷം നേർപ്പിച്ചും). ലാം "അല്ലാഹു" എന്ന പദത്തിൽ ഫത്ഹിനോ ളമ്മിനോ ശേഷം മാത്രം കനമാകും. റാഅ് ഹറകത്തും സുകൂനും അനുസരിച്ച് മാറും.',
+                  ),
+                  examplesAr: ['قَالَ · كَانَ', 'قُلْ هُوَ اللَّهُ · بِسْمِ اللَّهِ', 'رَبِّ · رِزْقًا'],
                 ),
               ],
             ),
@@ -1085,7 +1104,7 @@ class TtqCurriculumData {
       ),
       subtitle: const TtqLocalized(
         en: 'Fathah/Kasrah/Dammah contrast, Tarqeeq ar-Raa & اللَّهُ',
-        ml: 'ഫത്ഹ്, കസ്‌ർ, ളമ്മ് പരിശീലനം, റാഇന്റെ തർഖീഖ്, اللَّهُ',
+        ml: 'ഫത്ഹ്, കസ്ർ, ളമ്മ് പരിശീലനം, റാഇന്റെ തർഖീഖ്, اللَّهُ',
       ),
       arabicTitle: 'الحَرَكَاتُ وَالرَّاءُ وَالجَلَالَةُ',
       pagesRange: '14–28',
@@ -1097,7 +1116,7 @@ class TtqCurriculumData {
           lessonNumber: 6,
           title: const TtqLocalized(
             en: 'Fathah, Kasrah & Dammah Balance',
-            ml: 'ഫത്ഹ്, കസ്‌ർ, ളമ്മ് ഉച്ചാരണ സന്തുലനം',
+            ml: 'ഫത്ഹ്, കസ്ർ, ളമ്മ് ഉച്ചാരണ സന്തുലനം',
           ),
           subtitle: const TtqLocalized(
             en: 'Preventing vowel slant (Imalah) & multi-vowel drills',
@@ -1124,11 +1143,11 @@ class TtqCurriculumData {
                   examplesAr: ['أَخَذَ', 'فَخَلَفَ', 'كَتَبَ'],
                 ),
                 TtqRuleItem(
-                  title: TtqLocalized(en: 'Kasrah (ـِ) & Dammah (ـُ)', ml: 'കസ്‌ർ (ـِ) & ളമ്മ് (ـُ)'),
+                  title: TtqLocalized(en: 'Kasrah (ـِ) & Dammah (ـُ)', ml: 'കസ്ർ (ـِ) & ളമ്മ് (ـُ)'),
                   badgeAr: 'شَرِبَ · ذُبِحَ',
                   detail: TtqLocalized(
                     en: 'Lower the jaw clearly for a crisp Kasrah (never half-"e"), and round the lips cleanly forward for Dammah (never slackened into "o").',
-                    ml: 'കസ്‌റിൽ താഴത്തെ താടി വ്യക്തമായി താഴ്ത്തുക; ളമ്മിൽ ചുണ്ടുകൾ കൃത്യമായി മുന്നോട്ട് ഉരുട്ടുക.',
+                    ml: 'കസ്റിൽ താഴത്തെ താടി വ്യക്തമായി താഴ്ത്തുക; ളമ്മിൽ ചുണ്ടുകൾ കൃത്യമായി മുന്നോട്ട് ഉരുട്ടുക.',
                   ),
                   examplesAr: ['شَرِبَ', 'رَضِيَ فَشَكَرَ', 'أَحَدَ عَشَرَ', 'عَبَدَ وَحَمِدَ', 'ذُبِحَ وَأُكِلَ'],
                 ),
@@ -1152,7 +1171,7 @@ class TtqCurriculumData {
           ),
           subtitle: const TtqLocalized(
             en: 'Kasrah, Sakinah after Kasrah, and stopping after Yaa/Kasrah',
-            ml: 'കസ്‌റുള്ള റാഅ്, കസ്‌റിന് ശേഷമുള്ള സുകൂൻ, യാഇന് ശേഷമുള്ള വഖ്ഫ്',
+            ml: 'കസ്റുള്ള റാഅ്, കസ്റിന് ശേഷമുള്ള സുകൂൻ, യാഇന് ശേഷമുള്ള വഖ്ഫ്',
           ),
           arabicTitle: 'تَرْقِيقُ الرَّاءِ',
           pagesRef: '20–24',
@@ -1169,8 +1188,8 @@ class TtqCurriculumData {
               rows: [
                 TtqComparisonRow(
                   aspect: TtqLocalized(en: 'Voweled Raa', ml: 'ഹറകത്തുള്ള റാഅ്'),
-                  leftValue: TtqLocalized(en: 'When Raa itself carries Kasrah (رِ)', ml: 'റാഇന് കസ്‌ർ വന്നാൽ (رِ)'),
-                  rightValue: TtqLocalized(en: 'When Raa carries Fathah or Dammah (رَ / رُ)', ml: 'റാഇന് ഫത്‌ഹോ ളമ്മോ വന്നാൽ (رَ / رُ)'),
+                  leftValue: TtqLocalized(en: 'When Raa itself carries Kasrah (رِ)', ml: 'റാഇന് കസ്ർ വന്നാൽ (رِ)'),
+                  rightValue: TtqLocalized(en: 'When Raa carries Fathah or Dammah (رَ / رُ)', ml: 'റാഇന് ഫത്ഹോ ളമ്മോ വന്നാൽ (رَ / رُ)'),
                   leftAr: 'بَرِقَ · شَرِبَ',
                   rightAr: 'رَبِّ · رُزِقْنَا',
                 ),
@@ -1178,11 +1197,11 @@ class TtqCurriculumData {
                   aspect: TtqLocalized(en: 'Raa Sakinah', ml: 'സുകൂനുള്ള റാഅ്'),
                   leftValue: TtqLocalized(
                     en: 'Raa Sakinah after original Kasrah with no Isti\'la letter right after it',
-                    ml: 'അസലായ കസ്‌റിന് ശേഷം റാഅ് സുകൂനായി വരിക (ശേഷം ഇസ്തിഅ്‌ലാഅ് അക്ഷരം ഇല്ലെങ്കിൽ)',
+                    ml: 'അസലായ കസ്റിന് ശേഷം റാഅ് സുകൂനായി വരിക (ശേഷം ഇസ്തിഅ്‌ലാഅ് അക്ഷരം ഇല്ലെങ്കിൽ)',
                   ),
                   rightValue: TtqLocalized(
                     en: 'Raa Sakinah after Fathah/Dammah, or followed by an Isti\'la letter in same word',
-                    ml: 'ഫത്‌ഹിനോ ളമ്മിനോ ശേഷമുള്ള റാഅ് സുകൂൻ, അല്ലെങ്കിൽ ശേഷം ഇസ്തിഅ്‌ലാഅ് അക്ഷരം വന്നാൽ',
+                    ml: 'ഫത്ഹിനോ ളമ്മിനോ ശേഷമുള്ള റാഅ് സുകൂൻ, അല്ലെങ്കിൽ ശേഷം ഇസ്തിഅ്‌ലാഅ് അക്ഷരം വന്നാൽ',
                   ),
                   leftAr: 'فِرْعَوْنَ · أَنذِرْهُمْ',
                   rightAr: 'قَرْيَةً · مِرْصَادًا',
@@ -1190,8 +1209,8 @@ class TtqCurriculumData {
                 TtqComparisonRow(
                   aspect: TtqLocalized(en: 'Stopping (Waqf)', ml: 'വഖ്ഫ് ചെയ്യുമ്പോൾ'),
                   leftValue: TtqLocalized(
-                    en: 'Stopping on Raa preceded by Sukoon+Kasrah (حِجْرْ) or Yaa Sakinah (قَدِيرْ)',
-                    ml: 'കസ്‌റും സുകൂനും ശേഷമുള്ള വഖ്ഫ് (حِجْرْ) അല്ലെങ്കിൽ യാഅ് സുകൂനിന് ശേഷം (قَدِيرْ)',
+                    en: 'Stopping on Raa preceded by Sukoon + Kasrah (حِجْرْ) or Yaa Sakinah (قَدِيرْ)',
+                    ml: 'കസ്റും സുകൂനും ശേഷമുള്ള വഖ്ഫ് (حِجْرْ) അല്ലെങ്കിൽ യാഅ് സുകൂനിന് ശേഷം (قَدِيرْ)',
                   ),
                   rightValue: TtqLocalized(
                     en: 'Stopping on Raa preceded by Fathah/Dammah or Alif/Waw Madd',
@@ -1199,6 +1218,19 @@ class TtqCurriculumData {
                   ),
                   leftAr: 'حِجْرْ · قَدِيرْ · خَيْرْ',
                   rightAr: 'القَدْرْ · الغَفُورْ · النَّارْ',
+                ),
+                TtqComparisonRow(
+                  aspect: TtqLocalized(en: 'Special Words & Imalah', ml: 'പ്രത്യേക പദങ്ങളും ഇമാലയും'),
+                  leftValue: TtqLocalized(
+                    en: 'Imalah (مَجْر۪يهَا) is always light; in القِطْرِ on pause, Tarqeeq is preferred.',
+                    ml: 'ഇമാലയുള്ള مَجْر۪يهَا എപ്പോഴും നേർപ്പിച്ചതാണ്; القِطْرِ നിർത്തുമ്പോൾ തർഖീഖ് ഉത്തമം.',
+                  ),
+                  rightValue: TtqLocalized(
+                    en: 'In مِصْرَ on pause, Tafkheem is preferred; فِرْقٍ allows both (Tarqeeq in connection).',
+                    ml: 'مِصْرَ നിർത്തുമ്പോൾ തഫ്ഖീം ഉത്തമം; فِرْقٍ എന്നതിൽ ചേർക്കുമ്പോൾ തർഖീഖ് ആവാം.',
+                  ),
+                  leftAr: 'مَجْر۪يهَا · القِطْرِ',
+                  rightAr: 'مِصْرَ · فِرْقٍ',
                 ),
               ],
             ),
@@ -1232,11 +1264,11 @@ class TtqCurriculumData {
                   aspect: TtqLocalized(en: 'Preceding Vowel', ml: 'തൊട്ടുമുമ്പുള്ള ഹറകത്ത്'),
                   leftValue: TtqLocalized(
                     en: 'Preceded by Fathah (ـَ) or Dammah (ـُ), or starting at the beginning of speech',
-                    ml: 'തൊട്ടുമുമ്പിൽ ഫത്‌ഹോ (ـَ) ളമ്മോ (ـُ) വന്നാൽ (തുടക്കത്തിൽ വായിക്കുമ്പോഴും)',
+                    ml: 'തൊട്ടുമുമ്പിൽ ഫത്ഹോ (ـَ) ളമ്മോ (ـُ) വന്നാൽ (തുടക്കത്തിൽ വായിക്കുമ്പോഴും)',
                   ),
                   rightValue: TtqLocalized(
                     en: 'Preceded by Kasrah (ـِ), whether permanent or joined',
-                    ml: 'തൊട്ടുമുമ്പിൽ കസ്‌ർ (ـِ) വന്നാൽ',
+                    ml: 'തൊട്ടുമുമ്പിൽ കസ്ർ (ـِ) വന്നാൽ',
                   ),
                 ),
                 TtqComparisonRow(
@@ -1295,7 +1327,7 @@ class TtqCurriculumData {
                   badgeAr: 'ـَ ا',
                   detail: TtqLocalized(
                     en: 'Alif Sakinah preceded by Fathah — stretched 2 counts (Harakatan). Heavy after heavy letters (قَالَ) and light after light letters (كَانَ).',
-                    ml: 'ഫത്‌ഹിന് ശേഷം വരുന്ന അലിഫ് 2 ഹറകത്ത് നീട്ടണം. കനമുള്ള അക്ഷരത്തിന് ശേഷം കനത്തിലും നേർത്തവയ്ക്ക് ശേഷം നേർപ്പിച്ചും നീട്ടുക.',
+                    ml: 'ഫത്ഹിന് ശേഷം വരുന്ന അലിഫ് 2 ഹറകത്ത് നീട്ടണം. കനമുള്ള അക്ഷരത്തിന് ശേഷം കനത്തിലും നേർത്തവയ്ക്ക് ശേഷം നേർപ്പിച്ചും നീട്ടുക.',
                   ),
                   examplesAr: ['قَالَ', 'كَانَ', 'صَادِقِينَ'],
                 ),
@@ -1304,7 +1336,7 @@ class TtqCurriculumData {
                   badgeAr: 'ـِ ي',
                   detail: TtqLocalized(
                     en: 'Yaa Sakinah preceded by Kasrah — stretched 2 counts.',
-                    ml: 'കസ്‌റിന് ശേഷം സുകൂനായി വരുന്ന യാഅ് 2 ഹറകത്ത് നീട്ടണം.',
+                    ml: 'കസ്റിന് ശേഷം സുകൂനായി വരുന്ന യാഅ് 2 ഹറകത്ത് നീട്ടണം.',
                   ),
                   examplesAr: ['فِيهِ', 'قِيلَ', 'دِينِ'],
                 ),
@@ -1749,7 +1781,7 @@ class TtqCurriculumData {
                   ),
                   detail: TtqLocalized(
                     en: 'Never turn أَحَدْ into "ahada" or يَقْطَعُونَ into "yaqata\'una". Release the makhraj neutrally without moving toward Fathah, Kasrah, or Dammah.',
-                    ml: 'ഖൽഖലത്ത് ചെയ്യുമ്പോൾ ഫത്ഹോ കസ്‌റോ ചേർന്ന ശബ്ദം ഉണ്ടാകാതിരിക്കാൻ (ഉദാ: അഹദാ എന്ന് ആവാതെ) ശ്രദ്ധിക്കണം.',
+                    ml: 'ഖൽഖലത്ത് ചെയ്യുമ്പോൾ ഫത്ഹോ കസ്റോ ചേർന്ന ശബ്ദം ഉണ്ടാകാതിരിക്കാൻ (ഉദാ: അഹദാ എന്ന് ആവാതെ) ശ്രദ്ധിക്കണം.',
                   ),
                   isWarning: true,
                 ),
@@ -1844,7 +1876,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: '4 Categories of Hamzatul Wasl (PDF p. 98)',
+                en: '4 Categories of Hamzatul Wasl',
                 ml: 'ഹംസതുൽ വസ്‌ലിന്റെ 4 വിഭാഗങ്ങൾ',
               ),
               items: [
@@ -1867,7 +1899,7 @@ class TtqCurriculumData {
                   badgeAr: 'اِسْمِ · اِبْنُ · اِثْنَيْنِ',
                   detail: TtqLocalized(
                     en: 'Nouns like اسْم، ابْن، ابْنَة، امْرُؤ، امْرَأَة، اثْنَان، اثْنَتَان always begin with Kasrah (إِ).',
-                    ml: 'اسْم، ابْن തുടങ്ങിയ നാമങ്ങൾ തുടങ്ങുമ്പോൾ എപ്പോഴും കസ്‌ർ (إِ) നൽകണം.',
+                    ml: 'اسْم، ابْن തുടങ്ങിയ നാമങ്ങൾ തുടങ്ങുമ്പോൾ എപ്പോഴും കസ്ർ (إِ) നൽകണം.',
                   ),
                 ),
                 TtqRuleItem(
@@ -1878,7 +1910,7 @@ class TtqCurriculumData {
                   badgeAr: 'اُدْعُ · اِقْرَأْ · اِهْدِنَا',
                   detail: TtqLocalized(
                     en: 'Look at the 3rd root letter: if it has a true Dammah (اُدْعُ، اُتْلُ), start with Dammah; if it has Fathah or Kasrah (اِقْرَأْ، اِهْدِنَا), start with Kasrah!',
-                    ml: 'മൂന്നാമത്തെ അക്ഷരത്തിന് സ്ഥിരമായ ളമ്മ് ഉണ്ടെങ്കിൽ ളമ്മും (اُدْعُ), ഫത്ഹോ കസ്‌റോ ആണെങ്കിൽ കസ്‌റും (اِقْرَأْ) നൽകി തുടങ്ങുക.',
+                    ml: 'മൂന്നാമത്തെ അക്ഷരത്തിന് സ്ഥിരമായ ളമ്മ് ഉണ്ടെങ്കിൽ ളമ്മും (اُدْعُ), ഫത്ഹോ കസ്റോ ആണെങ്കിൽ കസ്റും (اِقْرَأْ) നൽകി തുടങ്ങുക.',
                   ),
                 ),
                 TtqRuleItem(
@@ -1889,7 +1921,7 @@ class TtqCurriculumData {
                   badgeAr: 'اِنطَلَقَ · اِسْتَغْفِرْ',
                   detail: TtqLocalized(
                     en: 'Always begin with Kasrah (إِ) in imperatives, past tense, and verbal nouns.',
-                    ml: 'ഇവ തുടങ്ങുമ്പോൾ എപ്പോഴും കസ്‌ർ (إِ) നൽകണം.',
+                    ml: 'ഇവ തുടങ്ങുമ്പോൾ എപ്പോഴും കസ്ർ (إِ) നൽകണം.',
                   ),
                 ),
               ],
@@ -1950,7 +1982,7 @@ class TtqCurriculumData {
             ),
             const TtqPoemBlock(
               title: TtqLocalized(
-                en: 'Tuhfatul Atfal: Lam Qamariyyah (PDF p. 105)',
+                en: 'Tuhfatul Atfal: Lam Qamariyyah',
                 ml: 'തുഹ്ഫതുൽ അത്‌ഫാൽ: ലാം ഖമരിയ്യ കവിത',
               ),
               linesAr: [
@@ -1975,7 +2007,7 @@ class TtqCurriculumData {
             ),
             const TtqPoemBlock(
               title: TtqLocalized(
-                en: 'Tuhfatul Atfal: Lam Shamsiyyah (PDF p. 110)',
+                en: 'Tuhfatul Atfal: Lam Shamsiyyah',
                 ml: 'തുഹ്ഫതുൽ അത്‌ഫാൽ: ലാം ശംസിയ്യ കവിത',
               ),
               linesAr: [
@@ -1989,7 +2021,7 @@ class TtqCurriculumData {
             ),
             const TtqAyahExamplesBlock(
               title: TtqLocalized(
-                en: 'Mixed Quranic Practice (PDF pp. 112–115)',
+                en: 'Mixed Quranic Practice',
                 ml: 'ഖുർആൻ ഉദാഹരണങ്ങൾ',
               ),
               examples: [
@@ -2060,7 +2092,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Three Forms & Recitation Guidance (PDF pp. 116–121)',
+                en: 'Three Forms & Recitation Guidance',
                 ml: 'മൂന്ന് രൂപങ്ങളും ശ്രദ്ധിക്കേണ്ട കാര്യങ്ങളും',
               ),
               items: [
@@ -2129,7 +2161,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Key Practice Points (PDF pp. 125–130)',
+                en: 'Key Practice Points',
                 ml: 'ശ്രദ്ധിക്കേണ്ട പ്രധാന കാര്യങ്ങൾ',
               ),
               items: [
@@ -2210,7 +2242,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/noon_sakinah_cycle.png',
               title: TtqLocalized(
-                en: 'The 4 Rules of Noon Sakinah & Tanween (PDF p. 134)',
+                en: 'The 4 Rules of Noon Sakinah & Tanween',
                 ml: 'നൂൻ സാകിനയുടെയും തൻവീനിന്റെയും 4 നിയമങ്ങൾ',
               ),
               caption: TtqLocalized(
@@ -2329,7 +2361,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Crucial Exception: Idhar Mutlaq (PDF pp. 160–162)',
+                en: 'Crucial Exception: Idhar Mutlaq',
                 ml: 'പ്രധാന അപവാദം: ഇള്ഹാർ മുത്‌ലഖ് (4 വാക്കുകൾ)',
               ),
               items: [
@@ -2418,7 +2450,7 @@ class TtqCurriculumData {
                 ),
                 TtqRuleItem(
                   title: TtqLocalized(
-                    en: 'Relation to Ikhfa Shafawi (PDF p. 171)',
+                    en: 'Relation to Ikhfa Shafawi',
                     ml: 'മീം സാകിനയിലെ ഇഖ്ഫാഉമായുള്ള ബന്ധം (مْ + ب)',
                   ),
                   detail: TtqLocalized(
@@ -2469,7 +2501,7 @@ class TtqCurriculumData {
           blocks: [
             const TtqIntroBlock(
               heading: TtqLocalized(
-                en: 'Between Idhhar and Idgham (PDF p. 178)',
+                en: 'Between Idhhar and Idgham',
                 ml: 'ഇള്ഹാറിനും ഇദ്ഗാമിനും ഇടയിലുള്ള അവസ്ഥ',
               ),
               body: TtqLocalized(
@@ -2504,7 +2536,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Shaddah + Madd Combinations (Hal 14–16, PDF pp. 182–192)',
+                en: 'Shaddah + Madd Combinations (Hal 14–16)',
                 ml: 'ശദ്ദും മദ്ദും ഒരുമിച്ചു വരുമ്പോൾ (ഹാൽ 14–16)',
               ),
               items: [
@@ -2582,7 +2614,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/madd_lazim_tree.png',
               title: TtqLocalized(
-                en: '4 Branches of Madd Lazim (PDF pp. 195–196)',
+                en: '4 Branches of Madd Lazim',
                 ml: 'മദ്ദ് ലാസിമിന്റെ 4 ശാഖകൾ',
               ),
               caption: TtqLocalized(
@@ -2662,7 +2694,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/muqattaat_4color_key.png',
               title: TtqLocalized(
-                en: '4-Color Duration Key for Opening Letters (PDF p. 201)',
+                en: '4-Color Duration Key for Opening Letters',
                 ml: 'മുഖത്തആത്ത് അക്ഷരങ്ങളുടെ 4 നിറത്തിലുള്ള നീട്ടൽ ചാർട്ട്',
               ),
               caption: TtqLocalized(
@@ -2679,7 +2711,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/muqattaat_color_chart.png',
               title: TtqLocalized(
-                en: 'All 14 Muqatta\'at Combinations Across 29 Surahs (PDF p. 199)',
+                en: 'All 14 Muqatta\'at Combinations Across 29 Surahs',
                 ml: '29 സൂറത്തുകളിലെ 14 മുഖത്തആത്ത് കൂട്ടങ്ങളുടെ വർണ്ണ പട്ടിക',
               ),
               caption: TtqLocalized(
@@ -2700,7 +2732,7 @@ class TtqCurriculumData {
             ),
             const TtqRuleListBlock(
               title: TtqLocalized(
-                en: 'Letter-by-Letter Breakdown (PDF pp. 201–214)',
+                en: 'Letter-by-Letter Breakdown',
                 ml: 'പ്രധാന കൂട്ടക്ഷരങ്ങളുടെ അക്ഷരവിശകലനം',
               ),
               items: [
@@ -2823,7 +2855,7 @@ class TtqCurriculumData {
                   arabicText: 'بِئْسَ الِاسْمُ الْفُسُوقُ بَعْدَ الْإِيمَانِ',
                   ruleNote: TtqLocalized(
                     en: 'Notice الِاسْمُ: when linked after بِئْسَ, Lam gets Kasrah because of Iltiqa\' as-Sakinayn; starting directly on اِسْمُ takes Kasrah.',
-                    ml: 'بِئْسَ الِاسْمُ എന്നിടത്ത് ചേർത്ത് ഓതുമ്പോൾ ലാമിന് കസ്റ് (الِاسْمُ) ലഭിക്കും; اِسْم എന്നുമാത്രം തുടങ്ങുമ്പോൾ കസ്റോടെ വായിക്കണം.',
+                    ml: 'بِئْسَ الِاسْمُ എന്നിടത്ത് ചേർത്ത് ഓതുമ്പോൾ ലാമിന് കസ്ർ (الِاسْمُ) ലഭിക്കും; اِسْم എന്നുമാത്രം തുടങ്ങുമ്പോൾ കസ്റോടെ വായിക്കണം.',
                   ),
                 ),
                 TtqQuranExample(
@@ -2831,7 +2863,7 @@ class TtqCurriculumData {
                   arabicText: 'امْرَأَتَ نُوحٍ وَامْرَأَتَ لُوطٍ · وَمَرْيَمَ ابْنَتَ عِمْرَانَ',
                   ruleNote: TtqLocalized(
                     en: 'Starting on امْرَأَتَ or ابْنَتَ uses Kasrah; linking after وَ drops Hamzatul Wasl smoothly.',
-                    ml: 'امْرَأَتَ, ابْنَتَ എന്നിവ തുടങ്ങുമ്പോൾ കസ്റ് നൽകണം; ചേർത്ത് ഓതുമ്പോൾ ഹംസ ഉച്ചരിക്കില്ല.',
+                    ml: 'امْرَأَتَ, ابْنَتَ എന്നിവ തുടങ്ങുമ്പോൾ കസ്ർ നൽകണം; ചേർത്ത് ഓതുമ്പോൾ ഹംസ ഉച്ചരിക്കില്ല.',
                   ),
                 ),
               ],
@@ -2865,13 +2897,13 @@ class TtqCurriculumData {
                 TtqComparisonRow(
                   aspect: TtqLocalized(en: '3rd Letter = Dammah (ـُ)', ml: '3-ാം അക്ഷരത്തിന് ളമ്മ് (ـُ)'),
                   leftValue: TtqLocalized(en: 'Begin with DAMMAH (اُ)', ml: 'ളമ്മ് (اُ) നൽകി തുടങ്ങുക'),
-                  rightValue: TtqLocalized(en: 'Past, Imperative & Masdar ALL begin with KASRAH (اِ)', ml: 'ഭൂതം, ആജ്ഞ, മസ്ദർ എന്നിവയിലെല്ലാം കസ്റ് (اِ)'),
+                  rightValue: TtqLocalized(en: 'Past, Imperative & Masdar ALL begin with KASRAH (اِ)', ml: 'ഭൂതം, ആജ്ഞ, മസ്ദർ എന്നിവയിലെല്ലാം കസ്ർ (اِ)'),
                   leftAr: 'كَتَبَ -> اُكْتُبْ · سَجَدَ -> اُسْجُدْ',
                   rightAr: 'اِنْتَصَرَ · اِنْتَصِرْ · اِنْتِصَار',
                 ),
                 TtqComparisonRow(
-                  aspect: TtqLocalized(en: '3rd Letter = Fathah / Kasrah', ml: '3-ാം അക്ഷരത്തിന് ഫത്ഹ് / കസ്റ്'),
-                  leftValue: TtqLocalized(en: 'Begin with KASRAH (اِ)', ml: 'കസ്റ് (اِ) നൽകി തുടങ്ങുക'),
+                  aspect: TtqLocalized(en: '3rd Letter = Fathah / Kasrah', ml: '3-ാം അക്ഷരത്തിന് ഫത്ഹ് / കസ്ർ'),
+                  leftValue: TtqLocalized(en: 'Begin with KASRAH (اِ)', ml: 'കസ്ർ (اِ) നൽകി തുടങ്ങുക'),
                   rightValue: TtqLocalized(en: '5-letter & 6-letter examples from TTQ', ml: 'പുസ്തകത്തിലെ ഉദാഹരണ രൂപങ്ങൾ'),
                   leftAr: 'قَرَأَ -> اِقْرَأْ · ضَرَبَ -> اِضْرِبْ',
                   rightAr: 'اِقْتَرَبَ/اِقْتَرِبْ · اِسْتَغْفَرَ/اِسْتَغْفِرْ',
@@ -2887,13 +2919,13 @@ class TtqCurriculumData {
                 TtqRuleItem(
                   title: TtqLocalized(
                     en: 'Begin with KASRAH (اِ), NOT Dammah!',
-                    ml: 'ളമ്മ് കണ്ട് തെറ്റിദ്ധരിക്കരുത് — കസ്റ് (اِ) നൽകി തുടങ്ങുക!',
+                    ml: 'ളമ്മ് കണ്ട് തെറ്റിദ്ധരിക്കരുത് — കസ്ർ (اِ) നൽകി തുടങ്ങുക!',
                   ),
                   badgeAr: 'اِمْشُوا · اِقْضُوا · اِبْنُوا · اِئْتُوا · اِمْضُوا',
                   isWarning: true,
                   detail: TtqLocalized(
                     en: 'In these 5 Quranic verbs, the Dammah on the 3rd visible letter came because of plural Waw (their true original 3rd letter has Kasrah). Therefore start all 5 with Kasrah: اِمْشُوا (imshee), اِقْضُوا, اِبْنُوا, اِئْتُوا (eetoo), اِمْضُوا.',
-                    ml: 'ഈ 5 ക്രിയകളിൽ കാണുന്ന ളമ്മ് ബഹുവചന വാവിന് വേണ്ടി വന്നതാണ് (യഥാർത്ഥ മൂന്നാം അക്ഷരത്തിന് കസ്റാണ്). അതിനാൽ ഇവയിൽ തുടങ്ങുമ്പോൾ കസ്റ് (اِمْشُوا, اِقْضُوا, اِبْنُوا, اِئْتُوا, اِمْضُوا) നൽകണം.',
+                    ml: 'ഈ 5 ക്രിയകളിൽ കാണുന്ന ളമ്മ് ബഹുവചന വാവിന് വേണ്ടി വന്നതാണ് (യഥാർത്ഥ മൂന്നാം അക്ഷരത്തിന് കസ്റാണ്). അതിനാൽ ഇവയിൽ തുടങ്ങുമ്പോൾ കസ്ർ (اِمْشُوا, اِقْضُوا, اِبْنُوا, اِئْتُوا, اِمْضُوا) നൽകണം.',
                   ),
                 ),
               ],
@@ -2960,12 +2992,12 @@ class TtqCurriculumData {
                 TtqRuleItem(
                   title: TtqLocalized(
                     en: '2. Add Kasrah (Default Vowel Resolution)',
-                    ml: '2. കസ്റ് നൽകുക (പൊതുവായ രീതി — തൻവീൻ ഉൾപ്പെടെ)',
+                    ml: '2. കസ്ർ നൽകുക (പൊതുവായ രീതി — തൻവീൻ ഉൾപ്പെടെ)',
                   ),
                   badgeAr: 'يَوْمَئِذٍ الْمَسَاقُ -> يَوْمَئِذِ نِ الْمَسَاقُ',
                   detail: TtqLocalized(
                     en: 'Including Tanween + Sukoon (such as يَوْمَئِذٍ الْمَسَاقُ, خَيْرًا الْوَصِيَّةُ) or consonant + Sukoon (قُلِ اللَّهُمَّ, أَوِ انْقُصْ).',
-                    ml: 'തൻവീനിന് ശേഷം സുകൂൻ വന്നാൽ തൻവീനിലെ നൂനിന് കസ്റ് നൽകണം (ഉദാ: يَوْمَئِذِ نِ الْمَسَاقُ). അതുപോലെ قُلِ اللَّهُمَّ.',
+                    ml: 'തൻവീനിന് ശേഷം സുകൂൻ വന്നാൽ തൻവീനിലെ നൂനിന് കസ്ർ നൽകണം (ഉദാ: يَوْمَئِذِ نِ الْمَسَاقُ). അതുപോലെ قُلِ اللَّهُمَّ.',
                   ),
                 ),
                 TtqRuleItem(
@@ -3009,7 +3041,7 @@ class TtqCurriculumData {
                   arabicText: 'إِلَىٰ رَبِّكَ يَوْمَئِذٍ الْمَسَاقُ',
                   ruleNote: TtqLocalized(
                     en: 'Tanween on يَوْمَئِذٍ meets Lam Qamariyyah: insert linking Kasrah -> يَوْمَئِذِ نِ الْمَسَاقُ.',
-                    ml: 'തൻവീനും ലാം സുകൂനും ചേരുന്നിടത്ത് കസ്റ് ചേർത്ത് യൗമഇദി-നി-ൽ മസാഖ് എന്ന് ഓതുക.',
+                    ml: 'തൻവീനും ലാം സുകൂനും ചേരുന്നിടത്ത് കസ്ർ ചേർത്ത് യൗമഇദി-നി-ൽ മസാഖ് എന്ന് ഓതുക.',
                   ),
                 ),
                 TtqQuranExample(
@@ -3094,7 +3126,7 @@ class TtqCurriculumData {
                 TtqRuleItem(
                   title: TtqLocalized(
                     en: 'Stopping on Fathatan (مَاءً -> مَاءَا)',
-                    ml: 'രണ്ട് ഫത്ഹിൽ (തൻവീൻ) നിർത്തുമ്പോൾ (മദ്ദ് ഇവള്)',
+                    ml: 'തൻവീൻ ഫത്ഹിൽ നിർത്തുമ്പോൾ (മദ്ദ് ഇവള്)',
                   ),
                   badgeAr: 'مَاءً -> مَاءَا (٢ حركات)',
                   detail: TtqLocalized(
@@ -3276,7 +3308,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/waqf_traffic_light.png',
               title: TtqLocalized(
-                en: 'Traffic-Light Waqf Chart (PDF p. 273)',
+                en: 'Traffic-Light Waqf Chart',
                 ml: 'ട്രാഫിക്-ലൈറ്റ് വഖ്ഫ് ഗൈഡ്',
               ),
               caption: TtqLocalized(
@@ -3361,7 +3393,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/ishmam_lip_diagram.png',
               title: TtqLocalized(
-                en: 'Visual Lip Posture During Ishmam (PDF p. 271)',
+                en: 'Visual Lip Posture During Ishmam',
                 ml: 'ഇശ്മാം സമയത്തെ ചുണ്ടുകളുടെ ആകൃതി',
               ),
               caption: TtqLocalized(
@@ -3505,7 +3537,7 @@ class TtqCurriculumData {
             const TtqDiagramBlock(
               assetPath: 'assets/data/tajweed_ttq/idgham_analogy.png',
               title: TtqLocalized(
-                en: 'Linguistic Meaning of Idgham (PDF p. 296)',
+                en: 'Linguistic Meaning of Idgham',
                 ml: 'ഇദ്ഗാമിന്റെ ഭാഷാർത്ഥ ഉദാഹരണങ്ങൾ',
               ),
               caption: TtqLocalized(
