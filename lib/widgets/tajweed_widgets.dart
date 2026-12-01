@@ -1101,7 +1101,7 @@ class TajweedBriefGuideBody extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final isSepia = settings.themeMode == 'sepia';
     final expLang = strings.explanationLang;
-    final chapters = TajweedPrimerData.chapters;
+    const chapters = TajweedPrimerData.chapters;
     final Color cardBg = isDark
         ? const Color(0xFF141A17)
         : (isSepia ? const Color(0xFFFFFDF7) : Colors.white);

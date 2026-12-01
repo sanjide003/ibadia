@@ -108,6 +108,7 @@ class AppStrings {
   String get langArabicTafsir => _p('Arabic (Al-Muyassar)', 'അറബിക് (തഫ്സീർ അൽ-മുയസ്സർ)', 'العربية (التفسير الميسر)');
   String get arabicFontSize => _p('Arabic Font Size', 'അറബിക് ഫോണ്ട് സൈസ്', 'حجم الخط العربي');
   String get translationFontSize => _p('Translation Font Size', 'പരിഭാഷ ഫോണ്ട് സൈസ്', 'حجم خط الترجمة');
+  String get fontSize => _p('Font Size', 'ഫോണ്ട് വലിപ്പം', 'حجم الخط');
   String get autoScrollSpeed => _p('Auto-Scroll Speed', 'ഓട്ടോ-സ്ക്രോൾ വേഗത', 'سرعة التمرير التلقائي');
   String get autoScrollHint => _p(
         'Tap to Play/Pause, Drag anywhere, Long-press to adjust speed.',

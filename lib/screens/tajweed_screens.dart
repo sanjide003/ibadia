@@ -505,7 +505,7 @@ class _TajweedBriefGuideChapterScreenState
     final cs = Theme.of(context).colorScheme;
     final pal = _tajweedPalette(context, settings.themeMode);
     final expLang = t.explanationLang;
-    final chapters = TajweedPrimerData.chapters;
+    const chapters = TajweedPrimerData.chapters;
     final chapter = chapters[_currentIndex];
     final hPad = responsivePageHorizontalPadding(
       context,
