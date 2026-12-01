@@ -1234,6 +1234,7 @@ class _TtqDiagramCard extends StatelessWidget {
                       child: Image.asset(
                         block.assetPath,
                         fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
                   ),
@@ -1297,6 +1298,7 @@ class _TtqDiagramCard extends StatelessWidget {
                 child: Image.asset(
                   block.assetPath,
                   fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
                 ),
               ),
             ),
