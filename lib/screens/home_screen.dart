@@ -434,8 +434,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 actions: settings.tvModeEnabled
                     ? const [SizedBox.shrink()]
                     : (_tabIndex == 2
-                        ? const [TvModeActionButton(), SizedBox(width: 6)]
+                        ? const [
+                            AppBarFontSizeControls(),
+                            TvModeActionButton(),
+                            SizedBox(width: 6),
+                          ]
                         : [
+                            const AppBarFontSizeControls(),
                             const TvModeActionButton(),
                             Builder(
                               builder: (drawerCtx) => IconButton(
@@ -553,66 +558,91 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               );
                             },
                           )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: NoTextScaling(
-                                  child: _buildQuranSubTabBar(
-                                    controller: _quranTabController,
-                                    tabs: [
-                                      _HeaderIconTab(
-                                        icon: Icons.menu_book_rounded,
-                                        label: t.surahTabLabel,
-                                      ),
-                                      _HeaderIconTab(
-                                        icon: Icons.grid_view_rounded,
-                                        label: t.juzTabLabel,
-                                      ),
-                                      _HeaderIconTab(
-                                        icon: Icons.bookmark_rounded,
-                                        label: t.bookmarksTab,
-                                      ),
-                                      _HeaderIconTab(
-                                        icon: Icons.ios_share_rounded,
-                                        label: t.exportTab,
-                                      ),
-                                    ],
-                                  ),
+                        : LayoutBuilder(
+                            builder: (ctx, constraints) {
+                              final quranTabs = NoTextScaling(
+                                child: _buildQuranSubTabBar(
+                                  controller: _quranTabController,
+                                  tabs: [
+                                    _HeaderIconTab(
+                                      icon: Icons.menu_book_rounded,
+                                      label: t.surahTabLabel,
+                                    ),
+                                    _HeaderIconTab(
+                                      icon: Icons.grid_view_rounded,
+                                      label: t.juzTabLabel,
+                                    ),
+                                    _HeaderIconTab(
+                                      icon: Icons.bookmark_rounded,
+                                      label: t.bookmarksTab,
+                                    ),
+                                    _HeaderIconTab(
+                                      icon: Icons.ios_share_rounded,
+                                      label: t.exportTab,
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Builder(
-                                builder: (drawerCtx) => IconButton(
-                                  tooltip: t.quranSettingsTitle,
-                                  icon: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      const Icon(Icons.settings_rounded,
-                                          color: Colors.white),
-                                      if (updateState.updateAvailable)
-                                        Positioned(
-                                          right: -2,
-                                          top: -2,
-                                          child: Container(
-                                            width: 9,
-                                            height: 9,
-                                            decoration: BoxDecoration(
-                                              color: AppBranding.accentGold,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: headerBg,
-                                                width: 1.5,
+                              );
+                              final actionCluster = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const AppBarFontSizeControls(),
+                                  const TvModeActionButton(compact: true),
+                                  Builder(
+                                    builder: (drawerCtx) => IconButton(
+                                      tooltip: t.quranSettingsTitle,
+                                      icon: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          const Icon(Icons.settings_rounded,
+                                              color: Colors.white),
+                                          if (updateState.updateAvailable)
+                                            Positioned(
+                                              right: -2,
+                                              top: -2,
+                                              child: Container(
+                                                width: 9,
+                                                height: 9,
+                                                decoration: BoxDecoration(
+                                                  color: AppBranding.accentGold,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: headerBg,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                    ],
+                                        ],
+                                      ),
+                                      onPressed: () => Scaffold.of(drawerCtx)
+                                          .openEndDrawer(),
+                                    ),
                                   ),
-                                  onPressed: () =>
-                                      Scaffold.of(drawerCtx).openEndDrawer(),
-                                ),
-                              ),
-                            ],
+                                ],
+                              );
+                              if (constraints.maxWidth >= 560) {
+                                return Row(
+                                  children: [
+                                    Expanded(child: quranTabs),
+                                    const SizedBox(width: 6),
+                                    actionCluster,
+                                  ],
+                                );
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: actionCluster,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  quranTabs,
+                                ],
+                              );
+                            },
                           ),
                   ),
                 ),
@@ -1780,6 +1810,7 @@ class _StandaloneFeatureScreenState
           actions: settings.tvModeEnabled
               ? const [SizedBox.shrink()]
               : [
+                  const AppBarFontSizeControls(),
                   const TvModeActionButton(),
                   if (scope != null)
                     Builder(

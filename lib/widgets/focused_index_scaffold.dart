@@ -179,9 +179,28 @@ class FeatureIndexTile extends StatelessWidget {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        if (trailingArabic != null &&
+                            trailingArabic!.trim().isNotEmpty) ...[
+                          Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Text(
+                              trailingArabic!,
+                              textAlign: TextAlign.right,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.amiri(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                        ],
                         Text(
                           title,
                           maxLines: 2,
@@ -198,40 +217,24 @@ class FeatureIndexTile extends StatelessWidget {
                           const SizedBox(height: 3),
                           Text(
                             subtitleMeta!,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: subPx,
                               fontWeight: FontWeight.w500,
                               color: cs.onSurfaceVariant,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  if (trailingArabic != null &&
-                      trailingArabic!.trim().isNotEmpty)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 118),
-                      child: Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: Text(
-                          trailingArabic!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.amiri(
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w700,
-                            color: accentColor,
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (trailingLabel != null &&
-                      trailingLabel!.trim().isNotEmpty)
+                  if (trailingLabel != null &&
+                      trailingLabel!.trim().isNotEmpty) ...[
+                    const SizedBox(width: 10),
                     Text(
                       trailingLabel!,
                       style: TextStyle(
@@ -241,6 +244,7 @@ class FeatureIndexTile extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                  ],
                   const SizedBox(width: 6),
                   Icon(
                     Icons.chevron_right_rounded,
@@ -400,6 +404,20 @@ class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
                         alignment: AlignmentDirectional.centerEnd,
                         child: Builder(
                           builder: (drawerCtx) => TvHeaderControlsInline(
+                            pager: widget.itemCount > 1
+                                ? TvHeaderPagerControls(
+                                    pageLabel:
+                                        '${_currentIndex + 1}/${widget.itemCount}',
+                                    onPrevious: hasPrev
+                                        ? () => _stepTo(_currentIndex - 1)
+                                        : null,
+                                    onNext: hasNext
+                                        ? () => _stepTo(_currentIndex + 1)
+                                        : null,
+                                    previousTooltip: t.previousLabel,
+                                    nextTooltip: t.nextLabel,
+                                  )
+                                : null,
                             onOpenSettings: widget.settingsScope == null
                                 ? null
                                 : () => Scaffold.of(drawerCtx).openEndDrawer(),
@@ -424,6 +442,7 @@ class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
               : [
                   if (widget.extraActions != null && widget.itemCount > 0)
                     ...widget.extraActions!(context, _currentIndex),
+                  const AppBarFontSizeControls(),
                   const TvModeActionButton(),
                   if (widget.settingsScope != null)
                     Builder(
@@ -469,7 +488,7 @@ class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
                       ),
                     ),
             ),
-            if (widget.itemCount > 1)
+            if (widget.itemCount > 1 && !settings.tvModeEnabled)
               Container(
                 decoration: BoxDecoration(
                   color: navBarBg,

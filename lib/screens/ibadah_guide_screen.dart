@@ -1926,7 +1926,26 @@ class _RecommendedSurahsFocusedBody extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Tier 1: Surah title & tag
+                        // Tier 1: Arabic right-aligned on top, Malayalam/English directly below
+                        Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: NoTextScaling(
+                              child: Text(
+                                surah.nameAr,
+                                textAlign: TextAlign.right,
+                                style: GoogleFonts.amiri(
+                                  fontSize: settings.arabicFontSize,
+                                  fontWeight: FontWeight.w700,
+                                  color: accentColor,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
                         Text(
                           '${surah.surahNumber}. ${surah.nameFor(headingLang)}',
                           style: TextStyle(
@@ -1944,59 +1963,41 @@ class _RecommendedSurahsFocusedBody extends ConsumerWidget {
                             color: cs.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        // Tier 2: Arabic calligraphy + Read CTA
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 6,
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: NoTextScaling(
-                                child: Text(
-                                  surah.nameAr,
-                                  style: GoogleFonts.amiri(
-                                    fontSize: settings.arabicFontSize,
-                                    fontWeight: FontWeight.w700,
+                        if (onOpenSurah != null) ...[
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 15,
                                     color: accentColor,
                                   ),
-                                ),
-                              ),
-                            ),
-                            if (onOpenSurah != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accentColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(9),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.open_in_new_rounded,
-                                      size: 15,
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    t.openInQuranReader,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
                                       color: accentColor,
                                     ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      t.openInQuranReader,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: accentColor,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                          ],
-                        ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

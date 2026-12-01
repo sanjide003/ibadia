@@ -106,52 +106,191 @@ double responsivePageHorizontalPadding(
   return diff > minPad ? diff : minPad;
 }
 
+/// Steps Arabic, body/translation, and display scale fonts proportionally.
+void stepAppFontSize(WidgetRef ref, int delta) {
+  final notifier = ref.read(settingsProvider.notifier);
+  notifier.updateWith(
+    (s) => s.copyWith(
+      arabicFontSize: (s.arabicFontSize + delta * 2.0).clamp(20.0, 72.0),
+      translationFontSize:
+          (s.translationFontSize + delta * 1.0).clamp(13.0, 34.0),
+      tvFontScale: (s.tvFontScale + delta * 0.05).clamp(0.85, 2.2),
+    ),
+  );
+}
+
+/// Optional top-bar Previous / Next page stepper used when TV Mode is active.
+class TvHeaderPagerControls {
+  final String pageLabel;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final String? previousTooltip;
+  final String? nextTooltip;
+
+  const TvHeaderPagerControls({
+    required this.pageLabel,
+    this.onPrevious,
+    this.onNext,
+    this.previousTooltip,
+    this.nextTooltip,
+  });
+}
+
+/// Always-visible compact A- / A+ font size buttons for screen AppBars.
+class AppBarFontSizeControls extends ConsumerWidget {
+  final Color foregroundColor;
+  final Color? backgroundColor;
+
+  const AppBarFontSizeControls({
+    super.key,
+    this.foregroundColor = Colors.white,
+    this.backgroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final t = ref.watch(stringsProvider);
+    final bool canDecrease = settings.arabicFontSize > 20.0 ||
+        settings.translationFontSize > 13.0 ||
+        settings.tvFontScale > 0.85;
+    final bool canIncrease = settings.arabicFontSize < 72.0 ||
+        settings.translationFontSize < 34.0 ||
+        settings.tvFontScale < 2.2;
+    final Color chipBg =
+        backgroundColor ?? foregroundColor.withValues(alpha: 0.14);
+
+    return NoTextScaling(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Container(
+          decoration: BoxDecoration(
+            color: chipBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: foregroundColor.withValues(alpha: 0.22),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Tooltip(
+                message: '${t.fontSize} -',
+                child: InkWell(
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(9),
+                  ),
+                  onTap: canDecrease ? () => stepAppFontSize(ref, -1) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      'A-',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: canDecrease
+                            ? foregroundColor
+                            : foregroundColor.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 16,
+                color: foregroundColor.withValues(alpha: 0.2),
+              ),
+              Tooltip(
+                message: '${t.fontSize} +',
+                child: InkWell(
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(9),
+                  ),
+                  onTap: canIncrease ? () => stepAppFontSize(ref, 1) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      'A+',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: canIncrease
+                            ? foregroundColor
+                            : foregroundColor.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// AppBar action button for toggling TV / Classroom Mode from any top bar.
 class TvModeActionButton extends ConsumerWidget {
   final Color iconColor;
+  final bool compact;
 
   const TvModeActionButton({
     super.key,
     this.iconColor = Colors.white,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tvMode = ref.watch(settingsProvider.select((s) => s.tvModeEnabled));
     final t = ref.watch(stringsProvider);
+    final isNarrow = compact || MediaQuery.sizeOf(context).width < 400;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-      child: Material(
-        color: tvMode
-            ? AppBranding.accentGold
-            : Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+    return NoTextScaling(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Material(
+          color: tvMode
+              ? AppBranding.accentGold
+              : iconColor.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(10),
-          onTap: () => unawaited(toggleTvMode(context, ref)),
-          child: Tooltip(
-            message: t.tvModeTitle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    tvMode ? Icons.connected_tv_rounded : Icons.tv_rounded,
-                    size: 18,
-                    color: tvMode ? const Color(0xFF1A1400) : iconColor,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    t.tvModeShort,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => unawaited(toggleTvMode(context, ref)),
+            child: Tooltip(
+              message: t.tvModeTitle,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isNarrow ? 7 : 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      tvMode ? Icons.connected_tv_rounded : Icons.tv_rounded,
+                      size: isNarrow ? 17 : 18,
                       color: tvMode ? const Color(0xFF1A1400) : iconColor,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Text(
+                      isNarrow ? 'TV' : t.tvModeShort,
+                      style: TextStyle(
+                        fontSize: isNarrow ? 11.5 : 12,
+                        fontWeight: FontWeight.w800,
+                        color: tvMode ? const Color(0xFF1A1400) : iconColor,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -165,10 +304,12 @@ class TvModeActionButton extends ConsumerWidget {
 /// bar when TV Mode is active (zero extra sub-bar beneath the header).
 class TvHeaderControlsInline extends ConsumerWidget {
   final VoidCallback? onOpenSettings;
+  final TvHeaderPagerControls? pager;
 
   const TvHeaderControlsInline({
     super.key,
     this.onOpenSettings,
+    this.pager,
   });
 
   @override
@@ -185,79 +326,129 @@ class TvHeaderControlsInline extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppBranding.accentGold,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.connected_tv_rounded,
-                  size: 14,
-                  color: Color(0xFF1A1400),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  t.tvLandscapeBadge,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppBranding.accentGold,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.connected_tv_rounded,
+                    size: 14,
                     color: Color(0xFF1A1400),
                   ),
+                  const SizedBox(width: 4),
+                  Text(
+                    t.tvLandscapeBadge,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1A1400),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            if (pager != null) ...[
+              const SizedBox(width: 6),
+              _HeaderTvPagerChip(pager: pager!),
+            ],
+
+            const SizedBox(width: 6),
+            _HeaderTvQuickFontChip(
+              onDecrease: () => stepAppFontSize(ref, -1),
+              onIncrease: () => stepAppFontSize(ref, 1),
+              fontTooltip: t.fontSize,
+            ),
+
+            const SizedBox(width: 6),
+
+            // Arabic Font Size Quick Stepper
+            _HeaderTvStepperChip(
+              label: t.tvArabicShort,
+              valueLabel: '${settings.arabicFontSize.round()}',
+              onDecrease: () => notifier.updateWith(
+                (s) => s.copyWith(
+                  arabicFontSize: (s.arabicFontSize - 2.0).clamp(20.0, 72.0),
                 ),
-              ],
+              ),
+              onIncrease: () => notifier.updateWith(
+                (s) => s.copyWith(
+                  arabicFontSize: (s.arabicFontSize + 2.0).clamp(20.0, 72.0),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
+            const SizedBox(width: 6),
 
-          // Arabic Font Size Quick Stepper
-          _HeaderTvStepperChip(
-            label: t.tvArabicShort,
-            valueLabel: '${settings.arabicFontSize.round()}',
-            onDecrease: () => notifier.updateWith(
-              (s) => s.copyWith(
-                arabicFontSize: (s.arabicFontSize - 2.0).clamp(20.0, 72.0),
+            // TV Display Text Scale Quick Stepper
+            _HeaderTvStepperChip(
+              label: t.tvTextShort,
+              valueLabel: '${settings.tvFontScale.toStringAsFixed(2)}x',
+              onDecrease: () => notifier.updateWith(
+                (s) => s.copyWith(
+                  tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
+                  translationFontSize:
+                      (s.translationFontSize - 1.0).clamp(13.0, 34.0),
+                ),
+              ),
+              onIncrease: () => notifier.updateWith(
+                (s) => s.copyWith(
+                  tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
+                  translationFontSize:
+                      (s.translationFontSize + 1.0).clamp(13.0, 34.0),
+                ),
               ),
             ),
-            onIncrease: () => notifier.updateWith(
-              (s) => s.copyWith(
-                arabicFontSize: (s.arabicFontSize + 2.0).clamp(20.0, 72.0),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
 
-          // TV Display Text Scale Quick Stepper
-          _HeaderTvStepperChip(
-            label: t.tvTextShort,
-            valueLabel: '${settings.tvFontScale.toStringAsFixed(2)}x',
-            onDecrease: () => notifier.updateWith(
-              (s) => s.copyWith(
-                tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
-                translationFontSize:
-                    (s.translationFontSize - 1.0).clamp(13.0, 34.0),
+            if (onOpenSettings != null) ...[
+              const SizedBox(width: 6),
+              Material(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onOpenSettings,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.tune_rounded,
+                          size: 14.5,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          t.settings,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-            onIncrease: () => notifier.updateWith(
-              (s) => s.copyWith(
-                tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
-                translationFontSize:
-                    (s.translationFontSize + 1.0).clamp(13.0, 34.0),
-              ),
-            ),
-          ),
+            ],
 
-          if (onOpenSettings != null) ...[
             const SizedBox(width: 6),
             Material(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: const Color(0xFFB91C1C).withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(8),
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: onOpenSettings,
+                onTap: () =>
+                    unawaited(toggleTvMode(context, ref, forceValue: false)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -267,16 +458,16 @@ class TvHeaderControlsInline extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.tune_rounded,
-                        size: 14.5,
+                        Icons.close_fullscreen_rounded,
+                        size: 14,
                         color: Colors.white,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        t.settings,
+                        t.tvModeExitLabel,
                         style: const TextStyle(
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: Colors.white,
                         ),
                       ),
@@ -286,44 +477,149 @@ class TvHeaderControlsInline extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
 
-          const SizedBox(width: 6),
-          Material(
-            color: const Color(0xFFB91C1C).withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(8),
+class _HeaderTvPagerChip extends StatelessWidget {
+  final TvHeaderPagerControls pager;
+
+  const _HeaderTvPagerChip({required this.pager});
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasPrev = pager.onPrevious != null;
+    final bool hasNext = pager.onNext != null;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Tooltip(
+            message: pager.previousTooltip ?? '',
             child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () =>
-                  unawaited(toggleTvMode(context, ref, forceValue: false)),
+              borderRadius: BorderRadius.circular(6),
+              onTap: pager.onPrevious,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 5,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                child: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 17,
+                  color: hasPrev
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.35),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.close_fullscreen_rounded,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      t.tvModeExitLabel,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              pager.pageLabel,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Tooltip(
+            message: pager.nextTooltip ?? '',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: pager.onNext,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 17,
+                  color: hasNext
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.35),
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HeaderTvQuickFontChip extends StatelessWidget {
+  final VoidCallback onDecrease;
+  final VoidCallback onIncrease;
+  final String fontTooltip;
+
+  const _HeaderTvQuickFontChip({
+    required this.onDecrease,
+    required this.onIncrease,
+    required this.fontTooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Tooltip(
+            message: '$fontTooltip -',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: onDecrease,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  'A-',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 13,
+            color: Colors.white.withValues(alpha: 0.24),
+          ),
+          Tooltip(
+            message: '$fontTooltip +',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: onIncrease,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  'A+',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

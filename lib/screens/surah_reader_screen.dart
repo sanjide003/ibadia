@@ -1588,6 +1588,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
             actions: tvModeEnabled
                 ? const [SizedBox.shrink()]
                 : [
+                    const AppBarFontSizeControls(),
                     const TvModeActionButton(),
                     Builder(
                       builder: (drawerCtx) => IconButton(

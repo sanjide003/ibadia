@@ -1,13 +1,16 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../data/tajweed_primer_data.dart';
 import '../models/surah_model.dart';
+import '../providers/quran_providers.dart';
 import '../screens/tajweed_screens.dart';
 import '../services/tajweed_engine.dart';
+import 'tv_mode_widgets.dart';
 
 export '../services/tajweed_engine.dart';
 
@@ -642,38 +645,38 @@ class _TajweedRuleInspectorSheetState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          meta.sampleAr,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t.tajweedExamplesLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Text(
                       meta.descriptionFor(t.explanationLang),
                       style: const TextStyle(
                         fontSize: 14,
                         height: 1.55,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          t.tajweedExamplesLabel,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            meta.sampleAr,
-                            textDirection: TextDirection.rtl,
-                            style: GoogleFonts.amiri(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: color,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
@@ -953,7 +956,7 @@ Future<void> showTajweedLegendSheet(
   await openTajweedHub(context, strings: strings);
 }
 
-class TajweedColorPaletteBody extends StatelessWidget {
+class TajweedColorPaletteBody extends ConsumerWidget {
   final AppStrings strings;
   final EdgeInsetsGeometry padding;
 
@@ -964,10 +967,15 @@ class TajweedColorPaletteBody extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final expLang = strings.explanationLang;
+    final settings = ref.watch(settingsProvider);
+    final double bodyScale =
+        ((settings.translationFontSize / 15.0) * settings.tvFontScale)
+            .clamp(0.85, 2.3);
+    final double arabicPx = (settings.arabicFontSize * 0.85).clamp(18.0, 56.0);
 
     return ListView.separated(
       padding: padding,
@@ -975,11 +983,13 @@ class TajweedColorPaletteBody extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (ctx, idx) {
         if (idx == 0) {
-          return Text(
-            strings.tajweedTapHint,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: cs.onSurfaceVariant,
+          return NoTextScaling(
+            child: Text(
+              strings.tajweedTapHint,
+              style: TextStyle(
+                fontSize: (12.8 * bodyScale).clamp(11.5, 24.0),
+                color: cs.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -1004,60 +1014,66 @@ class TajweedColorPaletteBody extends StatelessWidget {
                   color: color.withValues(alpha: 0.32),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
+              child: NoTextScaling(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Align(
+                        alignment: Alignment.centerRight,
                         child: Text(
-                          meta.titleFor(expLang),
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
+                          meta.sampleAr,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: arabicPx,
+                            fontWeight: FontWeight.w700,
                             color: color,
+                            height: 1.35,
                           ),
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: color.withValues(alpha: 0.75),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      meta.sampleAr,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: color,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            meta.titleFor(expLang),
+                            style: TextStyle(
+                              fontSize: (14.5 * bodyScale).clamp(13.0, 28.0),
+                              fontWeight: FontWeight.w800,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 19,
+                          color: color.withValues(alpha: 0.75),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      meta.descriptionFor(expLang),
+                      style: TextStyle(
+                        fontSize: (13.0 * bodyScale).clamp(12.0, 26.0),
+                        height: 1.5,
+                        color: cs.onSurface,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    meta.descriptionFor(expLang),
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1067,7 +1083,8 @@ class TajweedColorPaletteBody extends StatelessWidget {
   }
 }
 
-class TajweedBriefGuideBody extends StatefulWidget {
+/// Clickable list of Brief Guide chapters; each opens a full dedicated reader page.
+class TajweedBriefGuideBody extends ConsumerWidget {
   final AppStrings strings;
   final EdgeInsetsGeometry padding;
 
@@ -1078,302 +1095,255 @@ class TajweedBriefGuideBody extends StatefulWidget {
   });
 
   @override
-  State<TajweedBriefGuideBody> createState() => _TajweedBriefGuideBodyState();
-}
-
-class _TajweedBriefGuideBodyState extends State<TajweedBriefGuideBody> {
-  late Set<String> _expandedChapterIds;
-  final Map<String, GlobalKey> _chapterKeys = {
-    for (final c in TajweedPrimerData.chapters) c.id: GlobalKey(),
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _expandedChapterIds = {TajweedPrimerData.chapters.first.id};
-  }
-
-  bool get _allExpanded =>
-      _expandedChapterIds.length == TajweedPrimerData.chapters.length;
-
-  void _toggleExpandAll() {
-    setState(() {
-      if (_allExpanded) {
-        _expandedChapterIds.clear();
-      } else {
-        _expandedChapterIds =
-            TajweedPrimerData.chapters.map((c) => c.id).toSet();
-      }
-    });
-  }
-
-  void _toggleChapter(String id) {
-    setState(() {
-      if (_expandedChapterIds.contains(id)) {
-        _expandedChapterIds.remove(id);
-      } else {
-        _expandedChapterIds.add(id);
-      }
-    });
-  }
-
-  void _jumpToChapter(String id) {
-    setState(() {
-      _expandedChapterIds.add(id);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _chapterKeys[id]?.currentContext;
-      if (ctx != null && ctx.mounted) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          alignment: 0.04,
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
-    final t = widget.strings;
-    final expLang = t.explanationLang;
+    final settings = ref.watch(settingsProvider);
+    final isSepia = settings.themeMode == 'sepia';
+    final expLang = strings.explanationLang;
     final chapters = TajweedPrimerData.chapters;
+    final Color cardBg = isDark
+        ? const Color(0xFF141A17)
+        : (isSepia ? const Color(0xFFFFFDF7) : Colors.white);
+    final Color cardBorder = isDark
+        ? const Color(0xFF23302A)
+        : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
 
-    return ListView(
-      padding: widget.padding,
-      children: [
-        // Top description + Expand/Collapse All button
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
+    final double bodyScale =
+        ((settings.translationFontSize / 15.0) * settings.tvFontScale)
+            .clamp(0.85, 2.2);
+    final double arabicPx = (settings.arabicFontSize * 0.75).clamp(17.0, 44.0);
+
+    return ListView.separated(
+      padding: padding,
+      itemCount: chapters.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, idx) {
+        if (idx == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: NoTextScaling(
               child: Text(
-                t.tajweedBriefGuideSubtitle,
+                strings.tajweedBriefGuideSubtitle,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
+                  fontSize: (13.0 * bodyScale).clamp(12.0, 24.0),
+                  height: 1.45,
                   color: cs.onSurfaceVariant,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            TextButton.icon(
-              onPressed: _toggleExpandAll,
-              icon: Icon(
-                _allExpanded
-                    ? Icons.unfold_less_rounded
-                    : Icons.unfold_more_rounded,
-                size: 17,
-              ),
-              label: Text(
-                _allExpanded ? t.tajweedCollapseAll : t.tajweedExpandAll,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+          );
+        }
+
+        final chIndex = idx - 1;
+        final chapter = chapters[chIndex];
+        final accent = chapter.accentFor(isDark);
+        final numText = ApiConfig.toArabicNumber(idx);
+
+        return Material(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.of(ctx).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TajweedBriefGuideChapterScreen(
+                  initialIndex: chIndex,
                 ),
-              ),
-              style: TextButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                visualDensity: VisualDensity.compact,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        // Quick chapter jump strip
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: chapters.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (_, idx) {
-              final ch = chapters[idx];
-              final accent = ch.accentFor(isDark);
-              final isOpen = _expandedChapterIds.contains(ch.id);
-              return InkWell(
-                borderRadius: BorderRadius.circular(9),
-                onTap: () => _jumpToChapter(ch.id),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isOpen
-                        ? accent.withValues(alpha: 0.14)
-                        : cs.surfaceContainerHighest.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: isOpen
-                          ? accent.withValues(alpha: 0.55)
-                          : cs.outlineVariant.withValues(alpha: 0.5),
-                    ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: cardBorder),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.025),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    ch.badge.forLang(expLang),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isOpen ? accent : cs.onSurfaceVariant,
+                ],
+              ),
+              child: NoTextScaling(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        numText,
+                        style: GoogleFonts.amiri(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                          height: 1.0,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (chapter.arabicTitle != null &&
+                              chapter.arabicTitle!.isNotEmpty) ...[
+                            Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: Text(
+                                chapter.arabicTitle!,
+                                textAlign: TextAlign.right,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.amiri(
+                                  fontSize: arabicPx,
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                          ],
+                          Text(
+                            '${chapter.badge.forLang(expLang)} · ${chapter.title.forLang(expLang)}',
+                            style: TextStyle(
+                              fontSize: (14.8 * bodyScale).clamp(13.5, 28.0),
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
+                              height: 1.3,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            chapter.subtitle.forLang(expLang),
+                            style: TextStyle(
+                              fontSize: (12.2 * bodyScale).clamp(11.5, 22.0),
+                              color: cs.onSurfaceVariant,
+                              height: 1.38,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 22,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        for (final chapter in chapters) ...[
-          _PrimerChapterCard(
-            key: _chapterKeys[chapter.id],
-            chapter: chapter,
-            expanded: _expandedChapterIds.contains(chapter.id),
-            expLang: expLang,
-            strings: t,
-            isDark: isDark,
-            onToggle: () => _toggleChapter(chapter.id),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
+        );
+      },
     );
   }
 }
 
-class _PrimerChapterCard extends StatelessWidget {
+/// Renders a single Brief Guide chapter cleanly inside its dedicated full page.
+class TajweedPrimerChapterContent extends ConsumerWidget {
   final TajweedPrimerChapter chapter;
-  final bool expanded;
-  final String expLang;
-  final AppStrings strings;
-  final bool isDark;
-  final VoidCallback onToggle;
+  final Color cardBg;
+  final Color cardBorder;
 
-  const _PrimerChapterCard({
+  const TajweedPrimerChapterContent({
     super.key,
     required this.chapter,
-    required this.expanded,
-    required this.expLang,
-    required this.strings,
-    required this.isDark,
-    required this.onToggle,
+    required this.cardBg,
+    required this.cardBorder,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
+    final strings = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final expLang = strings.explanationLang;
     final accent = chapter.accentFor(isDark);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: expanded
-              ? accent.withValues(alpha: 0.55)
-              : cs.outlineVariant.withValues(alpha: 0.55),
-        ),
-      ),
+    final double bodyScale =
+        ((settings.translationFontSize / 15.0) * settings.tvFontScale)
+            .clamp(0.85, 2.3);
+    final double arabicPx = (settings.arabicFontSize * 0.78).clamp(18.0, 54.0);
+
+    return NoTextScaling(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.vertical(
-              top: const Radius.circular(15),
-              bottom: Radius.circular(expanded ? 0 : 15),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder),
             ),
-            onTap: onToggle,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-              decoration: BoxDecoration(
-                color: expanded
-                    ? accent.withValues(alpha: isDark ? 0.14 : 0.08)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.vertical(
-                  top: const Radius.circular(14),
-                  bottom: Radius.circular(expanded ? 0 : 14),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (chapter.arabicTitle != null &&
+                    chapter.arabicTitle!.isNotEmpty) ...[
+                  Directionality(
+                    textDirection: TextDirection.rtl,
                     child: Text(
-                      chapter.badge.forLang(expLang),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
+                      chapter.arabicTitle!,
+                      textAlign: TextAlign.right,
+                      style: GoogleFonts.amiri(
+                        fontSize: (arabicPx * 1.12).clamp(20.0, 58.0),
+                        fontWeight: FontWeight.w700,
                         color: accent,
+                        height: 1.35,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          chapter.title.forLang(expLang),
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
-                            height: 1.3,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          chapter.subtitle.forLang(expLang),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: accent,
-                  ),
+                  const SizedBox(height: 4),
                 ],
-              ),
+                Text(
+                  '${chapter.badge.forLang(expLang)} · ${chapter.title.forLang(expLang)}',
+                  style: TextStyle(
+                    fontSize: (15.8 * bodyScale).clamp(14.5, 30.0),
+                    fontWeight: FontWeight.w800,
+                    color: cs.onSurface,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  chapter.subtitle.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: (12.8 * bodyScale).clamp(11.8, 24.0),
+                    color: cs.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
-          if (expanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (int i = 0; i < chapter.blocks.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 14),
-                    _buildBlock(
-                      context,
-                      chapter.blocks[i],
-                      accent,
-                      expLang,
-                      strings,
-                      isDark,
-                      cs,
-                    ),
-                  ],
-                ],
-              ),
+          const SizedBox(height: 14),
+          for (int i = 0; i < chapter.blocks.length; i++) ...[
+            if (i > 0) const SizedBox(height: 14),
+            _buildBlock(
+              context,
+              chapter.blocks[i],
+              accent,
+              expLang,
+              strings,
+              isDark,
+              cs,
+              bodyScale,
+              arabicPx,
             ),
           ],
         ],
@@ -1389,40 +1359,50 @@ class _PrimerChapterCard extends StatelessWidget {
     AppStrings strings,
     bool isDark,
     ColorScheme cs,
+    double bodyScale,
+    double arabicPx,
   ) {
     if (block is TajweedParagraphBlock) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (block.heading != null) ...[
+      return Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (block.heading != null) ...[
+              Text(
+                block.heading!.forLang(expLang),
+                style: TextStyle(
+                  fontSize: (14.2 * bodyScale).clamp(13.0, 28.0),
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             Text(
-              block.heading!.forLang(expLang),
+              block.body.forLang(expLang),
               style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: accent,
+                fontSize: (13.6 * bodyScale).clamp(12.5, 26.0),
+                height: 1.62,
+                color: cs.onSurface,
               ),
             ),
-            const SizedBox(height: 4),
           ],
-          Text(
-            block.body.forLang(expLang),
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.62,
-              color: cs.onSurface,
-            ),
-          ),
-        ],
+        ),
       );
     }
 
     if (block is TajweedCalloutBlock) {
       return Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: accent.withValues(alpha: 0.32)),
         ),
         child: Column(
@@ -1430,13 +1410,13 @@ class _PrimerChapterCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.lightbulb_outline_rounded, size: 17, color: accent),
+                Icon(Icons.lightbulb_outline_rounded, size: 18, color: accent),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     block.title.forLang(expLang),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: (14.0 * bodyScale).clamp(13.0, 28.0),
                       fontWeight: FontWeight.w800,
                       color: accent,
                     ),
@@ -1446,12 +1426,12 @@ class _PrimerChapterCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             for (int i = 0; i < block.points.length; i++) ...[
-              if (i > 0) const SizedBox(height: 5),
+              if (i > 0) const SizedBox(height: 6),
               Text(
                 block.points[i].forLang(expLang),
                 style: TextStyle(
-                  fontSize: 13,
-                  height: 1.52,
+                  fontSize: (13.2 * bodyScale).clamp(12.0, 25.0),
+                  height: 1.54,
                   color: cs.onSurface,
                 ),
               ),
@@ -1462,170 +1442,141 @@ class _PrimerChapterCard extends StatelessWidget {
     }
 
     if (block is TajweedRuleGroupBlock) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            block.title.forLang(expLang),
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              color: accent,
+      return Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              block.title.forLang(expLang),
+              style: TextStyle(
+                fontSize: (14.4 * bodyScale).clamp(13.2, 28.0),
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          for (int i = 0; i < block.items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
-            _PrimerRuleItemCard(
-              item: block.items[i],
-              accent: accent,
-              expLang: expLang,
-              isDark: isDark,
-            ),
+            const SizedBox(height: 10),
+            for (int i = 0; i < block.items.length; i++) ...[
+              if (i > 0) const SizedBox(height: 9),
+              _PrimerRuleItemCard(
+                item: block.items[i],
+                accent: accent,
+                expLang: expLang,
+                isDark: isDark,
+                bodyScale: bodyScale,
+                arabicPx: arabicPx,
+              ),
+            ],
           ],
-        ],
+        ),
       );
     }
 
     if (block is TajweedMakharijTableBlock) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (block.caption != null) ...[
-            Text(
-              block.caption!.forLang(expLang),
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: accent,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.65),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                Container(
-                  color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 52,
-                        child: Text(
-                          strings.tajweedLetterCol,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${strings.tajweedArticulationCol} · ${strings.tajweedExampleCol}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+      return Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (block.caption != null) ...[
+              Text(
+                block.caption!.forLang(expLang),
+                style: TextStyle(
+                  fontSize: (14.2 * bodyScale).clamp(13.0, 28.0),
+                  fontWeight: FontWeight.w800,
+                  color: accent,
                 ),
-                for (int i = 0; i < block.rows.length; i++)
-                  _buildMakharijRow(
-                    block.rows[i],
-                    i.isOdd,
-                    accent,
-                    expLang,
-                    cs,
-                  ),
-              ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.65),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (int i = 0; i < block.rows.length; i++)
+                    _buildMakharijRow(
+                      block.rows[i],
+                      i > 0,
+                      i.isOdd,
+                      accent,
+                      expLang,
+                      strings,
+                      cs,
+                      bodyScale,
+                      arabicPx,
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
     if (block is TajweedWaqfTableBlock) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (block.caption != null) ...[
-            Text(
-              block.caption!.forLang(expLang),
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: accent,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.65),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                Container(
-                  color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 62,
-                        child: Text(
-                          strings.tajweedSignCol,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          strings.tajweedMeaningCol,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+      return Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (block.caption != null) ...[
+              Text(
+                block.caption!.forLang(expLang),
+                style: TextStyle(
+                  fontSize: (14.2 * bodyScale).clamp(13.0, 28.0),
+                  fontWeight: FontWeight.w800,
+                  color: accent,
                 ),
-                for (int i = 0; i < block.rows.length; i++)
-                  _buildWaqfRow(
-                    block.rows[i],
-                    i.isOdd,
-                    accent,
-                    expLang,
-                    cs,
-                  ),
-              ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.65),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (int i = 0; i < block.rows.length; i++)
+                    _buildWaqfRow(
+                      block.rows[i],
+                      i > 0,
+                      i.isOdd,
+                      accent,
+                      expLang,
+                      cs,
+                      bodyScale,
+                      arabicPx,
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
@@ -1634,73 +1585,80 @@ class _PrimerChapterCard extends StatelessWidget {
 
   Widget _buildMakharijRow(
     TajweedMakharijRow row,
+    bool showTopBorder,
     bool striped,
     Color accent,
     String expLang,
+    AppStrings strings,
     ColorScheme cs,
+    double bodyScale,
+    double arabicPx,
   ) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: striped
             ? cs.surfaceContainerHighest.withValues(alpha: 0.28)
             : Colors.transparent,
-        border: Border(
-          top: BorderSide(
-            color: cs.outlineVariant.withValues(alpha: 0.4),
-            width: 0.6,
-          ),
-        ),
+        border: showTopBorder
+            ? Border(
+                top: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.4),
+                  width: 0.7,
+                ),
+              )
+            : null,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 52,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              row.letterAr,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.amiri(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: accent,
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  row.letterAr,
+                  textAlign: TextAlign.right,
+                  style: GoogleFonts.amiri(
+                    fontSize: arabicPx,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                    height: 1.25,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  row.articulation.forLang(expLang),
-                  style: TextStyle(
-                    fontSize: 12.8,
-                    height: 1.45,
-                    color: cs.onSurface,
-                  ),
+          const SizedBox(height: 6),
+          Text(
+            row.articulation.forLang(expLang),
+            style: TextStyle(
+              fontSize: (13.0 * bodyScale).clamp(12.0, 25.0),
+              height: 1.48,
+              color: cs.onSurface,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                row.exampleAr,
+                textAlign: TextAlign.right,
+                style: GoogleFonts.amiri(
+                  fontSize: (arabicPx * 0.92).clamp(17.0, 48.0),
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
                 ),
-                const SizedBox(height: 4),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    row.exampleAr,
-                    textDirection: TextDirection.rtl,
-                    style: GoogleFonts.amiri(
-                      fontSize: 17.5,
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -1710,69 +1668,72 @@ class _PrimerChapterCard extends StatelessWidget {
 
   Widget _buildWaqfRow(
     TajweedWaqfRow row,
+    bool showTopBorder,
     bool striped,
     Color accent,
     String expLang,
     ColorScheme cs,
+    double bodyScale,
+    double arabicPx,
   ) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: striped
             ? cs.surfaceContainerHighest.withValues(alpha: 0.28)
             : Colors.transparent,
-        border: Border(
-          top: BorderSide(
-            color: cs.outlineVariant.withValues(alpha: 0.4),
-            width: 0.6,
-          ),
-        ),
+        border: showTopBorder
+            ? Border(
+                top: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.4),
+                  width: 0.7,
+                ),
+              )
+            : null,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 62,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              row.symbolAr,
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.amiri(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: accent,
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  row.symbolAr,
+                  textAlign: TextAlign.right,
+                  style: GoogleFonts.amiri(
+                    fontSize: (arabicPx * 1.05).clamp(19.0, 52.0),
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                    height: 1.2,
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  row.label.forLang(expLang),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: cs.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  row.meaning.forLang(expLang),
-                  style: TextStyle(
-                    fontSize: 12.6,
-                    height: 1.48,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 6),
+          Text(
+            row.label.forLang(expLang),
+            style: TextStyle(
+              fontSize: (13.4 * bodyScale).clamp(12.2, 26.0),
+              fontWeight: FontWeight.w800,
+              color: cs.onSurface,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            row.meaning.forLang(expLang),
+            style: TextStyle(
+              fontSize: (12.8 * bodyScale).clamp(11.8, 24.0),
+              height: 1.48,
+              color: cs.onSurfaceVariant,
             ),
           ),
         ],
@@ -1786,19 +1747,23 @@ class _PrimerRuleItemCard extends StatelessWidget {
   final Color accent;
   final String expLang;
   final bool isDark;
+  final double bodyScale;
+  final double arabicPx;
 
   const _PrimerRuleItemCard({
     required this.item,
     required this.accent,
     required this.expLang,
     required this.isDark,
+    this.bodyScale = 1.0,
+    this.arabicPx = 18.0,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHighest.withValues(alpha: 0.28),
         borderRadius: BorderRadius.circular(11),
@@ -1809,87 +1774,87 @@ class _PrimerRuleItemCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (item.label != null || item.badgeAr != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (item.label != null)
-                  Expanded(
-                    child: Text(
-                      item.label!.forLang(expLang),
-                      style: TextStyle(
-                        fontSize: 13.2,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface,
-                      ),
+          if (item.badgeAr != null && item.badgeAr!.trim().isNotEmpty) ...[
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.18 : 0.11),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    item.badgeAr!,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.amiri(
+                      fontSize: (arabicPx * 0.92).clamp(16.5, 48.0),
+                      fontWeight: FontWeight.w700,
+                      color: accent,
                     ),
                   ),
-                if (item.badgeAr != null) ...[
-                  if (item.label != null) const SizedBox(width: 8),
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: isDark ? 0.18 : 0.11),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        item.badgeAr!,
-                        textDirection: TextDirection.rtl,
-                        style: GoogleFonts.amiri(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: accent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+                ),
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
+          ],
+          if (item.label != null) ...[
+            Text(
+              item.label!.forLang(expLang),
+              style: TextStyle(
+                fontSize: (13.6 * bodyScale).clamp(12.5, 27.0),
+                fontWeight: FontWeight.w800,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
           ],
           Text(
             item.description.forLang(expLang),
             style: TextStyle(
-              fontSize: 13,
+              fontSize: (13.1 * bodyScale).clamp(12.0, 26.0),
               height: 1.54,
               color: cs.onSurface,
             ),
           ),
           if (item.examplesAr.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final ex in item.examplesAr)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.28),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Wrap(
+                alignment: WrapAlignment.start,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final ex in item.examplesAr)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        ex,
+                        textDirection: TextDirection.rtl,
+                        style: GoogleFonts.amiri(
+                          fontSize: (arabicPx * 0.95).clamp(17.5, 48.0),
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      ex,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: 17.5,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ],
         ],

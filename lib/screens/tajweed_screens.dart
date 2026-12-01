@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../data/tajweed_primer_data.dart';
 import '../data/ttq_curriculum_data.dart';
 import '../providers/quran_providers.dart';
 import '../widgets/tajweed_widgets.dart';
@@ -62,15 +63,53 @@ class TajweedHubScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: pal.canvasBg,
         appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
           backgroundColor: pal.headerBg,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
-          title: Text(
-            t.tajweedGuideTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
-          ),
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedGuideTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  t.tajweedGuideTitle,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 19,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
         ),
         body: ListView(
           padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
@@ -187,6 +226,7 @@ class _TajweedHubListCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _TajweedStarBadge(
                   numberText: arabicIndex,
@@ -195,8 +235,22 @@ class _TajweedHubListCard extends StatelessWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          arabicCalligraphy,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: 19.5,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
                       Text(
                         title,
                         style: const TextStyle(
@@ -235,27 +289,11 @@ class _TajweedHubListCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      arabicCalligraphy,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: 19.5,
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                    ),
-                  ],
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
                 ),
               ],
             ),
@@ -285,15 +323,53 @@ class TajweedColorPaletteScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: pal.canvasBg,
         appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
           backgroundColor: pal.headerBg,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
-          title: Text(
-            t.tajweedColorPaletteTab,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
-          ),
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedColorPaletteTab,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  t.tajweedColorPaletteTab,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 19,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
         ),
         body: TajweedColorPaletteBody(
           strings: t,
@@ -323,20 +399,301 @@ class TajweedBriefGuideScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: pal.canvasBg,
         appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
           backgroundColor: pal.headerBg,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
-          title: Text(
-            t.tajweedBriefGuideTab,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
-          ),
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedBriefGuideTab,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  t.tajweedBriefGuideTab,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 19,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
         ),
         body: TajweedBriefGuideBody(
           strings: t,
           padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
         ),
+      ),
+    );
+  }
+}
+
+class TajweedBriefGuideChapterScreen extends ConsumerStatefulWidget {
+  final int initialIndex;
+
+  const TajweedBriefGuideChapterScreen({
+    super.key,
+    required this.initialIndex,
+  });
+
+  @override
+  ConsumerState<TajweedBriefGuideChapterScreen> createState() =>
+      _TajweedBriefGuideChapterScreenState();
+}
+
+class _TajweedBriefGuideChapterScreenState
+    extends ConsumerState<TajweedBriefGuideChapterScreen> {
+  late int _currentIndex;
+  final ScrollController _scrollCtrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    final maxIdx = TajweedPrimerData.chapters.length - 1;
+    _currentIndex = widget.initialIndex.clamp(0, maxIdx < 0 ? 0 : maxIdx);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _stepTo(int nextIndex) {
+    final total = TajweedPrimerData.chapters.length;
+    if (nextIndex < 0 || nextIndex >= total || nextIndex == _currentIndex) {
+      return;
+    }
+    setState(() => _currentIndex = nextIndex);
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.jumpTo(0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final expLang = t.explanationLang;
+    final chapters = TajweedPrimerData.chapters;
+    final chapter = chapters[_currentIndex];
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+    final bool hasPrev = _currentIndex > 0;
+    final bool hasNext = _currentIndex + 1 < chapters.length;
+    final String titleText = chapter.title.forLang(expLang);
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        titleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(
+                          pager: chapters.length > 1
+                              ? TvHeaderPagerControls(
+                                  pageLabel:
+                                      '${_currentIndex + 1}/${chapters.length}',
+                                  onPrevious: hasPrev
+                                      ? () => _stepTo(_currentIndex - 1)
+                                      : null,
+                                  onNext: hasNext
+                                      ? () => _stepTo(_currentIndex + 1)
+                                      : null,
+                                  previousTooltip: t.previousLabel,
+                                  nextTooltip: t.nextLabel,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16.5,
+                      ),
+                    ),
+                    Text(
+                      '${chapter.badge.forLang(expLang)} · ${_currentIndex + 1}/${chapters.length}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: ListView(
+          controller: _scrollCtrl,
+          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: KeyedSubtree(
+                key: ValueKey(chapter.id),
+                child: TajweedPrimerChapterContent(
+                  chapter: chapter,
+                  cardBg: pal.cardBg,
+                  cardBorder: pal.cardBorder,
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: settings.tvModeEnabled
+            ? null
+            : SafeArea(
+                top: false,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: pal.cardBg,
+                    border: Border(top: BorderSide(color: pal.cardBorder)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: !hasPrev
+                            ? OutlinedButton.icon(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(Icons.list_rounded, size: 18),
+                                label: Text(
+                                  t.previousLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: () => _stepTo(_currentIndex - 1),
+                                icon: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 19,
+                                ),
+                                label: Text(
+                                  t.previousLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${_currentIndex + 1}/${chapters.length}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: !hasNext
+                            ? FilledButton.icon(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon:
+                                    const Icon(Icons.check_rounded, size: 18),
+                                label: Text(
+                                  t.nextLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : FilledButton.icon(
+                                onPressed: () => _stepTo(_currentIndex + 1),
+                                icon: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 19,
+                                ),
+                                label: Text(
+                                  t.nextLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -364,15 +721,53 @@ class TtqCourseScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: pal.canvasBg,
         appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
           backgroundColor: pal.headerBg,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
-          title: Text(
-            t.tajweedTtqTitle,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18.5),
-          ),
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedTtqTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  t.tajweedTtqTitle,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18.5,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
         ),
         body: ListView(
           padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
@@ -387,10 +782,23 @@ class TtqCourseScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Text(
+                      'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+                      textAlign: TextAlign.right,
+                      style: GoogleFonts.amiri(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
                       Icon(Icons.auto_stories_rounded,
-                          size: 20, color: cs.primary),
+                          size: 19, color: cs.primary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -400,15 +808,6 @@ class TtqCourseScreen extends ConsumerWidget {
                             fontWeight: FontWeight.w800,
                             color: cs.primary,
                           ),
-                        ),
-                      ),
-                      Text(
-                        'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
-                        textDirection: TextDirection.rtl,
-                        style: GoogleFonts.amiri(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
                         ),
                       ),
                     ],
@@ -478,41 +877,38 @@ class _TtqUnitHeader extends StatelessWidget {
     final accent = unit.accentFor(isDark);
     final idxText = unit.unitNumber.toString().padLeft(2, '0');
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$idxText. ${unit.title.forLang(expLang)}',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${unit.subtitle.forLang(expLang)} · ${strings.ttqPagesLabel(unit.pagesRange)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: cs.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: Text(
+            unit.arabicTitle,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.amiri(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: accent,
+              height: 1.3,
+            ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(height: 2),
         Text(
-          unit.arabicTitle,
-          textDirection: TextDirection.rtl,
-          style: GoogleFonts.amiri(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
+          '$idxText. ${unit.title.forLang(expLang)}',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
             color: accent,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${unit.subtitle.forLang(expLang)} · ${strings.ttqPagesLabel(unit.pagesRange)}',
+          style: TextStyle(
+            fontSize: 12,
+            color: cs.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -566,6 +962,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _TajweedStarBadge(
                   numberText: ApiConfig.toArabicNumber(lesson.lessonNumber),
@@ -574,8 +971,22 @@ class _TtqLessonIndexCard extends StatelessWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          lesson.arabicTitle,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: 18.5,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
                       Text(
                         lesson.title.forLang(expLang),
                         style: const TextStyle(
@@ -597,15 +1008,11 @@ class _TtqLessonIndexCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  lesson.arabicTitle,
-                  textDirection: TextDirection.rtl,
-                  style: GoogleFonts.amiri(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
                 ),
               ],
             ),
@@ -655,122 +1062,188 @@ class TtqLessonScreen extends ConsumerWidget {
       );
     }
 
+    final double bodyScale =
+        ((settings.translationFontSize / 15.0) * settings.tvFontScale)
+            .clamp(0.85, 2.3);
+    final double arabicPx = (settings.arabicFontSize * 0.85).clamp(18.0, 58.0);
+
     return Directionality(
       textDirection: t.textDirection,
       child: Scaffold(
         backgroundColor: pal.canvasBg,
         appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
           backgroundColor: pal.headerBg,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
           elevation: 0,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        lesson.title.forLang(expLang),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(
+                          pager: lessons.length > 1
+                              ? TvHeaderPagerControls(
+                                  pageLabel:
+                                      '${lesson.lessonNumber}/${lessons.length}',
+                                  onPrevious: prevLesson == null
+                                      ? null
+                                      : () => openSibling(prevLesson),
+                                  onNext: nextLesson == null
+                                      ? null
+                                      : () => openSibling(nextLesson),
+                                  previousTooltip: t.ttqPreviousLesson,
+                                  nextTooltip: t.ttqNextLesson,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lesson.title.forLang(expLang),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 16.5),
+                    ),
+                    Text(
+                      '${lesson.arabicTitle} · ${t.ttqPagesLabel(lesson.pagesRef)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: NoTextScaling(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
             children: [
-              Text(
-                lesson.title.forLang(expLang),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 16.5),
-              ),
-              Text(
-                '${lesson.arabicTitle} · ${t.ttqPagesLabel(lesson.pagesRef)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
-              ),
-            ],
-          ),
-        ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
-          children: [
-            for (int i = 0; i < lesson.blocks.length; i++) ...[
-              if (i > 0) const SizedBox(height: 16),
-              _TtqBlockRenderer(
-                block: lesson.blocks[i],
-                accent: accent,
-                expLang: expLang,
-                strings: t,
-                isDark: isDark,
-                cardBg: pal.cardBg,
-                cardBorder: pal.cardBorder,
-              ),
-            ],
-          ],
-        ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: pal.cardBg,
-              border: Border(top: BorderSide(color: pal.cardBorder)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: prevLesson == null
-                      ? OutlinedButton.icon(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.list_rounded, size: 18),
-                          label: Text(
-                            t.ttqBackToCourse,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        )
-                      : OutlinedButton.icon(
-                          onPressed: () => openSibling(prevLesson),
-                          icon: const Icon(Icons.chevron_left_rounded, size: 19),
-                          label: Text(
-                            t.ttqPreviousLesson,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${lesson.lessonNumber}/${lessons.length}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: nextLesson == null
-                      ? FilledButton.icon(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(
-                            t.ttqBackToCourse,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        )
-                      : FilledButton.icon(
-                          onPressed: () => openSibling(nextLesson),
-                          icon: const Icon(Icons.chevron_right_rounded, size: 19),
-                          label: Text(
-                            t.ttqNextLesson,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+              for (int i = 0; i < lesson.blocks.length; i++) ...[
+                if (i > 0) const SizedBox(height: 16),
+                _TtqBlockRenderer(
+                  block: lesson.blocks[i],
+                  accent: accent,
+                  expLang: expLang,
+                  strings: t,
+                  isDark: isDark,
+                  cardBg: pal.cardBg,
+                  cardBorder: pal.cardBorder,
+                  bodyScale: bodyScale,
+                  arabicPx: arabicPx,
                 ),
               ],
-            ),
+            ],
           ),
         ),
+        bottomNavigationBar: settings.tvModeEnabled
+            ? null
+            : SafeArea(
+                top: false,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: pal.cardBg,
+                    border: Border(top: BorderSide(color: pal.cardBorder)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: prevLesson == null
+                            ? OutlinedButton.icon(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: const Icon(Icons.list_rounded, size: 18),
+                                label: Text(
+                                  t.ttqBackToCourse,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: () => openSibling(prevLesson),
+                                icon: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 19),
+                                label: Text(
+                                  t.ttqPreviousLesson,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${lesson.lessonNumber}/${lessons.length}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: nextLesson == null
+                            ? FilledButton.icon(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon:
+                                    const Icon(Icons.check_rounded, size: 18),
+                                label: Text(
+                                  t.ttqBackToCourse,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : FilledButton.icon(
+                                onPressed: () => openSibling(nextLesson),
+                                icon: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 19),
+                                label: Text(
+                                  t.ttqNextLesson,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -784,6 +1257,8 @@ class _TtqBlockRenderer extends StatelessWidget {
   final bool isDark;
   final Color cardBg;
   final Color cardBorder;
+  final double bodyScale;
+  final double arabicPx;
 
   const _TtqBlockRenderer({
     required this.block,
@@ -793,6 +1268,8 @@ class _TtqBlockRenderer extends StatelessWidget {
     required this.isDark,
     required this.cardBg,
     required this.cardBorder,
+    this.bodyScale = 1.0,
+    this.arabicPx = 22.0,
   });
 
   @override
@@ -814,7 +1291,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.heading.forLang(expLang),
               style: TextStyle(
-                fontSize: 15,
+                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -823,7 +1300,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.body.forLang(expLang),
               style: TextStyle(
-                fontSize: 13.8,
+                fontSize: (13.8 * bodyScale).clamp(12.5, 28.0),
                 height: 1.58,
                 color: cs.onSurface,
               ),
@@ -843,7 +1320,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: 24,
+                    fontSize: (arabicPx * 1.1).clamp(20.0, 62.0),
                     fontWeight: FontWeight.w700,
                     color: accent,
                   ),
@@ -863,6 +1340,7 @@ class _TtqBlockRenderer extends StatelessWidget {
         strings: strings,
         cardBg: cardBg,
         cardBorder: cardBorder,
+        bodyScale: bodyScale,
       );
     }
 
@@ -875,6 +1353,8 @@ class _TtqBlockRenderer extends StatelessWidget {
         isDark: isDark,
         cardBg: cardBg,
         cardBorder: cardBorder,
+        bodyScale: bodyScale,
+        arabicPx: arabicPx,
       );
     }
 
@@ -894,7 +1374,7 @@ class _TtqBlockRenderer extends StatelessWidget {
               child: Text(
                 b.title.forLang(expLang),
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
                   fontWeight: FontWeight.w800,
                   color: accent,
                 ),
@@ -909,7 +1389,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                     child: Text(
                       b.leftTitle.forLang(expLang),
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: (12.5 * bodyScale).clamp(11.5, 24.0),
                         fontWeight: FontWeight.w800,
                         color: accent,
                       ),
@@ -920,7 +1400,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                     child: Text(
                       b.rightTitle.forLang(expLang),
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: (12.5 * bodyScale).clamp(11.5, 24.0),
                         fontWeight: FontWeight.w800,
                         color: cs.onSurface,
                       ),
@@ -946,7 +1426,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                     Text(
                       b.rows[i].aspect.forLang(expLang),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: (12.0 * bodyScale).clamp(11.0, 22.0),
                         fontWeight: FontWeight.w800,
                         color: cs.onSurfaceVariant,
                       ),
@@ -957,54 +1437,64 @@ class _TtqBlockRenderer extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (b.rows[i].leftAr != null) ...[
+                                Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: Text(
+                                    b.rows[i].leftAr!,
+                                    textAlign: TextAlign.right,
+                                    style: GoogleFonts.amiri(
+                                      fontSize:
+                                          (arabicPx * 0.88).clamp(17.0, 48.0),
+                                      fontWeight: FontWeight.w700,
+                                      color: accent,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                               Text(
                                 b.rows[i].leftValue.forLang(expLang),
-                                style: const TextStyle(
-                                  fontSize: 12.8,
+                                style: TextStyle(
+                                  fontSize:
+                                      (12.8 * bodyScale).clamp(11.8, 25.0),
                                   height: 1.45,
                                 ),
                               ),
-                              if (b.rows[i].leftAr != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  b.rows[i].leftAr!,
-                                  textDirection: TextDirection.rtl,
-                                  style: GoogleFonts.amiri(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w700,
-                                    color: accent,
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (b.rows[i].rightAr != null) ...[
+                                Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: Text(
+                                    b.rows[i].rightAr!,
+                                    textAlign: TextAlign.right,
+                                    style: GoogleFonts.amiri(
+                                      fontSize:
+                                          (arabicPx * 0.88).clamp(17.0, 48.0),
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                               Text(
                                 b.rows[i].rightValue.forLang(expLang),
-                                style: const TextStyle(
-                                  fontSize: 12.8,
+                                style: TextStyle(
+                                  fontSize:
+                                      (12.8 * bodyScale).clamp(11.8, 25.0),
                                   height: 1.45,
                                 ),
                               ),
-                              if (b.rows[i].rightAr != null) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  b.rows[i].rightAr!,
-                                  textDirection: TextDirection.rtl,
-                                  style: GoogleFonts.amiri(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.primary,
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -1032,7 +1522,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: 15,
+                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -1045,6 +1535,8 @@ class _TtqBlockRenderer extends StatelessWidget {
                 accent: accent,
                 expLang: expLang,
                 isDark: isDark,
+                bodyScale: bodyScale,
+                arabicPx: arabicPx,
               ),
             ],
           ],
@@ -1066,7 +1558,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: 14,
+                fontSize: (14.0 * bodyScale).clamp(13.0, 28.0),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -1080,7 +1572,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: 20,
+                    fontSize: (arabicPx * 0.92).clamp(18.0, 52.0),
                     fontWeight: FontWeight.w700,
                     height: 1.7,
                     color: cs.onSurface,
@@ -1091,7 +1583,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.meaning.forLang(expLang),
               style: TextStyle(
-                fontSize: 12.8,
+                fontSize: (12.8 * bodyScale).clamp(11.8, 25.0),
                 height: 1.5,
                 color: cs.onSurfaceVariant,
               ),
@@ -1103,7 +1595,7 @@ class _TtqBlockRenderer extends StatelessWidget {
 
     if (b is TtqAyahExamplesBlock) {
       final baseStyle = GoogleFonts.amiri(
-        fontSize: 24,
+        fontSize: (arabicPx * 1.1).clamp(21.0, 62.0),
         height: 1.9,
         color: cs.onSurface,
       );
@@ -1120,7 +1612,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             Text(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: 15,
+                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -1128,15 +1620,6 @@ class _TtqBlockRenderer extends StatelessWidget {
             const SizedBox(height: 12),
             for (int i = 0; i < b.examples.length; i++) ...[
               if (i > 0) Divider(height: 22, color: cardBorder),
-              Text(
-                b.examples[i].surahRef.forLang(expLang),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(height: 6),
               Directionality(
                 textDirection: TextDirection.rtl,
                 child: Text.rich(
@@ -1153,9 +1636,18 @@ class _TtqBlockRenderer extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
+                b.examples[i].surahRef.forLang(expLang),
+                style: TextStyle(
+                  fontSize: (12.2 * bodyScale).clamp(11.2, 24.0),
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
                 b.examples[i].ruleNote.forLang(expLang),
                 style: TextStyle(
-                  fontSize: 12.8,
+                  fontSize: (12.8 * bodyScale).clamp(11.8, 25.0),
                   height: 1.48,
                   color: cs.onSurfaceVariant,
                 ),
@@ -1177,6 +1669,7 @@ class _TtqDiagramCard extends StatelessWidget {
   final AppStrings strings;
   final Color cardBg;
   final Color cardBorder;
+  final double bodyScale;
 
   const _TtqDiagramCard({
     required this.block,
@@ -1185,6 +1678,7 @@ class _TtqDiagramCard extends StatelessWidget {
     required this.strings,
     required this.cardBg,
     required this.cardBorder,
+    this.bodyScale = 1.0,
   });
 
   void _openZoom(BuildContext context) {
@@ -1266,7 +1760,7 @@ class _TtqDiagramCard extends StatelessWidget {
                 child: Text(
                   block.title.forLang(expLang),
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
                     fontWeight: FontWeight.w800,
                     color: accent,
                   ),
@@ -1308,7 +1802,7 @@ class _TtqDiagramCard extends StatelessWidget {
             strings.ttqTapDiagramHint,
             textAlign: TextAlign.end,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: (11.5 * bodyScale).clamp(10.5, 22.0),
               fontWeight: FontWeight.w600,
               color: cs.onSurfaceVariant,
             ),
@@ -1317,7 +1811,7 @@ class _TtqDiagramCard extends StatelessWidget {
           Text(
             block.caption.forLang(expLang),
             style: TextStyle(
-              fontSize: 13.4,
+              fontSize: (13.4 * bodyScale).clamp(12.2, 26.0),
               height: 1.52,
               color: cs.onSurface,
             ),
@@ -1327,7 +1821,7 @@ class _TtqDiagramCard extends StatelessWidget {
             Text(
               strings.ttqDiagramLabelsTitle,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: (12.5 * bodyScale).clamp(11.5, 24.0),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -1342,7 +1836,7 @@ class _TtqDiagramCard extends StatelessWidget {
                     Text(
                       '• ',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: (13.0 * bodyScale).clamp(12.0, 25.0),
                         fontWeight: FontWeight.w800,
                         color: accent,
                       ),
@@ -1351,7 +1845,7 @@ class _TtqDiagramCard extends StatelessWidget {
                       child: Text(
                         label.forLang(expLang),
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: (13.0 * bodyScale).clamp(12.0, 25.0),
                           height: 1.48,
                           color: cs.onSurface,
                         ),
@@ -1375,6 +1869,8 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
   final bool isDark;
   final Color cardBg;
   final Color cardBorder;
+  final double bodyScale;
+  final double arabicPx;
 
   const _TtqInteractiveLetterGrid({
     required this.block,
@@ -1384,6 +1880,8 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
     required this.isDark,
     required this.cardBg,
     required this.cardBorder,
+    this.bodyScale = 1.0,
+    this.arabicPx = 22.0,
   });
 
   @override
@@ -1431,7 +1929,7 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
           Text(
             widget.block.title.forLang(widget.expLang),
             style: TextStyle(
-              fontSize: 15,
+              fontSize: (15.0 * widget.bodyScale).clamp(13.5, 30.0),
               fontWeight: FontWeight.w800,
               color: widget.accent,
             ),
@@ -1441,7 +1939,7 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
             widget.block.subtitle?.forLang(widget.expLang) ??
                 widget.strings.ttqTapLetterHint,
             style: TextStyle(
-              fontSize: 12.2,
+              fontSize: (12.2 * widget.bodyScale).clamp(11.5, 24.0),
               color: cs.onSurfaceVariant,
               height: 1.4,
             ),
@@ -1514,64 +2012,69 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      selected.letterAr,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        color: selectedColor,
-                        height: 1.1,
+                Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        selected.letterAr,
+                        textDirection: TextDirection.rtl,
+                        style: GoogleFonts.amiri(
+                          fontSize: (widget.arabicPx * 1.25).clamp(24.0, 64.0),
+                          fontWeight: FontWeight.w700,
+                          color: selectedColor,
+                          height: 1.1,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            selected.nameAr,
-                            textDirection: TextDirection.rtl,
-                            style: GoogleFonts.amiri(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: cs.onSurface,
-                            ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          selected.nameAr,
+                          textDirection: TextDirection.rtl,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: (widget.arabicPx * 0.85).clamp(17.0, 48.0),
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurface,
                           ),
-                          Text(
-                            selected.category.forLang(widget.expLang),
-                            style: TextStyle(
-                              fontSize: 12.2,
-                              fontWeight: FontWeight.w700,
-                              color: selectedColor,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  selected.category.forLang(widget.expLang),
+                  style: TextStyle(
+                    fontSize: (12.8 * widget.bodyScale).clamp(12.0, 26.0),
+                    fontWeight: FontWeight.w700,
+                    color: selectedColor,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   selected.note.forLang(widget.expLang),
                   style: TextStyle(
-                    fontSize: 13.2,
+                    fontSize: (13.2 * widget.bodyScale).clamp(12.2, 26.0),
                     height: 1.5,
                     color: cs.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    selected.exampleAr,
-                    textDirection: TextDirection.rtl,
-                    style: GoogleFonts.amiri(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: selectedColor,
+                Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      selected.exampleAr,
+                      textAlign: TextAlign.right,
+                      style: GoogleFonts.amiri(
+                        fontSize: (widget.arabicPx * 0.95).clamp(19.0, 52.0),
+                        fontWeight: FontWeight.w700,
+                        color: selectedColor,
+                      ),
                     ),
                   ),
                 ),
@@ -1589,12 +2092,16 @@ class _TtqRuleItemTile extends StatelessWidget {
   final Color accent;
   final String expLang;
   final bool isDark;
+  final double bodyScale;
+  final double arabicPx;
 
   const _TtqRuleItemTile({
     required this.item,
     required this.accent,
     required this.expLang,
     required this.isDark,
+    this.bodyScale = 1.0,
+    this.arabicPx = 22.0,
   });
 
   @override
@@ -1607,68 +2114,71 @@ class _TtqRuleItemTile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
+        if (item.badgeAr != null && item.badgeAr!.trim().isNotEmpty) ...[
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Align(
+              alignment: Alignment.centerRight,
               child: Text(
-                item.title.forLang(expLang),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: titleColor,
-                ),
-              ),
-            ),
-            if (item.badgeAr != null) ...[
-              const SizedBox(width: 8),
-              Text(
                 item.badgeAr!,
-                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
                 style: GoogleFonts.amiri(
-                  fontSize: 17.5,
+                  fontSize: (arabicPx * 0.85).clamp(17.0, 48.0),
                   fontWeight: FontWeight.w700,
                   color: accent,
                 ),
               ),
-            ],
-          ],
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        Text(
+          item.title.forLang(expLang),
+          style: TextStyle(
+            fontSize: (14.2 * bodyScale).clamp(13.0, 28.0),
+            fontWeight: FontWeight.w800,
+            color: titleColor,
+          ),
         ),
         const SizedBox(height: 6),
         Text(
           item.detail.forLang(expLang),
           style: TextStyle(
-            fontSize: 13.3,
+            fontSize: (13.3 * bodyScale).clamp(12.2, 26.0),
             height: 1.55,
             color: cs.onSurface,
           ),
         ),
         if (item.examplesAr.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final ex in item.examplesAr)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: isDark ? 0.14 : 0.07),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: accent.withValues(alpha: 0.25)),
-                  ),
-                  child: Text(
-                    ex,
-                    textDirection: TextDirection.rtl,
-                    style: GoogleFonts.amiri(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Wrap(
+              alignment: WrapAlignment.start,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final ex in item.examplesAr)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.14 : 0.07),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: accent.withValues(alpha: 0.25)),
+                    ),
+                    child: Text(
+                      ex,
+                      textDirection: TextDirection.rtl,
+                      style: GoogleFonts.amiri(
+                        fontSize: (arabicPx * 0.9).clamp(18.0, 52.0),
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ],
       ],

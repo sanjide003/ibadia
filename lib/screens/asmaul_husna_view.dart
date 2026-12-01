@@ -822,9 +822,9 @@ class _AsmaulHusnaCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Tier 1: Number + Transliteration/Malayalam + Arabic Name
+              // Tier 1: Number badge + Arabic Top-Right stacked above Malayalam & Transliteration
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     width: 36,
@@ -850,44 +850,49 @@ class _AsmaulHusnaCard extends StatelessWidget {
                   const SizedBox(width: 11),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: NoTextScaling(
+                            child: Text(
+                              item.arabic,
+                              textAlign: TextAlign.right,
+                              style: GoogleFonts.amiri(
+                                fontSize: arabicFontSize,
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        NoTextScaling(
+                          child: Text(
+                            item.malayalamMeaning,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize:
+                                  (translationFontSize - 0.5).clamp(12.5, 28.0),
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
                         Text(
                           item.transliteration,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14.8,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        NoTextScaling(
-                          child: Text(
-                            item.malayalamMeaning,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: (translationFontSize - 1.5).clamp(12.0, 28.0),
-                              fontWeight: FontWeight.w700,
-                              color: accent,
-                            ),
+                          style: TextStyle(
+                            fontSize: 13.0,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  NoTextScaling(
-                    child: Text(
-                      item.arabic,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: arabicFontSize,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                        color: accent,
-                      ),
                     ),
                   ),
                 ],

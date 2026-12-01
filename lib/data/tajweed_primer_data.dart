@@ -111,6 +111,7 @@ class TajweedPrimerChapter {
   final TajweedPrimerText badge;
   final TajweedPrimerText title;
   final TajweedPrimerText subtitle;
+  final String? arabicTitle;
   final Color accentLight;
   final Color accentDark;
   final List<TajweedPrimerBlock> blocks;
@@ -120,6 +121,7 @@ class TajweedPrimerChapter {
     required this.badge,
     required this.title,
     required this.subtitle,
+    this.arabicTitle,
     required this.accentLight,
     required this.accentDark,
     required this.blocks,
@@ -138,6 +140,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'intro',
       badge: TajweedPrimerText(en: 'Intro', ml: 'ആമുഖം'),
+      arabicTitle: 'آدَابُ التِّلَاوَةِ',
       title: TajweedPrimerText(
         en: 'Etiquettes of Recitation & Core Foundations',
         ml: 'ഖുർആൻ പാരായണ മര്യാദകളും അടിസ്ഥാന നിയമങ്ങളും',
@@ -256,6 +259,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_1',
       badge: TajweedPrimerText(en: 'Lesson 1', ml: 'പാഠം 1'),
+      arabicTitle: 'مَخَارِجُ الحُرُوفِ',
       title: TajweedPrimerText(
         en: 'Articulation Points (Makharij al-Huruf)',
         ml: 'അക്ഷരങ്ങളുടെ ഉച്ചാരണസ്ഥാനങ്ങൾ (മഖ്റജുകൾ)',
@@ -514,6 +518,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_2',
       badge: TajweedPrimerText(en: 'Lesson 2', ml: 'പാഠം 2'),
+      arabicTitle: 'أَحْكَامُ المَدِّ',
       title: TajweedPrimerText(
         en: 'Elongation Rules (Ahkam al-Madd)',
         ml: 'നീട്ടി ഓതേണ്ട നിയമങ്ങൾ (മദ്ദ്)',
@@ -697,6 +702,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_3',
       badge: TajweedPrimerText(en: 'Lesson 3', ml: 'പാഠം 3'),
+      arabicTitle: 'الشَّدَّةُ وَالغُنَّةُ وَالإِدْغَامُ',
       title: TajweedPrimerText(
         en: 'Shaddah, Ghunnah & Idgham',
         ml: 'ശദ്ദ്, ഗുന്ന, ഇദ്ഗാം നിയമങ്ങൾ',
@@ -790,6 +796,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_4',
       badge: TajweedPrimerText(en: 'Lesson 4', ml: 'പാഠം 4'),
+      arabicTitle: 'الشَّمْسِيَّةُ وَالقَمَرِيَّةُ',
       title: TajweedPrimerText(
         en: 'Al-Shamsiyyah & Al-Qamariyyah',
         ml: 'അൽ-ശംസിയ്യ, അൽ-ഖമരിയ്യ നിയമങ്ങൾ',
@@ -842,6 +849,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_5',
       badge: TajweedPrimerText(en: 'Lesson 5', ml: 'പാഠം 5'),
+      arabicTitle: 'التَّفْخِيمُ وَالتَّرْقِيقُ',
       title: TajweedPrimerText(
         en: 'Heavy (Tafkheem) & Light (Tarqeeq)',
         ml: 'കനപ്പിച്ചും (തഫ്ഖീം) മയപ്പെടുത്തിയും (തർഖീഖ്) ഓതേണ്ടവ',
@@ -906,6 +914,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_6',
       badge: TajweedPrimerText(en: 'Lesson 6', ml: 'പാഠം 6'),
+      arabicTitle: 'النُّونُ وَالمِيمُ السَّاكِنَتَانِ',
       title: TajweedPrimerText(
         en: 'Noon Sakinah, Tanween & Meem Sakinah',
         ml: 'നൂൻ സാക്കിൻ, തൻവീൻ, മീം സാക്കിൻ നിയമങ്ങൾ',
@@ -1044,6 +1053,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_7',
       badge: TajweedPrimerText(en: 'Lesson 7', ml: 'പാഠം 7'),
+      arabicTitle: 'هَمْزَةُ الوَصْلِ',
       title: TajweedPrimerText(
         en: 'Connecting Hamza (Hamzatul Wasl)',
         ml: 'ഹംസത്തുൽ വസ്‌ല് (ചേർത്തു വായിക്കുമ്പോൾ ഒഴിവാകുന്ന അലിഫ്)',
@@ -1095,6 +1105,7 @@ class TajweedPrimerData {
     TajweedPrimerChapter(
       id: 'lesson_8',
       badge: TajweedPrimerText(en: 'Lesson 8', ml: 'പാഠം 8'),
+      arabicTitle: 'عَلَامَاتُ الوَقْفِ',
       title: TajweedPrimerText(
         en: 'Pause Signs & Stopping Rules (Waqf)',
         ml: 'വഖ്ഫ് (നിർത്തേണ്ട) അടയാളങ്ങളും നിയമങ്ങളും',

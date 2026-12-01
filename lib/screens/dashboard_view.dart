@@ -1008,7 +1008,15 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       ),
     ];
 
-    final allActions = [...topTools, ...ibadahActions, ...categoryTools];
+    final tajweedAction =
+        categoryTools.firstWhere((action) => action.id == 'tajweed_guide');
+    final otherFeatureActions = <_DashboardQuickAction>[
+      tajweedAction,
+      ...ibadahActions,
+      ...categoryTools.where((action) => action.id != 'tajweed_guide'),
+    ];
+
+    final allActions = [...topTools, ...otherFeatureActions];
 
     // Daily Asmaul Husna index
     final now = DateTime.now();
@@ -1338,7 +1346,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
             const SizedBox(height: 20),
 
-            // 5. Other Features (4 Standalone Ibadah Modules + 6 Remaining Tools)
+            // 5. Other Features (Unified 3-Column Grid starting with Tajweed)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: Text(
@@ -1354,27 +1362,15 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: _DashboardActionGrid(
-                actions: ibadahActions,
+                actions: otherFeatureActions,
                 appLanguage: settings.appLanguage,
                 cardBg: palette.cardBg,
                 cardBorder: palette.cardBorder,
                 cs: cs,
                 isDark: isDark,
-                crossAxisCount: 2,
-                mainAxisExtent: 106,
+                crossAxisCount: 3,
+                mainAxisExtent: 112,
                 showSubtitle: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: _DashboardActionGrid(
-                actions: categoryTools,
-                appLanguage: settings.appLanguage,
-                cardBg: palette.cardBg,
-                cardBorder: palette.cardBorder,
-                cs: cs,
-                isDark: isDark,
               ),
             ),
 
@@ -1826,27 +1822,27 @@ class _DashboardActionGrid extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: showSubtitle ? 40 : 44,
-                    height: showSubtitle ? 40 : 44,
+                    width: showSubtitle ? 38 : 44,
+                    height: showSubtitle ? 38 : 44,
                     decoration: BoxDecoration(
                       color: iconTint.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(13),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
                     child: Icon(
                       action.icon,
-                      size: showSubtitle ? 22 : 24,
+                      size: showSubtitle ? 21 : 24,
                       color: iconTint,
                     ),
                   ),
-                  const SizedBox(height: 7),
+                  const SizedBox(height: 6),
                   Text(
                     action.titleFor(appLanguage),
-                    maxLines: showSubtitle ? 1 : 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.2,
+                    style: TextStyle(
+                      fontSize: showSubtitle ? 11.8 : 12.2,
                       fontWeight: FontWeight.w700,
                       height: 1.18,
                     ),
@@ -1859,7 +1855,7 @@ class _DashboardActionGrid extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 10.0,
                         fontWeight: FontWeight.w500,
                         color: cs.onSurfaceVariant,
                       ),

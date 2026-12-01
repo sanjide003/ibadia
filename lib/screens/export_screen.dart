@@ -905,6 +905,18 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
                   ),
                 ],
               ),
+              actions: [
+                AppBarFontSizeControls(
+                  foregroundColor: cs.onSurface,
+                  backgroundColor:
+                      cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                ),
+                TvModeActionButton(
+                  iconColor: cs.onSurface,
+                  compact: true,
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
             body: ListView.separated(
               padding: const EdgeInsets.symmetric(
