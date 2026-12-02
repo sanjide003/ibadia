@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/quran_providers.dart';
@@ -1448,7 +1449,15 @@ class _SurahSearchBottomSheetState extends State<_SurahSearchBottomSheet> {
                         t.lang == 'ml'
                             ? '${t.surahLabel} ${s.number}'
                             : (t.lang == 'ar' ? s.nameArabic : s.englishName),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: t.lang == 'ar'
+                            ? GoogleFonts.amiri(
+                                fontSize: AppTypography.opticalArabic(15.5),
+                                fontWeight: FontWeight.w700,
+                              )
+                            : const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                       ),
                       subtitle: Text(
                         '${s.numberOfAyahs} ${t.ayahsLabel} • ${t.revelationLabel(s.revelationType)}',
@@ -1464,7 +1473,7 @@ class _SurahSearchBottomSheetState extends State<_SurahSearchBottomSheet> {
                             s.nameArabic,
                             textDirection: TextDirection.rtl,
                             style: GoogleFonts.amiri(
-                              fontSize: 19,
+                              fontSize: AppTypography.opticalArabic(15.5),
                               fontWeight: FontWeight.w700,
                               color: cs.primary,
                             ),

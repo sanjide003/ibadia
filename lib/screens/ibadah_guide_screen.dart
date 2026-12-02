@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../models/ibadah_models.dart';
 import '../providers/quran_providers.dart';
 import '../services/ibadah_audio_controller.dart';
@@ -938,143 +939,145 @@ class _SalahShartFocusedBody extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accentColor = isDark ? AppBranding.accentGold : cs.primary;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.format_list_numbered_rounded,
-                        size: 19,
-                        color: accentColor,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        hStrings.shartChecklistTitle,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: accentColor.withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Text(
-                        hStrings.shartCountSummary(conditions.length),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: accentColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: palette.cardBorder),
-          for (int i = 0; i < conditions.length; i++) ...[
+    final double scale = AppTypography.unifiedScale(settings);
+
+    return NoTextScaling(
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.cardBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: palette.cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${i + 1}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.format_list_numbered_rounded,
+                          size: 19,
                           color: accentColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          conditions[i].titleFor(headingLang),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          hStrings.shartChecklistTitle,
                           style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.35,
-                            color: cs.onSurface,
+                            fontSize: AppTypography.scaled(16.0, scale),
+                            fontWeight: FontWeight.w800,
+                            height: 1.3,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        NoTextScaling(
-                          child: Text(
-                            conditions[i].descFor(expLang),
-                            style: TextStyle(
-                              fontSize: settings.translationFontSize,
-                              height: 1.5,
-                              color: cs.onSurfaceVariant,
-                            ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: accentColor.withValues(alpha: 0.28),
                           ),
                         ),
-                      ],
-                    ),
+                        child: Text(
+                          hStrings.shartCountSummary(conditions.length),
+                          style: TextStyle(
+                            fontSize: AppTypography.scaled(11.5, scale),
+                            fontWeight: FontWeight.w800,
+                            color: accentColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            if (i < conditions.length - 1)
-              Divider(height: 1, color: palette.cardBorder),
+            Divider(height: 1, color: palette.cardBorder),
+            for (int i = 0; i < conditions.length; i++) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: accentColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            conditions[i].titleFor(headingLang),
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(14.5, scale),
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            conditions[i].descFor(expLang),
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(15.0, scale),
+                              height: 1.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (i < conditions.length - 1)
+                Divider(height: 1, color: palette.cardBorder),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1844,99 +1847,100 @@ class _RecommendedSurahsFocusedBody extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accentColor = isDark ? AppBranding.accentGold : cs.primary;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Tier 1: Full-width heading + Tier 2 badge
-          Text(
-            group.occasionFor(headingLang),
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: cs.onSurface,
-              height: 1.3,
+    final double scale = AppTypography.unifiedScale(settings);
+    final double namePx = AppTypography.scaled(15.0, scale);
+
+    return NoTextScaling(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: palette.cardBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: palette.cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Tier 1: Full-width heading + Tier 2 badge
+            Text(
+              group.occasionFor(headingLang),
+              style: TextStyle(
+                fontSize: AppTypography.scaled(17.0, scale),
+                fontWeight: FontWeight.w800,
+                color: cs.onSurface,
+                height: 1.3,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppBranding.accentGold.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${hStrings.recommendedSurahsTitle} · ${group.surahs.length} ${hStrings.surahsCountUnitLabel}',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppBranding.accentGold,
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppBranding.accentGold.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${hStrings.recommendedSurahsTitle} · ${group.surahs.length} ${hStrings.surahsCountUnitLabel}',
+                    style: TextStyle(
+                      fontSize: AppTypography.scaled(11.5, scale),
+                      fontWeight: FontWeight.w800,
+                      color: AppBranding.accentGold,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          if (settings.ibadahShowNotes) ...[
-            const SizedBox(height: 10),
-            NoTextScaling(
-              child: Text(
+              ],
+            ),
+            if (settings.ibadahShowNotes) ...[
+              const SizedBox(height: 10),
+              Text(
                 group.reasonFor(expLang),
                 style: TextStyle(
-                  fontSize: settings.translationFontSize,
+                  fontSize: AppTypography.scaled(15.0, scale),
                   height: 1.55,
                   color: cs.onSurfaceVariant,
                 ),
               ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          for (final surah in group.surahs)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: accentColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: accentColor.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
+            ],
+            const SizedBox(height: 16),
+            for (final surah in group.surahs)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
-                  onTap: onOpenSurah == null
-                      ? null
-                      : () => onOpenSurah!(surah.surahNumber),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Tier 1: Arabic right-aligned on top, Malayalam/English directly below
-                        Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: NoTextScaling(
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: onOpenSurah == null
+                        ? null
+                        : () => onOpenSurah!(surah.surahNumber),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Tier 1: Arabic right-aligned on top, Malayalam/English directly below
+                          Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Align(
+                              alignment: Alignment.centerRight,
                               child: Text(
                                 surah.nameAr,
                                 textAlign: TextAlign.right,
                                 style: GoogleFonts.amiri(
-                                  fontSize: settings.arabicFontSize,
+                                  fontSize: AppTypography.opticalArabic(namePx),
                                   fontWeight: FontWeight.w700,
                                   color: accentColor,
                                   height: 1.35,
@@ -1944,67 +1948,67 @@ class _RecommendedSurahsFocusedBody extends ConsumerWidget {
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${surah.surahNumber}. ${surah.nameFor(headingLang)}',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          surah.tagFor(headingLang),
-                          style: TextStyle(
-                            fontSize: 12.2,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        if (onOpenSurah != null) ...[
-                          const SizedBox(height: 10),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: accentColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.open_in_new_rounded,
-                                    size: 15,
-                                    color: accentColor,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    t.openInQuranReader,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: accentColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${surah.surahNumber}. ${surah.nameFor(headingLang)}',
+                            style: TextStyle(
+                              fontSize: namePx,
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
                             ),
                           ),
+                          const SizedBox(height: 3),
+                          Text(
+                            surah.tagFor(headingLang),
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(12.2, scale),
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          if (onOpenSurah != null) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.open_in_new_rounded,
+                                      size: 15,
+                                      color: accentColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      t.openInQuranReader,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -2073,14 +2077,15 @@ class _MayyithFocusedBody extends ConsumerWidget {
                     ),
                     const SizedBox(width: 9),
                     Expanded(
-                      child: NoTextScaling(
-                        child: Text(
-                          pt,
-                          style: TextStyle(
-                            fontSize: settings.translationFontSize,
-                            height: 1.55,
-                            color: cs.onSurface,
+                      child: Text(
+                        pt,
+                        style: TextStyle(
+                          fontSize: AppTypography.scaled(
+                            15.0,
+                            AppTypography.unifiedScale(settings),
                           ),
+                          height: 1.55,
+                          color: cs.onSurface,
                         ),
                       ),
                     ),

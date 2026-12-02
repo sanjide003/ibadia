@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/islamic_features_providers.dart';
@@ -691,6 +692,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   lastRead: lastRead,
                                   appLanguage: settings.appLanguage,
                                   tvModeEnabled: settings.tvModeEnabled,
+                                  scale: AppTypography.unifiedScale(settings),
                                   strings: t,
                                   cs: cs,
                                   cardBg: cardBg,
@@ -716,6 +718,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                 _JuzTabView(
                                   scrollController: _juzScrollController,
                                   tvModeEnabled: settings.tvModeEnabled,
+                                  scale: AppTypography.unifiedScale(settings),
                                   strings: t,
                                   cs: cs,
                                   cardBg: cardBg,
@@ -759,6 +762,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   surahs: surahsAsync.valueOrNull ?? const [],
                                   strings: t,
                                   tvModeEnabled: settings.tvModeEnabled,
+                                  scale: AppTypography.unifiedScale(settings),
                                   onOpenSurah: (surahNo, {int? ayahNo}) =>
                                       _openSurah(context, surahNo,
                                           ayahNo: ayahNo),
@@ -953,6 +957,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       showDragHandle: true,
       builder: (ctx) {
         String query = '';
+        final double scale =
+            AppTypography.unifiedScale(ref.read(settingsProvider));
         return StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
             final filtered = surahs.where((s) {
@@ -1003,6 +1009,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               cs: cs,
                               cardBg: cardBg,
                               cardBorder: cardBorder,
+                              scale: scale,
                               onTap: () {
                                 Navigator.pop(ctx);
                                 _openSurah(context, surah.number);
@@ -1029,6 +1036,7 @@ class _SurahTabView extends StatelessWidget {
   final LastReadPosition? lastRead;
   final String appLanguage;
   final bool tvModeEnabled;
+  final double scale;
   final AppStrings strings;
   final ColorScheme cs;
   final Color cardBg;
@@ -1047,6 +1055,7 @@ class _SurahTabView extends StatelessWidget {
     required this.lastRead,
     required this.appLanguage,
     required this.tvModeEnabled,
+    this.scale = 1.0,
     required this.strings,
     required this.cs,
     required this.cardBg,
@@ -1095,58 +1104,61 @@ class _SurahTabView extends StatelessWidget {
                   : currentLastRead.surahName;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 14),
-                child: Material(
-                  color: cs.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
+                child: NoTextScaling(
+                  child: Material(
+                    color: cs.primaryContainer,
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => onOpenSurah(
-                      currentLastRead.surahNumber,
-                      ayahNo: currentLastRead.ayahNumber,
-                      anchorOffsetPx: currentLastRead.anchorOffsetPx,
-                      savedReadingMode: currentLastRead.readingMode,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => onOpenSurah(
+                        currentLastRead.surahNumber,
+                        ayahNo: currentLastRead.ayahNumber,
+                        anchorOffsetPx: currentLastRead.anchorOffsetPx,
+                        savedReadingMode: currentLastRead.readingMode,
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.menu_book_rounded,
-                            color: cs.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.lastRead,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: cs.onPrimaryContainer
-                                        .withValues(alpha: 0.8),
-                                  ),
-                                ),
-                                Text(
-                                  '$surahLabel — ${strings.ayahLabel} ${currentLastRead.ayahNumber}',
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onPrimaryContainer,
-                                  ),
-                                ),
-                              ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.menu_book_rounded,
+                              color: cs.onPrimaryContainer,
                             ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_ios_rounded,
-                            size: 15,
-                            color: cs.onPrimaryContainer,
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.lastRead,
+                                    style: TextStyle(
+                                      fontSize: AppTypography.scaled(12.0, scale),
+                                      color: cs.onPrimaryContainer
+                                          .withValues(alpha: 0.8),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$surahLabel — ${strings.ayahLabel} ${currentLastRead.ayahNumber}',
+                                    style: TextStyle(
+                                      fontSize:
+                                          AppTypography.scaled(15.5, scale),
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 15,
+                              color: cs.onPrimaryContainer,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1156,108 +1168,110 @@ class _SurahTabView extends StatelessWidget {
 
             // Item 1: Commonly Recited Calligraphy Card Section
             if (index == 1) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: cardBorder),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.commonlyRecited,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: cs.primary,
+              final double boxScale = scale.clamp(0.85, 1.85);
+              final double cardScale = scale.clamp(0.85, 1.55);
+              final double labelPx = AppTypography.scaled(13.0, scale);
+              return NoTextScaling(
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: cardBorder),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 102 *
-                          MediaQuery.textScalerOf(context)
-                              .scale(1.0)
-                              .clamp(0.85, 1.85),
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: ApiConfig.featuredSurahs.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (_, idx) {
-                          final item = ApiConfig.featuredSurahs[idx];
-                          final surahNo = item['number'] as int;
-                          final label = (item[contentLangFor(appLanguage)] ??
-                              item['en']) as String;
-                          final arabicCalligraphy = item['ar'] as String;
-                          final boxScale = MediaQuery.textScalerOf(context)
-                              .scale(1.0)
-                              .clamp(0.85, 1.55);
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.commonlyRecited,
+                        style: TextStyle(
+                          fontSize: AppTypography.scaled(17.0, scale),
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 102 * boxScale,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: ApiConfig.featuredSurahs.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          itemBuilder: (_, idx) {
+                            final item = ApiConfig.featuredSurahs[idx];
+                            final surahNo = item['number'] as int;
+                            final label = (item[contentLangFor(appLanguage)] ??
+                                item['en']) as String;
+                            final arabicCalligraphy = item['ar'] as String;
 
-                          return Material(
-                            color: cardBg,
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
+                            return Material(
+                              color: cardBg,
                               borderRadius: BorderRadius.circular(14),
-                              onTap: () => onOpenSurah(surahNo),
-                              child: Container(
-                                width: 108 * boxScale,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: cardBorder),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          arabicCalligraphy,
-                                          textDirection: TextDirection.rtl,
-                                          maxLines: 1,
-                                          style: GoogleFonts.amiri(
-                                            fontSize: 25,
-                                            fontWeight: FontWeight.w700,
-                                            height: 1.25,
-                                            color: cs.primary,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => onOpenSurah(surahNo),
+                                child: Container(
+                                  width: 108 * cardScale,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: cardBorder),
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            arabicCalligraphy,
+                                            textDirection: TextDirection.rtl,
+                                            maxLines: 1,
+                                            style: GoogleFonts.amiri(
+                                              fontSize:
+                                                  AppTypography.opticalArabic(
+                                                labelPx,
+                                              ),
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.25,
+                                              color: cs.primary,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: cs.onSurfaceVariant,
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: labelPx,
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.onSurfaceVariant,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             }
@@ -1272,6 +1286,7 @@ class _SurahTabView extends StatelessWidget {
                 cs: cs,
                 cardBg: cardBg,
                 cardBorder: cardBorder,
+                scale: scale,
                 onTap: () => onOpenSurah(surah.number),
               ),
             );
@@ -1285,6 +1300,7 @@ class _SurahTabView extends StatelessWidget {
 class _JuzTabView extends StatelessWidget {
   final ScrollController scrollController;
   final bool tvModeEnabled;
+  final double scale;
   final AppStrings strings;
   final ColorScheme cs;
   final Color cardBg;
@@ -1294,6 +1310,7 @@ class _JuzTabView extends StatelessWidget {
   const _JuzTabView({
     required this.scrollController,
     required this.tvModeEnabled,
+    this.scale = 1.0,
     required this.strings,
     required this.cs,
     required this.cardBg,
@@ -1315,108 +1332,116 @@ class _JuzTabView extends StatelessWidget {
       itemBuilder: (context, index) {
         final juz = ApiConfig.juzCatalog[index];
         return RepaintBoundary(
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.025),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
+          child: NoTextScaling(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: cardBg,
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => onOpenJuz(juz),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                border: Border.all(color: cardBorder),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.025),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
-                  child: Row(
-                    children: [
-                      // Leading solid emerald circle with Arabic-Indic Juz numeral
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: cs.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            ApiConfig.toArabicNumber(juz.number),
-                            style: GoogleFonts.amiri(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-
-                      // Middle Arabic Juz title + Opening cue
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              juz.arabicName,
-                              textDirection: TextDirection.rtl,
-                              style: GoogleFonts.amiri(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
-                              ),
-                            ),
-                            Text(
-                              juz.openingCue,
-                              textDirection: TextDirection.rtl,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.amiri(
-                                fontSize: 14.5,
-                                color: cs.onSurfaceVariant,
-                                height: 1.25,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-
-                      // Trailing starting Mushaf Page badge
-                      Container(
-                        constraints: const BoxConstraints(minWidth: 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '${juz.startPage}',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => onOpenJuz(juz),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        // Leading solid emerald circle with Arabic-Indic Juz numeral
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
                             color: cs.primary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              ApiConfig.toArabicNumber(juz.number),
+                              style: GoogleFonts.amiri(
+                                color: Colors.white,
+                                fontSize: AppTypography.opticalArabic(
+                                  AppTypography.scaled(15.0, scale),
+                                ),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 14),
+
+                        // Middle Arabic Juz title + Opening cue
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                juz.arabicName,
+                                textDirection: TextDirection.rtl,
+                                style: GoogleFonts.amiri(
+                                  fontSize: AppTypography.opticalArabic(
+                                    AppTypography.scaled(16.0, scale),
+                                  ),
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                ),
+                              ),
+                              Text(
+                                juz.openingCue,
+                                textDirection: TextDirection.rtl,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.amiri(
+                                  fontSize: AppTypography.opticalArabic(
+                                    AppTypography.scaled(12.5, scale),
+                                  ),
+                                  color: cs.onSurfaceVariant,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+
+                        // Trailing starting Mushaf Page badge
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.primaryContainer.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '${juz.startPage}',
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(14.0, scale),
+                              fontWeight: FontWeight.w700,
+                              color: cs.primary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1434,6 +1459,7 @@ class _SurahCardTile extends StatelessWidget {
   final ColorScheme cs;
   final Color cardBg;
   final Color cardBorder;
+  final double scale;
   final VoidCallback onTap;
 
   const _SurahCardTile({
@@ -1443,76 +1469,87 @@ class _SurahCardTile extends StatelessWidget {
     required this.cs,
     required this.cardBg,
     required this.cardBorder,
+    this.scale = 1.0,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
+    final double titlePx = AppTypography.scaled(16.0, scale);
+    final double subPx = AppTypography.scaled(11.5, scale);
+    return NoTextScaling(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: cardBg,
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(
-              children: [
-                _IslamicStarNumberBadge(
-                  numberText: ApiConfig.toArabicNumber(surah.number),
-                  color: cs.primary,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.lang == 'ar'
-                            ? surah.nameArabic
-                            : (strings.lang == 'ml'
-                                ? '${strings.surahLabel} ${surah.number}'
-                                : surah.englishName),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '${strings.revelationLabel(surah.revelationType)} • ${surah.numberOfAyahs} ${strings.ayahsLabel}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  surah.nameArabic,
-                  textDirection: TextDirection.rtl,
-                  style: GoogleFonts.amiri(
-                    fontSize: 23,
-                    fontWeight: FontWeight.w700,
+          border: Border.all(color: cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  _IslamicStarNumberBadge(
+                    numberText: ApiConfig.toArabicNumber(surah.number),
                     color: cs.primary,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strings.lang == 'ar'
+                              ? surah.nameArabic
+                              : (strings.lang == 'ml'
+                                  ? '${strings.surahLabel} ${surah.number}'
+                                  : surah.englishName),
+                          style: strings.lang == 'ar'
+                              ? GoogleFonts.amiri(
+                                  fontSize:
+                                      AppTypography.opticalArabic(titlePx),
+                                  fontWeight: FontWeight.w700,
+                                )
+                              : TextStyle(
+                                  fontSize: titlePx,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '${strings.revelationLabel(surah.revelationType)} • ${surah.numberOfAyahs} ${strings.ayahsLabel}',
+                          style: TextStyle(
+                            fontSize: subPx,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    surah.nameArabic,
+                    textDirection: TextDirection.rtl,
+                    style: GoogleFonts.amiri(
+                      fontSize: AppTypography.opticalArabic(titlePx),
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1715,6 +1752,7 @@ class _StandaloneFeatureScreenState
           surahs: surahs,
           strings: t,
           tvModeEnabled: settings.tvModeEnabled,
+          scale: AppTypography.unifiedScale(settings),
           onOpenSurah: widget.onOpenSurah,
         );
         break;
@@ -1844,6 +1882,7 @@ class BookmarksListView extends StatelessWidget {
   final List<SurahSummary> surahs;
   final AppStrings strings;
   final bool tvModeEnabled;
+  final double scale;
   final void Function(int surahNo, {int? ayahNo}) onOpenSurah;
 
   const BookmarksListView({
@@ -1853,6 +1892,7 @@ class BookmarksListView extends StatelessWidget {
     required this.surahs,
     required this.strings,
     this.tvModeEnabled = false,
+    this.scale = 1.0,
     required this.onOpenSurah,
   });
 
@@ -1866,12 +1906,15 @@ class BookmarksListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (bookmarks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            strings.noBookmarks,
-            textAlign: TextAlign.center,
+      return NoTextScaling(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              strings.noBookmarks,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: AppTypography.scaled(14.0, scale)),
+            ),
           ),
         ),
       );
@@ -1882,30 +1925,172 @@ class BookmarksListView extends StatelessWidget {
       tvModeEnabled: tvModeEnabled,
       normalMaxWidth: 860,
     );
+    final double titlePx = AppTypography.scaled(15.0, scale);
+    final double ayahTitlePx = AppTypography.scaled(14.5, scale);
+    final double badgePx = AppTypography.scaled(11.5, scale);
+    final double metaPx = AppTypography.scaled(12.0, scale);
 
-    return ListView.separated(
-      controller: scrollController,
-      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
-      itemCount: bookmarks.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final key = bookmarks[index];
-        final isFullSurah = key.startsWith('surah:');
-        if (isFullSurah) {
-          final surahNo = int.tryParse(key.substring(6)) ?? 1;
+    return NoTextScaling(
+      child: ListView.separated(
+        controller: scrollController,
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 10),
+        itemCount: bookmarks.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final key = bookmarks[index];
+          final isFullSurah = key.startsWith('surah:');
+          if (isFullSurah) {
+            final surahNo = int.tryParse(key.substring(6)) ?? 1;
+            final summary = _findSurah(surahNo);
+
+            return Material(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => onOpenSurah(surahNo),
+                child: Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.menu_book_rounded,
+                            size: 20,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: summary == null
+                                ? Text(
+                                    '${strings.surahLabel} $surahNo',
+                                    style: TextStyle(
+                                      fontSize: titlePx,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  )
+                                : Text.rich(
+                                    TextSpan(
+                                      style: TextStyle(
+                                        fontSize: titlePx,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      children: strings.lang == 'ar'
+                                          ? [
+                                              TextSpan(text: '${summary.number}. '),
+                                              TextSpan(
+                                                text: summary.nameArabic,
+                                                style: GoogleFonts.amiri(
+                                                  fontSize: AppTypography
+                                                      .opticalArabic(titlePx),
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ]
+                                          : [
+                                              TextSpan(
+                                                text:
+                                                    '${summary.number}. ${summary.englishName} · ',
+                                              ),
+                                              TextSpan(
+                                                text: summary.nameArabic,
+                                                style: GoogleFonts.amiri(
+                                                  fontSize: AppTypography
+                                                      .opticalArabic(titlePx),
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: cs.primary.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              strings.fullSurahBadge,
+                              style: TextStyle(
+                                fontSize: badgePx,
+                                fontWeight: FontWeight.w700,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                          if (summary != null)
+                            Text(
+                              '${summary.numberOfAyahs} ${strings.ayahsLabel}',
+                              style: TextStyle(
+                                fontSize: metaPx,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                strings.openInQuranReader,
+                                style: TextStyle(
+                                  fontSize: metaPx,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: cs.primary,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final parts = key.split(':');
+          final surahNo = int.tryParse(parts.first) ?? 1;
+          final ayahNo = parts.length > 1 ? parts[1] : '1';
           final summary = _findSurah(surahNo);
-          final title = summary == null
-              ? '${strings.surahLabel} $surahNo'
-              : (strings.lang == 'ar'
-                  ? '${summary.number}. ${summary.nameArabic}'
-                  : '${summary.number}. ${summary.englishName} · ${summary.nameArabic}');
 
           return Material(
             color: cs.surface,
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => onOpenSurah(surahNo),
+              onTap: () => onOpenSurah(
+                surahNo,
+                ayahNo: int.tryParse(ayahNo),
+              ),
               child: Container(
                 padding: const EdgeInsets.all(13),
                 decoration: BoxDecoration(
@@ -1920,75 +2105,80 @@ class BookmarksListView extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          Icons.menu_book_rounded,
+                          Icons.bookmark_rounded,
                           size: 20,
                           color: cs.primary,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                          child: summary == null
+                              ? Text(
+                                  '${strings.surahLabel} $surahNo — ${strings.ayahLabel} $ayahNo',
+                                  style: TextStyle(
+                                    fontSize: ayahTitlePx,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                )
+                              : Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: ayahTitlePx,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    children: strings.lang == 'ar'
+                                        ? [
+                                            TextSpan(
+                                              text: summary.nameArabic,
+                                              style: GoogleFonts.amiri(
+                                                fontSize: AppTypography
+                                                    .opticalArabic(ayahTitlePx),
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text:
+                                                  ' — ${strings.ayahLabel} $ayahNo',
+                                            ),
+                                          ]
+                                        : [
+                                            TextSpan(
+                                              text:
+                                                  '${summary.number}. ${summary.englishName} · ',
+                                            ),
+                                            TextSpan(
+                                              text: summary.nameArabic,
+                                              style: GoogleFonts.amiri(
+                                                fontSize: AppTypography
+                                                    .opticalArabic(ayahTitlePx),
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text:
+                                                  ' — ${strings.ayahLabel} $ayahNo',
+                                            ),
+                                          ],
+                                  ),
+                                ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    const SizedBox(height: 6),
+                    Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: cs.primary.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            strings.fullSurahBadge,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
+                        Text(
+                          strings.openInQuranReader,
+                          style: TextStyle(
+                            fontSize: metaPx,
+                            fontWeight: FontWeight.w700,
+                            color: cs.primary,
                           ),
                         ),
-                        if (summary != null)
-                          Text(
-                            '${summary.numberOfAyahs} ${strings.ayahsLabel}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              strings.openInQuranReader,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: cs.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 16,
-                              color: cs.primary,
-                            ),
-                          ],
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: cs.primary,
                         ),
                       ],
                     ),
@@ -1997,82 +2187,8 @@ class BookmarksListView extends StatelessWidget {
               ),
             ),
           );
-        }
-
-        final parts = key.split(':');
-        final surahNo = int.tryParse(parts.first) ?? 1;
-        final ayahNo = parts.length > 1 ? parts[1] : '1';
-        final summary = _findSurah(surahNo);
-        final surahTitle = summary == null
-            ? '${strings.surahLabel} $surahNo'
-            : (strings.lang == 'ar'
-                ? summary.nameArabic
-                : '${summary.number}. ${summary.englishName} · ${summary.nameArabic}');
-
-        return Material(
-          color: cs.surface,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => onOpenSurah(
-              surahNo,
-              ayahNo: int.tryParse(ayahNo),
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.bookmark_rounded,
-                        size: 20,
-                        color: cs.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '$surahTitle — ${strings.ayahLabel} $ayahNo',
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Text(
-                        strings.openInQuranReader,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: cs.primary,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 }

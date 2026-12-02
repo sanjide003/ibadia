@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../providers/audio_provider.dart';
 import '../providers/quran_providers.dart';
 import '../services/export_service.dart';
@@ -65,11 +66,13 @@ class IbadahAudioCard extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final audioState = ref.watch(ibadahAudioProvider);
-    final (arabicFontPx, transFontPx) = ref.watch(
-      settingsProvider.select(
-        (s) => (s.arabicFontSize, s.translationFontSize),
-      ),
-    );
+    final settings = ref.watch(settingsProvider);
+    final double scale = AppTypography.unifiedScale(settings);
+    final double titlePx = AppTypography.scaled(15.5, scale);
+    final double subtitlePx = AppTypography.scaled(12.2, scale);
+    final double transFontPx = AppTypography.scaled(15.0, scale);
+    final double arabicFontPx = AppTypography.opticalArabic(transFontPx);
+    final double notePx = AppTypography.scaled(13.8, scale);
     final bool hasExportableContent =
         (arabicText != null && arabicText!.trim().isNotEmpty) ||
             (meaningText != null && meaningText!.trim().isNotEmpty);
@@ -125,67 +128,69 @@ class IbadahAudioCard extends ConsumerWidget {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Tier 1: Full-width Card Heading (never squeezed by action icons)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (orderBadge != null && orderBadge!.isNotEmpty) ...[
-                  Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: effectiveBadgeColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        orderBadge!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: effectiveBadgeColor,
-                        ),
+      child: NoTextScaling(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Tier 1: Full-width Card Heading (never squeezed by action icons)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (orderBadge != null && orderBadge!.isNotEmpty) ...[
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: effectiveBadgeColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(9),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: cs.onSurface,
-                          height: 1.3,
-                        ),
-                      ),
-                      if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle!,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          orderBadge!,
                           style: TextStyle(
-                            fontSize: 12.2,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: effectiveBadgeColor,
                           ),
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: titlePx,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                            height: 1.3,
+                          ),
+                        ),
+                        if (subtitle != null &&
+                            subtitle!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle!,
+                            style: TextStyle(
+                              fontSize: subtitlePx,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
 
             // Tier 2: Badge + Action Row (Download, Share, Copy) directly below heading
             if ((badgeText != null && badgeText!.trim().isNotEmpty) ||
@@ -273,16 +278,14 @@ class IbadahAudioCard extends ConsumerWidget {
                 ),
                 child: Directionality(
                   textDirection: TextDirection.rtl,
-                  child: NoTextScaling(
-                    child: SelectableText(
-                      arabicText!,
-                      textAlign: TextAlign.right,
-                      style: GoogleFonts.amiri(
-                        fontSize: arabicFontPx,
-                        height: 1.9,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
-                      ),
+                  child: SelectableText(
+                    arabicText!,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.amiri(
+                      fontSize: arabicFontPx,
+                      height: 1.9,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
                     ),
                   ),
                 ),
@@ -297,22 +300,20 @@ class IbadahAudioCard extends ConsumerWidget {
               Text(
                 strings.transliterationLabel.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: AppTypography.scaled(10.5, scale),
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.4,
                   color: accentColor,
                 ),
               ),
               const SizedBox(height: 3),
-              NoTextScaling(
-                child: Text(
-                  transliterationMl!,
-                  style: TextStyle(
-                    fontSize: transFontPx + 0.5,
-                    height: 1.55,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurface,
-                  ),
+              Text(
+                transliterationMl!,
+                style: TextStyle(
+                  fontSize: transFontPx,
+                  height: 1.55,
+                  fontWeight: FontWeight.w600,
+                  color: cs.onSurface,
                 ),
               ),
             ],
@@ -325,21 +326,19 @@ class IbadahAudioCard extends ConsumerWidget {
               Text(
                 strings.meaningLabel.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: AppTypography.scaled(10.5, scale),
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.4,
                   color: cs.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 2),
-              NoTextScaling(
-                child: Text(
-                  meaningText!,
-                  style: TextStyle(
-                    fontSize: transFontPx,
-                    height: 1.5,
-                    color: cs.onSurfaceVariant,
-                  ),
+              Text(
+                meaningText!,
+                style: TextStyle(
+                  fontSize: transFontPx,
+                  height: 1.5,
+                  color: cs.onSurfaceVariant,
                 ),
               ),
             ],
@@ -368,14 +367,12 @@ class IbadahAudioCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 7),
                     Expanded(
-                      child: NoTextScaling(
-                        child: Text(
-                          noteText!,
-                          style: TextStyle(
-                            fontSize: (transFontPx - 1.0).clamp(12.0, 32.0),
-                            height: 1.45,
-                            color: cs.onSurfaceVariant,
-                          ),
+                      child: Text(
+                        noteText!,
+                        style: TextStyle(
+                          fontSize: notePx,
+                          height: 1.45,
+                          color: cs.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -493,6 +490,7 @@ class IbadahAudioCard extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 

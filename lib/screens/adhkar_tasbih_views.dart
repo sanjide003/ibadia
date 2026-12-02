@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../data/adhkar_data.dart';
 import '../models/adhkar_tasbih_model.dart';
 import '../providers/islamic_features_providers.dart';
@@ -372,13 +373,12 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
         ? const Color(0xFF23302A)
         : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
 
-    final (settingsArabicSize, settingsTransSize) = ref.watch(
-      settingsProvider.select(
-        (s) => (s.arabicFontSize, s.translationFontSize),
-      ),
-    );
-    final double arabicPx = settingsArabicSize;
-    final double meaningPx = settingsTransSize;
+    final settings = ref.watch(settingsProvider);
+    final double scale = AppTypography.unifiedScale(settings);
+    final double titlePx = AppTypography.scaled(16.5, scale);
+    final double refPx = AppTypography.scaled(12.2, scale);
+    final double meaningPx = AppTypography.scaled(15.0, scale);
+    final double arabicPx = AppTypography.opticalArabic(meaningPx);
 
     final int count = adhkarState.countFor(entry.id);
     final bool isFavorite = adhkarState.favoriteIds.contains(entry.id);
@@ -409,102 +409,102 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
               HapticFeedback.selectionClick();
             }
           },
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Tier 1: Full-width Title & Reference
-                Text(
-                  entry.titleFor(contentLangFor(appLang)),
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '$categoryLabel · ${entry.reference}',
-                  style: TextStyle(
-                    fontSize: 12.2,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // Tier 2: Action Row (Share, Copy, Favorite, Reset)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _AdhkarActionChip(
-                      icon: Icons.share_rounded,
-                      label: t.share,
-                      color: cs.primary,
-                      borderColor: cardBorder,
-                      onTap: () {
-                        final shareBody =
-                            '${entry.titleFor(contentLangFor(appLang))}\n\n${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})';
-                        ExportService.shareText(
-                          shareBody,
-                          subject: entry.titleFor(contentLangFor(appLang)),
-                        );
-                      },
+          child: NoTextScaling(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Tier 1: Full-width Title & Reference
+                  Text(
+                    entry.titleFor(contentLangFor(appLang)),
+                    style: TextStyle(
+                      fontSize: titlePx,
+                      fontWeight: FontWeight.w800,
+                      height: 1.3,
                     ),
-                    _AdhkarActionChip(
-                      icon: Icons.copy_rounded,
-                      label: t.copyLabel,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$categoryLabel · ${entry.reference}',
+                    style: TextStyle(
+                      fontSize: refPx,
                       color: cs.onSurfaceVariant,
-                      borderColor: cardBorder,
-                      onTap: () {
-                        Clipboard.setData(
-                          ClipboardData(
-                            text:
-                                '${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})',
-                          ),
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(t.copiedNameNotice),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
                     ),
-                    _AdhkarActionChip(
-                      icon: isFavorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      label: t.favoritesOnlyLabel,
-                      color: isFavorite ? cs.error : cs.onSurfaceVariant,
-                      borderColor: cardBorder,
-                      onTap: () => notifier.toggleFavorite(entry.id),
-                    ),
-                    if (count > 0)
+                  ),
+                  const SizedBox(height: 10),
+                  // Tier 2: Action Row (Share, Copy, Favorite, Reset)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                       _AdhkarActionChip(
-                        icon: Icons.refresh_rounded,
-                        label: t.resetCycleLabel,
+                        icon: Icons.share_rounded,
+                        label: t.share,
+                        color: cs.primary,
+                        borderColor: cardBorder,
+                        onTap: () {
+                          final shareBody =
+                              '${entry.titleFor(contentLangFor(appLang))}\n\n${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})';
+                          ExportService.shareText(
+                            shareBody,
+                            subject: entry.titleFor(contentLangFor(appLang)),
+                          );
+                        },
+                      ),
+                      _AdhkarActionChip(
+                        icon: Icons.copy_rounded,
+                        label: t.copyLabel,
                         color: cs.onSurfaceVariant,
                         borderColor: cardBorder,
-                        onTap: () => notifier.resetEntry(entry.id),
+                        onTap: () {
+                          Clipboard.setData(
+                            ClipboardData(
+                              text:
+                                  '${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})',
+                            ),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(t.copiedNameNotice),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
                       ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF101915)
-                        : (isSepia
-                            ? const Color(0xFFF6EFE0)
-                            : const Color(0xFFF1F7F4)),
-                    borderRadius: BorderRadius.circular(14),
+                      _AdhkarActionChip(
+                        icon: isFavorite
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        label: t.favoritesOnlyLabel,
+                        color: isFavorite ? cs.error : cs.onSurfaceVariant,
+                        borderColor: cardBorder,
+                        onTap: () => notifier.toggleFavorite(entry.id),
+                      ),
+                      if (count > 0)
+                        _AdhkarActionChip(
+                          icon: Icons.refresh_rounded,
+                          label: t.resetCycleLabel,
+                          color: cs.onSurfaceVariant,
+                          borderColor: cardBorder,
+                          onTap: () => notifier.resetEntry(entry.id),
+                        ),
+                    ],
                   ),
-                  child: Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: NoTextScaling(
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF101915)
+                          : (isSepia
+                              ? const Color(0xFFF6EFE0)
+                              : const Color(0xFFF1F7F4)),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
                       child: Text(
                         entry.arabic,
                         textAlign: TextAlign.right,
@@ -517,10 +517,8 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                NoTextScaling(
-                  child: Text(
+                  const SizedBox(height: 12),
+                  Text(
                     entry.translationFor(expLang),
                     style: TextStyle(
                       fontSize: meaningPx,
@@ -528,64 +526,64 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
                       color: cs.onSurfaceVariant,
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 8,
-                          backgroundColor:
-                              cs.outlineVariant.withValues(alpha: 0.35),
-                          color: completed
-                              ? AppBranding.primaryEmerald
-                              : cs.primary,
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 8,
+                            backgroundColor:
+                                cs.outlineVariant.withValues(alpha: 0.35),
+                            color: completed
+                                ? AppBranding.primaryEmerald
+                                : cs.primary,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: completed
-                            ? AppBranding.primaryEmerald
-                            : cs.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (completed) ...[
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              size: 16,
-                              color: Colors.white,
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: completed
+                              ? AppBranding.primaryEmerald
+                              : cs.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (completed) ...[
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Text(
+                              '$count / ${entry.targetCount}',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: completed ? Colors.white : cs.primary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 5),
                           ],
-                          Text(
-                            '$count / ${entry.targetCount}',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: completed ? Colors.white : cs.primary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -768,12 +766,12 @@ class DigitalTasbihView extends ConsumerWidget {
         ? const Color(0xFF23302A)
         : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
 
-    final (tvMode, settingsArabicSize) = ref.watch(
-      settingsProvider.select(
-        (s) => (s.tvModeEnabled, s.arabicFontSize),
-      ),
-    );
-    final double tasbihArabicPx = math.max(30.0, settingsArabicSize);
+    final settings = ref.watch(settingsProvider);
+    final bool tvMode = settings.tvModeEnabled;
+    final double scale = AppTypography.unifiedScale(settings);
+    final double dropLabelPx = AppTypography.scaled(14.5, scale);
+    final double orbSubTitlePx = AppTypography.scaled(15.5, scale);
+    final double orbArabicPx = AppTypography.opticalArabic(orbSubTitlePx);
     final preset = tasbih.activePreset;
     final cycle = tasbih.activeCycleCount;
     final target = tasbih.activeTarget;
@@ -851,48 +849,54 @@ class DigitalTasbihView extends ConsumerWidget {
                                         for (final p in tasbih.allPresets)
                                           DropdownMenuItem<String>(
                                             value: p.id,
-                                            child: Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    p.titleFor(listLang),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontSize: 14.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (p
-                                                        .titleFor(listLang)
-                                                        .trim() !=
-                                                    p.arabic.trim()) ...[
-                                                  const SizedBox(width: 8),
-                                                  ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                      maxWidth: 130,
-                                                    ),
+                                            child: NoTextScaling(
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
                                                     child: Text(
-                                                      p.arabic,
+                                                      p.titleFor(listLang),
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
-                                                      textDirection:
-                                                          TextDirection.rtl,
-                                                      style: GoogleFonts.amiri(
-                                                        fontSize: 15,
+                                                      style: TextStyle(
+                                                        fontSize: dropLabelPx,
                                                         fontWeight:
                                                             FontWeight.w700,
-                                                        color: cs.primary,
                                                       ),
                                                     ),
                                                   ),
+                                                  if (p
+                                                          .titleFor(listLang)
+                                                          .trim() !=
+                                                      p.arabic.trim()) ...[
+                                                    const SizedBox(width: 8),
+                                                    ConstrainedBox(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        maxWidth: 130,
+                                                      ),
+                                                      child: Text(
+                                                        p.arabic,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        textDirection:
+                                                            TextDirection.rtl,
+                                                        style:
+                                                            GoogleFonts.amiri(
+                                                          fontSize: AppTypography
+                                                              .opticalArabic(
+                                                            dropLabelPx,
+                                                          ),
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: cs.primary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ],
-                                              ],
+                                              ),
                                             ),
                                           ),
                                         DropdownMenuItem<String>(
@@ -1094,42 +1098,45 @@ class DigitalTasbihView extends ConsumerWidget {
                       ),
                       child: Column(
                         children: [
-                          Directionality(
-                            textDirection: mainTextIsArabic
-                                ? TextDirection.rtl
-                                : t.textDirection,
-                            child: NoTextScaling(
-                              child: Text(
-                                presetArabic,
-                                textAlign: TextAlign.center,
-                                style: mainTextIsArabic
-                                    ? GoogleFonts.amiri(
-                                        fontSize: math.min(tasbihArabicPx, 34.0),
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.35,
-                                        color: cs.primary,
-                                      )
-                                    : TextStyle(
-                                        fontSize:
-                                            math.max(20.0, math.min(tasbihArabicPx * 0.78, 28.0)),
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.3,
-                                        color: cs.primary,
-                                      ),
-                              ),
+                          NoTextScaling(
+                            child: Column(
+                              children: [
+                                Directionality(
+                                  textDirection: mainTextIsArabic
+                                      ? TextDirection.rtl
+                                      : t.textDirection,
+                                  child: Text(
+                                    presetArabic,
+                                    textAlign: TextAlign.center,
+                                    style: mainTextIsArabic
+                                        ? GoogleFonts.amiri(
+                                            fontSize: orbArabicPx,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.35,
+                                            color: cs.primary,
+                                          )
+                                        : TextStyle(
+                                            fontSize: orbSubTitlePx,
+                                            fontWeight: FontWeight.w800,
+                                            height: 1.3,
+                                            color: cs.primary,
+                                          ),
+                                  ),
+                                ),
+                                if (hasDistinctSubtitle) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    presetTitle,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: orbSubTitlePx,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          if (hasDistinctSubtitle) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              presetTitle,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 12),
 
                           // Interactive Circular Counter Orb (raised into comfortable thumb arc)

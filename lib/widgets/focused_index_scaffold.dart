@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../providers/quran_providers.dart';
 import '../screens/settings_screen.dart';
 import 'tv_mode_widgets.dart';
@@ -192,7 +193,7 @@ class FeatureIndexTile extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.amiri(
-                                fontSize: 19,
+                                fontSize: AppTypography.opticalArabic(titlePx),
                                 fontWeight: FontWeight.w700,
                                 height: 1.35,
                                 color: accentColor,

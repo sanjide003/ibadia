@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../data/adhkar_data.dart';
 import '../data/asmaul_husna_data.dart';
 import '../models/adhkar_tasbih_model.dart';
@@ -553,6 +554,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = _palette(context, settings);
+    final double scale = AppTypography.unifiedScale(settings);
     final hPad = responsivePageHorizontalPadding(
       context,
       tvModeEnabled: settings.tvModeEnabled,
@@ -1314,6 +1316,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 item: dailyName,
                 headerBg: palette.headerBg,
                 strings: t,
+                scale: scale,
                 onTap: () {
                   ref.read(recentActivityProvider.notifier).record(
                         RecentActivityEntry(
@@ -1875,17 +1878,22 @@ class _DailyAsmaulHusnaBanner extends StatelessWidget {
   final AsmaulHusnaItem item;
   final Color headerBg;
   final AppStrings strings;
+  final double scale;
   final VoidCallback onTap;
 
   const _DailyAsmaulHusnaBanner({
     required this.item,
     required this.headerBg,
     required this.strings,
+    this.scale = 1.0,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final double titlePx = AppTypography.scaled(13.5, scale);
+    final double headingPx = AppTypography.scaled(18.0, scale);
+    final double meaningPx = AppTypography.scaled(14.0, scale);
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -1911,147 +1919,152 @@ class _DailyAsmaulHusnaBanner extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+          child: NoTextScaling(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: AppBranding.accentGold,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      strings.dailyNameTitle,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppBranding.accentGold.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppBranding.accentGold.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Text(
-                      '${item.number} / 99',
-                      style: const TextStyle(
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_rounded,
                         color: AppBranding.accentGold,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        size: 18,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.transliteration,
-                          style: const TextStyle(
-                            color: AppBranding.accentGold,
-                            fontSize: 18,
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          strings.dailyNameTitle,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: titlePx,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        if (item.arabicMeaning.isNotEmpty) ...[
-                          Text(
-                            item.arabicMeaning,
-                            textDirection: TextDirection.rtl,
-                            style: GoogleFonts.amiri(
-                              color: Colors.white.withValues(alpha: 0.94),
-                              fontSize: 15,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppBranding.accentGold.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color:
+                                AppBranding.accentGold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          '${item.number} / 99',
+                          style: TextStyle(
+                            color: AppBranding.accentGold,
+                            fontSize: AppTypography.scaled(11.0, scale),
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.transliteration,
+                              style: TextStyle(
+                                color: AppBranding.accentGold,
+                                fontSize: headingPx,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
+                            const SizedBox(height: 6),
+                            if (item.arabicMeaning.isNotEmpty) ...[
+                              Text(
+                                item.arabicMeaning,
+                                textDirection: TextDirection.rtl,
+                                style: GoogleFonts.amiri(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  fontSize:
+                                      AppTypography.opticalArabic(meaningPx),
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                            ],
+                            Text(
+                              item.malayalamMeaning,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: meaningPx,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
                           ),
-                          const SizedBox(height: 5),
-                        ],
-                        Text(
-                          item.malayalamMeaning,
-                          style: const TextStyle(
+                        ),
+                        child: Text(
+                          item.arabic,
+                          textDirection: TextDirection.rtl,
+                          style: GoogleFonts.amiri(
                             color: Colors.white,
-                            fontSize: 14,
+                            fontSize: AppTypography.opticalArabic(headingPx),
                             fontWeight: FontWeight.w700,
-                            height: 1.3,
+                            height: 1.25,
                           ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: AlignmentDirectional.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          strings.viewMeaningBtn,
+                          style: TextStyle(
+                            color:
+                                AppBranding.accentGold.withValues(alpha: 0.96),
+                            fontSize: AppTypography.scaled(12.5, scale),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 15,
+                          color: AppBranding.accentGold.withValues(alpha: 0.96),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
-                    ),
-                    child: Text(
-                      item.arabic,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
-                        height: 1.25,
-                      ),
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: AlignmentDirectional.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      strings.viewMeaningBtn,
-                      style: TextStyle(
-                        color: AppBranding.accentGold.withValues(alpha: 0.96),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 15,
-                      color: AppBranding.accentGold.withValues(alpha: 0.96),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
         ),
       ),
     );

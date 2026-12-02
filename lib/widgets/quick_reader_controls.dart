@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/theme/app_typography.dart';
 import '../providers/quran_providers.dart';
 
 const List<double> kAutoScrollSpeedPresets = [
@@ -159,7 +160,7 @@ class QuickReaderControls extends ConsumerWidget {
 
         Divider(height: compact ? 22 : 26),
 
-        // 2. Arabic Font Size (+/- buttons & Slider)
+        // 2. Arabic Font Size (+/- buttons & Slider, ratio-locked)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -187,43 +188,45 @@ class QuickReaderControls extends ConsumerWidget {
             IconButton.filledTonal(
               visualDensity: chipDensity,
               icon: Icon(Icons.remove_rounded, size: compact ? 18 : 22),
-              onPressed: () {
-                notifier.updateWith(
-                  (s) => s.copyWith(
-                    arabicFontSize:
-                        (s.arabicFontSize - 2.0).clamp(20.0, 72.0),
-                  ),
-                );
-              },
+              onPressed: AppTypography.canStepDown(settings)
+                  ? () {
+                      notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, -1),
+                      );
+                    }
+                  : null,
             ),
             Expanded(
               child: Slider(
-                min: 20,
-                max: 72,
-                divisions: 52,
-                value: settings.arabicFontSize.clamp(20.0, 72.0),
-                onChanged: (v) =>
-                    notifier.updateWith((s) => s.copyWith(arabicFontSize: v)),
+                min: AppTypography.minArabicFontSize,
+                max: AppTypography.maxArabicFontSize,
+                divisions: 56,
+                value: settings.arabicFontSize.clamp(
+                  AppTypography.minArabicFontSize,
+                  AppTypography.maxArabicFontSize,
+                ),
+                onChanged: (v) => notifier.updateWith(
+                  (s) => AppTypography.withLockedArabicSize(s, v),
+                ),
               ),
             ),
             IconButton.filledTonal(
               visualDensity: chipDensity,
               icon: Icon(Icons.add_rounded, size: compact ? 18 : 22),
-              onPressed: () {
-                notifier.updateWith(
-                  (s) => s.copyWith(
-                    arabicFontSize:
-                        (s.arabicFontSize + 2.0).clamp(20.0, 72.0),
-                  ),
-                );
-              },
+              onPressed: AppTypography.canStepUp(settings)
+                  ? () {
+                      notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, 1),
+                      );
+                    }
+                  : null,
             ),
           ],
         ),
 
         SizedBox(height: compact ? 6 : 10),
 
-        // 3. Translation Font Size (+/- buttons & Slider)
+        // 3. Translation Font Size (+/- buttons & Slider, ratio-locked)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -251,37 +254,38 @@ class QuickReaderControls extends ConsumerWidget {
             IconButton.filledTonal(
               visualDensity: chipDensity,
               icon: Icon(Icons.remove_rounded, size: compact ? 18 : 22),
-              onPressed: () {
-                notifier.updateWith(
-                  (s) => s.copyWith(
-                    translationFontSize:
-                        (s.translationFontSize - 1.0).clamp(13.0, 34.0),
-                  ),
-                );
-              },
+              onPressed: AppTypography.canStepDown(settings)
+                  ? () {
+                      notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, -1),
+                      );
+                    }
+                  : null,
             ),
             Expanded(
               child: Slider(
-                min: 13,
-                max: 34,
-                divisions: 21,
-                value: settings.translationFontSize.clamp(13.0, 34.0),
+                min: AppTypography.minTranslationFontSize,
+                max: AppTypography.maxTranslationFontSize,
+                divisions: 56,
+                value: settings.translationFontSize.clamp(
+                  AppTypography.minTranslationFontSize,
+                  AppTypography.maxTranslationFontSize,
+                ),
                 onChanged: (v) => notifier.updateWith(
-                  (s) => s.copyWith(translationFontSize: v),
+                  (s) => AppTypography.withLockedTranslationSize(s, v),
                 ),
               ),
             ),
             IconButton.filledTonal(
               visualDensity: chipDensity,
               icon: Icon(Icons.add_rounded, size: compact ? 18 : 22),
-              onPressed: () {
-                notifier.updateWith(
-                  (s) => s.copyWith(
-                    translationFontSize:
-                        (s.translationFontSize + 1.0).clamp(13.0, 34.0),
-                  ),
-                );
-              },
+              onPressed: AppTypography.canStepUp(settings)
+                  ? () {
+                      notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, 1),
+                      );
+                    }
+                  : null,
             ),
           ],
         ),

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/audio_provider.dart';
@@ -1486,7 +1487,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         height: 1.7,
       ),
       arTafsir: GoogleFonts.amiri(
-        fontSize: translationFontSize + 3,
+        fontSize: AppTypography.opticalArabic(translationFontSize),
         height: 1.8,
       ),
       enTranslation: TextStyle(

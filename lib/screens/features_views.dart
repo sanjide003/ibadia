@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../models/islamic_features_model.dart';
 import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
@@ -2927,6 +2928,7 @@ class HijriCalendarView extends ConsumerWidget {
     final t = ref.watch(stringsProvider);
     final cs = Theme.of(context).colorScheme;
     final palette = _featurePalette(context, settings);
+    final double scale = AppTypography.unifiedScale(settings);
     final hPad = responsivePageHorizontalPadding(
       context,
       tvModeEnabled: settings.tvModeEnabled,
@@ -2979,60 +2981,80 @@ class HijriCalendarView extends ConsumerWidget {
       padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
       children: [
         // Hijri Month Navigation Header (Tier 1 full-width heading + Tier 2 nav actions)
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-          decoration: BoxDecoration(
-            color: palette.cardBg,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: palette.cardBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '$hijriMonthPrimary ${cal.hijriYear} ${t.hijriEraShort}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w800,
+        NoTextScaling(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            decoration: BoxDecoration(
+              color: palette.cardBg,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: palette.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '$hijriMonthPrimary ${cal.hijriYear} ${t.hijriEraShort}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTypography.scaled(17.5, scale),
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                gregorianSpan.isEmpty
-                    ? hijriMonthArabic
-                    : '$hijriMonthArabic  •  $gregorianSpan',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
+                const SizedBox(height: 3),
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(
+                      fontSize: AppTypography.scaled(13.0, scale),
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: hijriMonthArabic,
+                        style: GoogleFonts.amiri(
+                          fontSize: AppTypography.opticalArabic(
+                            AppTypography.scaled(13.0, scale),
+                          ),
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                      if (gregorianSpan.isNotEmpty)
+                        TextSpan(text: '  •  $gregorianSpan'),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton.filledTonal(
-                    tooltip: t.previousLabel,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: notifier.previousMonth,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  TextButton.icon(
-                    onPressed: notifier.goToToday,
-                    icon: const Icon(Icons.today_rounded, size: 17),
-                    label: Text(t.todayLabel),
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: t.nextLabel,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: notifier.nextMonth,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: t.previousLabel,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: notifier.previousMonth,
+                      icon: const Icon(Icons.chevron_left_rounded),
+                    ),
+                    TextButton.icon(
+                      onPressed: notifier.goToToday,
+                      icon: const Icon(Icons.today_rounded, size: 17),
+                      label: Text(
+                        t.todayLabel,
+                        style: TextStyle(
+                          fontSize: AppTypography.scaled(13.5, scale),
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      tooltip: t.nextLabel,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: notifier.nextMonth,
+                      icon: const Icon(Icons.chevron_right_rounded),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
 
@@ -3239,70 +3261,98 @@ class HijriCalendarView extends ConsumerWidget {
 
         // Selected Date Detail Card
         if (selectedEntry != null)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: palette.cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.cardBorder),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${selectedEntry.hijriDay}',
-                      style: GoogleFonts.amiri(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: cs.primary,
+          NoTextScaling(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: palette.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${selectedEntry.hijriDay}',
+                        style: GoogleFonts.amiri(
+                          fontSize: AppTypography.opticalArabic(
+                            AppTypography.scaled(19.0, scale),
+                          ),
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${selectedEntry.hijriDay} ${HijriMonthCatalog.monthName(selectedEntry.hijriMonthNumber, contentLang)}${t.lang == 'ar' ? '' : ' (${selectedEntry.hijriMonthAr})'} ${selectedEntry.hijriYear} ${t.hijriEraShort}',
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${t.weekdayFullFromEn(selectedEntry.weekdayEn)}, ${selectedEntry.gregorianDay} ${t.gregMonthFull(selectedEntry.gregorianMonth)} ${selectedEntry.gregorianYear}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      if (selectedEntry.holidays.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          selectedEntry.holidays.join(' • '),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppBranding.accentGold,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(14.5, scale),
+                              fontWeight: FontWeight.w700,
+                            ),
+                            children: [
+                              TextSpan(
+                                text:
+                                    '${selectedEntry.hijriDay} ${HijriMonthCatalog.monthName(selectedEntry.hijriMonthNumber, contentLang)}',
+                              ),
+                              if (t.lang != 'ar') ...[
+                                const TextSpan(text: ' ('),
+                                TextSpan(
+                                  text: selectedEntry.hijriMonthAr,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: AppTypography.opticalArabic(
+                                      AppTypography.scaled(14.5, scale),
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const TextSpan(text: ')'),
+                              ],
+                              TextSpan(
+                                text:
+                                    ' ${selectedEntry.hijriYear} ${t.hijriEraShort}',
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${t.weekdayFullFromEn(selectedEntry.weekdayEn)}, ${selectedEntry.gregorianDay} ${t.gregMonthFull(selectedEntry.gregorianMonth)} ${selectedEntry.gregorianYear}',
+                          style: TextStyle(
+                            fontSize: AppTypography.scaled(12.5, scale),
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        if (selectedEntry.holidays.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            selectedEntry.holidays.join(' • '),
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(12.0, scale),
+                              fontWeight: FontWeight.w700,
+                              color: AppBranding.accentGold,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
 

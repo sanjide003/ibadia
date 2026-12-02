@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../data/tajweed_primer_data.dart';
 import '../data/ttq_curriculum_data.dart';
 import '../providers/quran_providers.dart';
@@ -57,6 +58,7 @@ class TajweedHubScreen extends ConsumerWidget {
       normalMaxWidth: 860,
     );
     final expLang = t.explanationLang;
+    final double scale = AppTypography.unifiedScale(settings);
 
     return Directionality(
       textDirection: t.textDirection,
@@ -111,67 +113,72 @@ class TajweedHubScreen extends ConsumerWidget {
                   SizedBox(width: 4),
                 ],
         ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
-          children: [
-            Text(
-              t.tajweedHubSubtitle,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: cs.onSurfaceVariant,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 14),
-            _TajweedHubListCard(
-              arabicIndex: ApiConfig.toArabicNumber(1),
-              title: t.tajweedColorPaletteTab,
-              subtitle: t.tajweedColorPaletteDesc,
-              arabicCalligraphy: 'دَلِيلُ الأَلْوَانِ',
-              trailingDots: TajweedEngine.legend
-                  .take(5)
-                  .map((m) => m.colorFor(Theme.of(context).brightness == Brightness.dark))
-                  .toList(),
-              accent: cs.primary,
-              cardBg: pal.cardBg,
-              cardBorder: pal.cardBorder,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const TajweedColorPaletteScreen(),
+        body: NoTextScaling(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+            children: [
+              Text(
+                t.tajweedHubSubtitle,
+                style: TextStyle(
+                  fontSize: AppTypography.scaled(13.5, scale),
+                  color: cs.onSurfaceVariant,
+                  height: 1.45,
                 ),
               ),
-            ),
-            _TajweedHubListCard(
-              arabicIndex: ApiConfig.toArabicNumber(2),
-              title: t.tajweedBriefGuideTab,
-              subtitle: expLang == 'ml'
-                  ? 'ആമുഖം · 8 അധ്യായങ്ങൾ · മഖ്‌റജ് & വഖ്ഫ് പട്ടികകൾ'
-                  : 'Introduction · 8 Topics · Makharij & Waqf Tables',
-              arabicCalligraphy: 'الشَّرْحُ المُوجَزُ',
-              accent: const Color(0xFF0277BD),
-              cardBg: pal.cardBg,
-              cardBorder: pal.cardBorder,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const TajweedBriefGuideScreen(),
+              const SizedBox(height: 14),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(1),
+                title: t.tajweedColorPaletteTab,
+                subtitle: t.tajweedColorPaletteDesc,
+                arabicCalligraphy: 'دَلِيلُ الأَلْوَانِ',
+                trailingDots: TajweedEngine.legend
+                    .take(5)
+                    .map((m) => m.colorFor(Theme.of(context).brightness == Brightness.dark))
+                    .toList(),
+                accent: cs.primary,
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TajweedColorPaletteScreen(),
+                  ),
                 ),
               ),
-            ),
-            _TajweedHubListCard(
-              arabicIndex: ApiConfig.toArabicNumber(3),
-              title: t.tajweedTtqTitle,
-              subtitle: t.tajweedTtqShortSubtitle,
-              arabicCalligraphy: 'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
-              accent: const Color(0xFF6A1B9A),
-              cardBg: pal.cardBg,
-              cardBorder: pal.cardBorder,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const TtqCourseScreen(),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(2),
+                title: t.tajweedBriefGuideTab,
+                subtitle: expLang == 'ml'
+                    ? 'ആമുഖം · 8 അധ്യായങ്ങൾ · മഖ്‌റജ് & വഖ്ഫ് പട്ടികകൾ'
+                    : 'Introduction · 8 Topics · Makharij & Waqf Tables',
+                arabicCalligraphy: 'الشَّرْحُ المُوجَزُ',
+                accent: const Color(0xFF0277BD),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TajweedBriefGuideScreen(),
+                  ),
                 ),
               ),
-            ),
-          ],
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(3),
+                title: t.tajweedTtqTitle,
+                subtitle: t.tajweedTtqShortSubtitle,
+                arabicCalligraphy: 'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+                accent: const Color(0xFF6A1B9A),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TtqCourseScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -187,6 +194,7 @@ class _TajweedHubListCard extends StatelessWidget {
   final Color accent;
   final Color cardBg;
   final Color cardBorder;
+  final double scale;
   final VoidCallback onTap;
 
   const _TajweedHubListCard({
@@ -198,12 +206,15 @@ class _TajweedHubListCard extends StatelessWidget {
     required this.accent,
     required this.cardBg,
     required this.cardBorder,
+    this.scale = 1.0,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final double titlePx = AppTypography.scaled(16.0, scale);
+    final double subtitlePx = AppTypography.scaled(12.0, scale);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -243,7 +254,7 @@ class _TajweedHubListCard extends StatelessWidget {
                           arabicCalligraphy,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: 19.5,
+                            fontSize: AppTypography.opticalArabic(titlePx),
                             fontWeight: FontWeight.w700,
                             color: accent,
                             height: 1.3,
@@ -253,8 +264,8 @@ class _TajweedHubListCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         title,
-                        style: const TextStyle(
-                          fontSize: 16,
+                        style: TextStyle(
+                          fontSize: titlePx,
                           fontWeight: FontWeight.w700,
                           height: 1.25,
                         ),
@@ -263,7 +274,7 @@ class _TajweedHubListCard extends StatelessWidget {
                       Text(
                         subtitle,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: subtitlePx,
                           color: cs.onSurfaceVariant,
                           height: 1.35,
                         ),
@@ -719,6 +730,9 @@ class TtqCourseScreen extends ConsumerWidget {
       normalMaxWidth: 860,
     );
 
+    final double scale = AppTypography.unifiedScale(settings);
+    final double heroTitlePx = AppTypography.scaled(14.5, scale);
+
     return Directionality(
       textDirection: t.textDirection,
       child: Scaffold(
@@ -772,89 +786,93 @@ class TtqCourseScreen extends ConsumerWidget {
                   SizedBox(width: 4),
                 ],
         ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: pal.cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: pal.cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: Text(
-                      'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
-                      textAlign: TextAlign.right,
-                      style: GoogleFonts.amiri(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(Icons.auto_stories_rounded,
-                          size: 19, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          t.ttqPhaseBadgeLabel,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
-                          ),
+        body: NoTextScaling(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: pal.cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: pal.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Text(
+                        'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+                        textAlign: TextAlign.right,
+                        style: GoogleFonts.amiri(
+                          fontSize: AppTypography.opticalArabic(heroTitlePx),
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    expLang == 'ml'
-                        ? 'ചിത്രസഹിത മഖ്‌റജ് അറ്റ്‌ലസ്, ഇന്ററാക്ടീവ് അക്ഷരപ്പട്ടികകൾ, വഖ്ഫ് ഗൈഡ്, ഖുർആൻ ഉദാഹരണങ്ങൾ എന്നിവ ഉൾപ്പെടുത്തിയ സമ്പൂർണ്ണ പഠനക്രമം (യൂണിറ്റ് 1–13 · 36 പാഠങ്ങൾ).'
-                        : 'Complete illustrated Tajweed workbook with anatomical Makharij atlas, interactive letter charts, Waqf guide, and Quranic examples (Units 1–13 · 36 Lessons).',
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: cs.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.auto_stories_rounded,
+                            size: 19, color: cs.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            t.ttqPhaseBadgeLabel,
+                            style: TextStyle(
+                              fontSize: heroTitlePx,
+                              fontWeight: FontWeight.w800,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      expLang == 'ml'
+                          ? 'ചിത്രസഹിത മഖ്‌റജ് അറ്റ്‌ലസ്, ഇന്ററാക്ടീവ് അക്ഷരപ്പട്ടികകൾ, വഖ്ഫ് ഗൈഡ്, ഖുർആൻ ഉദാഹരണങ്ങൾ എന്നിവ ഉൾപ്പെടുത്തിയ സമ്പൂർണ്ണ പഠനക്രമം (യൂണിറ്റ് 1–13 · 36 പാഠങ്ങൾ).'
+                          : 'Complete illustrated Tajweed workbook with anatomical Makharij atlas, interactive letter charts, Waqf guide, and Quranic examples (Units 1–13 · 36 Lessons).',
+                      style: TextStyle(
+                        fontSize: AppTypography.scaled(13.0, scale),
+                        height: 1.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
-            for (final unit in TtqCurriculumData.allUnits) ...[
-              _TtqUnitHeader(
-                unit: unit,
-                expLang: expLang,
-                isDark: isDark,
-                strings: t,
-              ),
-              const SizedBox(height: 10),
-              for (final lesson in unit.lessons)
-                _TtqLessonIndexCard(
-                  lesson: lesson,
+              const SizedBox(height: 18),
+              for (final unit in TtqCurriculumData.allUnits) ...[
+                _TtqUnitHeader(
+                  unit: unit,
                   expLang: expLang,
                   isDark: isDark,
                   strings: t,
-                  cardBg: pal.cardBg,
-                  cardBorder: pal.cardBorder,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => TtqLessonScreen(lessonId: lesson.id),
+                  scale: scale,
+                ),
+                const SizedBox(height: 10),
+                for (final lesson in unit.lessons)
+                  _TtqLessonIndexCard(
+                    lesson: lesson,
+                    expLang: expLang,
+                    isDark: isDark,
+                    strings: t,
+                    cardBg: pal.cardBg,
+                    cardBorder: pal.cardBorder,
+                    scale: scale,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TtqLessonScreen(lessonId: lesson.id),
+                      ),
                     ),
                   ),
-                ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -866,12 +884,14 @@ class _TtqUnitHeader extends StatelessWidget {
   final String expLang;
   final bool isDark;
   final AppStrings strings;
+  final double scale;
 
   const _TtqUnitHeader({
     required this.unit,
     required this.expLang,
     required this.isDark,
     required this.strings,
+    this.scale = 1.0,
   });
 
   @override
@@ -879,6 +899,7 @@ class _TtqUnitHeader extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final accent = unit.accentFor(isDark);
     final idxText = unit.unitNumber.toString().padLeft(2, '0');
+    final double titlePx = AppTypography.scaled(15.0, scale);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -889,7 +910,7 @@ class _TtqUnitHeader extends StatelessWidget {
             unit.arabicTitle,
             textAlign: TextAlign.right,
             style: GoogleFonts.amiri(
-              fontSize: 18,
+              fontSize: AppTypography.opticalArabic(titlePx),
               fontWeight: FontWeight.w700,
               color: accent,
               height: 1.3,
@@ -900,7 +921,7 @@ class _TtqUnitHeader extends StatelessWidget {
         Text(
           '$idxText. ${unit.title.forLang(expLang)}',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: titlePx,
             fontWeight: FontWeight.w800,
             color: accent,
           ),
@@ -909,7 +930,7 @@ class _TtqUnitHeader extends StatelessWidget {
         TajweedMixedText(
           unit.subtitle.forLang(expLang),
           style: TextStyle(
-            fontSize: 12,
+            fontSize: AppTypography.scaled(12.0, scale),
             color: cs.onSurfaceVariant,
           ),
           arabicColor: accent,
@@ -926,6 +947,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
   final AppStrings strings;
   final Color cardBg;
   final Color cardBorder;
+  final double scale;
   final VoidCallback onTap;
 
   const _TtqLessonIndexCard({
@@ -935,6 +957,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
     required this.strings,
     required this.cardBg,
     required this.cardBorder,
+    this.scale = 1.0,
     required this.onTap,
   });
 
@@ -942,6 +965,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = lesson.accentFor(isDark);
+    final double titlePx = AppTypography.scaled(15.0, scale);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -982,7 +1006,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
                           lesson.arabicTitle,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: 18.5,
+                            fontSize: AppTypography.opticalArabic(titlePx),
                             fontWeight: FontWeight.w700,
                             color: accent,
                             height: 1.3,
@@ -992,8 +1016,8 @@ class _TtqLessonIndexCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         lesson.title.forLang(expLang),
-                        style: const TextStyle(
-                          fontSize: 15,
+                        style: TextStyle(
+                          fontSize: titlePx,
                           fontWeight: FontWeight.w700,
                           height: 1.25,
                         ),
@@ -1002,7 +1026,7 @@ class _TtqLessonIndexCard extends StatelessWidget {
                       TajweedMixedText(
                         lesson.subtitle.forLang(expLang),
                         style: TextStyle(
-                          fontSize: 11.8,
+                          fontSize: AppTypography.scaled(11.8, scale),
                           color: cs.onSurfaceVariant,
                           height: 1.35,
                         ),
@@ -1065,10 +1089,7 @@ class TtqLessonScreen extends ConsumerWidget {
       );
     }
 
-    final double bodyScale =
-        ((settings.translationFontSize / 15.0) * settings.tvFontScale)
-            .clamp(0.85, 2.3);
-    final double arabicPx = (settings.arabicFontSize * 0.85).clamp(18.0, 58.0);
+    final double scale = AppTypography.unifiedScale(settings);
 
     return Directionality(
       textDirection: t.textDirection,
@@ -1165,8 +1186,7 @@ class TtqLessonScreen extends ConsumerWidget {
                   isDark: isDark,
                   cardBg: pal.cardBg,
                   cardBorder: pal.cardBorder,
-                  bodyScale: bodyScale,
-                  arabicPx: arabicPx,
+                  scale: scale,
                 ),
               ],
             ],
@@ -1260,8 +1280,7 @@ class _TtqBlockRenderer extends StatelessWidget {
   final bool isDark;
   final Color cardBg;
   final Color cardBorder;
-  final double bodyScale;
-  final double arabicPx;
+  final double scale;
 
   const _TtqBlockRenderer({
     required this.block,
@@ -1271,8 +1290,7 @@ class _TtqBlockRenderer extends StatelessWidget {
     required this.isDark,
     required this.cardBg,
     required this.cardBorder,
-    this.bodyScale = 1.0,
-    this.arabicPx = 22.0,
+    this.scale = 1.0,
   });
 
   @override
@@ -1294,22 +1312,20 @@ class _TtqBlockRenderer extends StatelessWidget {
             TajweedMixedText(
               b.heading.forLang(expLang),
               style: TextStyle(
-                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
+                fontSize: AppTypography.scaled(15.0, scale),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
-              arabicFontSize: (arabicPx * 0.92).clamp(18.5, 52.0),
               arabicColor: accent,
             ),
             const SizedBox(height: 8),
             TajweedMixedText(
               b.body.forLang(expLang),
               style: TextStyle(
-                fontSize: (13.8 * bodyScale).clamp(12.5, 28.0),
+                fontSize: AppTypography.scaled(13.8, scale),
                 height: 1.58,
                 color: cs.onSurface,
               ),
-              arabicFontSize: (arabicPx * 0.92).clamp(18.5, 52.0),
               arabicColor: accent,
             ),
             if (b.highlightAr != null) ...[
@@ -1327,7 +1343,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: (arabicPx * 1.1).clamp(20.0, 62.0),
+                    fontSize: AppTypography.opticalArabic(
+                      AppTypography.scaled(18.0, scale),
+                    ),
                     fontWeight: FontWeight.w700,
                     color: accent,
                   ),
@@ -1347,7 +1365,7 @@ class _TtqBlockRenderer extends StatelessWidget {
         strings: strings,
         cardBg: cardBg,
         cardBorder: cardBorder,
-        bodyScale: bodyScale,
+        scale: scale,
       );
     }
 
@@ -1360,14 +1378,14 @@ class _TtqBlockRenderer extends StatelessWidget {
         isDark: isDark,
         cardBg: cardBg,
         cardBorder: cardBorder,
-        bodyScale: bodyScale,
-        arabicPx: arabicPx,
+        scale: scale,
       );
     }
 
     if (b is TtqComparisonBlock) {
       final gridLineColor =
           cs.outlineVariant.withValues(alpha: isDark ? 0.72 : 0.88);
+      final double cellValuePx = AppTypography.scaled(12.6, scale);
       return Container(
         decoration: BoxDecoration(
           color: cardBg,
@@ -1383,11 +1401,10 @@ class _TtqBlockRenderer extends StatelessWidget {
               child: TajweedMixedText(
                 b.title.forLang(expLang),
                 style: TextStyle(
-                  fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
+                  fontSize: AppTypography.scaled(15.0, scale),
                   fontWeight: FontWeight.w800,
                   color: accent,
                 ),
-                arabicFontSize: (arabicPx * 0.92).clamp(18.5, 52.0),
                 arabicColor: accent,
               ),
             ),
@@ -1415,12 +1432,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                             child: TajweedMixedText(
                               b.leftTitle.forLang(expLang),
                               style: TextStyle(
-                                fontSize: (12.4 * bodyScale).clamp(11.4, 24.0),
+                                fontSize: AppTypography.scaled(12.4, scale),
                                 fontWeight: FontWeight.w800,
                                 color: accent,
                               ),
-                              arabicFontSize:
-                                  (arabicPx * 0.85).clamp(17.0, 44.0),
                               arabicColor: accent,
                             ),
                           ),
@@ -1437,12 +1452,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                             child: TajweedMixedText(
                               b.rightTitle.forLang(expLang),
                               style: TextStyle(
-                                fontSize: (12.4 * bodyScale).clamp(11.4, 24.0),
+                                fontSize: AppTypography.scaled(12.4, scale),
                                 fontWeight: FontWeight.w800,
                                 color: cs.onSurface,
                               ),
-                              arabicFontSize:
-                                  (arabicPx * 0.85).clamp(17.0, 44.0),
                               arabicColor: cs.primary,
                             ),
                           ),
@@ -1466,11 +1479,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                       child: TajweedMixedText(
                         b.rows[i].aspect.forLang(expLang),
                         style: TextStyle(
-                          fontSize: (12.2 * bodyScale).clamp(11.2, 23.0),
+                          fontSize: AppTypography.scaled(12.2, scale),
                           fontWeight: FontWeight.w800,
                           color: cs.onSurface,
                         ),
-                        arabicFontSize: (arabicPx * 0.86).clamp(17.5, 44.0),
                         arabicColor: accent,
                       ),
                     ),
@@ -1494,13 +1506,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                 child: TajweedMixedText(
                                   b.rows[i].leftValue.forLang(expLang),
                                   style: TextStyle(
-                                    fontSize:
-                                        (12.6 * bodyScale).clamp(11.6, 25.0),
+                                    fontSize: cellValuePx,
                                     height: 1.46,
                                     color: cs.onSurface,
                                   ),
-                                  arabicFontSize:
-                                      (arabicPx * 0.88).clamp(17.5, 46.0),
                                   arabicColor: accent,
                                 ),
                               ),
@@ -1512,13 +1521,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                 child: TajweedMixedText(
                                   b.rows[i].rightValue.forLang(expLang),
                                   style: TextStyle(
-                                    fontSize:
-                                        (12.6 * bodyScale).clamp(11.6, 25.0),
+                                    fontSize: cellValuePx,
                                     height: 1.46,
                                     color: cs.onSurface,
                                   ),
-                                  arabicFontSize:
-                                      (arabicPx * 0.88).clamp(17.5, 46.0),
                                   arabicColor: cs.primary,
                                 ),
                               ),
@@ -1553,8 +1559,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                             b.rows[i].leftAr!,
                                             textAlign: TextAlign.right,
                                             style: GoogleFonts.amiri(
-                                              fontSize: (arabicPx * 0.9)
-                                                  .clamp(17.5, 48.0),
+                                              fontSize:
+                                                  AppTypography.opticalArabic(
+                                                cellValuePx,
+                                              ),
                                               fontWeight: FontWeight.w700,
                                               color: accent,
                                               height: 1.4,
@@ -1579,8 +1587,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                             b.rows[i].rightAr!,
                                             textAlign: TextAlign.right,
                                             style: GoogleFonts.amiri(
-                                              fontSize: (arabicPx * 0.9)
-                                                  .clamp(17.5, 48.0),
+                                              fontSize:
+                                                  AppTypography.opticalArabic(
+                                                cellValuePx,
+                                              ),
                                               fontWeight: FontWeight.w700,
                                               color: cs.primary,
                                               height: 1.4,
@@ -1603,8 +1613,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                                     b.rows[i].leftAr ?? b.rows[i].rightAr!,
                                     textAlign: TextAlign.right,
                                     style: GoogleFonts.amiri(
-                                      fontSize:
-                                          (arabicPx * 0.94).clamp(18.0, 50.0),
+                                      fontSize: AppTypography.opticalArabic(
+                                        cellValuePx,
+                                      ),
                                       fontWeight: FontWeight.w700,
                                       color: b.rows[i].leftAr != null
                                           ? accent
@@ -1638,11 +1649,10 @@ class _TtqBlockRenderer extends StatelessWidget {
             TajweedMixedText(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
+                fontSize: AppTypography.scaled(15.0, scale),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
-              arabicFontSize: (arabicPx * 0.92).clamp(18.5, 52.0),
               arabicColor: accent,
             ),
             const SizedBox(height: 12),
@@ -1653,8 +1663,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                 accent: accent,
                 expLang: expLang,
                 isDark: isDark,
-                bodyScale: bodyScale,
-                arabicPx: arabicPx,
+                scale: scale,
               ),
             ],
           ],
@@ -1676,11 +1685,10 @@ class _TtqBlockRenderer extends StatelessWidget {
             TajweedMixedText(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: (14.0 * bodyScale).clamp(13.0, 28.0),
+                fontSize: AppTypography.scaled(14.0, scale),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
-              arabicFontSize: (arabicPx * 0.9).clamp(18.0, 50.0),
               arabicColor: accent,
             ),
             const SizedBox(height: 10),
@@ -1692,7 +1700,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: (arabicPx * 0.92).clamp(18.0, 52.0),
+                    fontSize: AppTypography.opticalArabic(
+                      AppTypography.scaled(15.0, scale),
+                    ),
                     fontWeight: FontWeight.w700,
                     height: 1.7,
                     color: cs.onSurface,
@@ -1703,11 +1713,10 @@ class _TtqBlockRenderer extends StatelessWidget {
             TajweedMixedText(
               b.meaning.forLang(expLang),
               style: TextStyle(
-                fontSize: (12.8 * bodyScale).clamp(11.8, 25.0),
+                fontSize: AppTypography.scaled(12.8, scale),
                 height: 1.5,
                 color: cs.onSurfaceVariant,
               ),
-              arabicFontSize: (arabicPx * 0.9).clamp(18.0, 48.0),
               arabicColor: accent,
             ),
           ],
@@ -1717,7 +1726,9 @@ class _TtqBlockRenderer extends StatelessWidget {
 
     if (b is TtqAyahExamplesBlock) {
       final baseStyle = GoogleFonts.amiri(
-        fontSize: (arabicPx * 1.1).clamp(21.0, 62.0),
+        fontSize: AppTypography.opticalArabic(
+          AppTypography.scaled(17.5, scale),
+        ),
         height: 1.9,
         color: cs.onSurface,
       );
@@ -1734,11 +1745,10 @@ class _TtqBlockRenderer extends StatelessWidget {
             TajweedMixedText(
               b.title.forLang(expLang),
               style: TextStyle(
-                fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
+                fontSize: AppTypography.scaled(15.0, scale),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
-              arabicFontSize: (arabicPx * 0.92).clamp(18.5, 52.0),
               arabicColor: accent,
             ),
             const SizedBox(height: 12),
@@ -1762,7 +1772,7 @@ class _TtqBlockRenderer extends StatelessWidget {
               Text(
                 b.examples[i].surahRef.forLang(expLang),
                 style: TextStyle(
-                  fontSize: (12.2 * bodyScale).clamp(11.2, 24.0),
+                  fontSize: AppTypography.scaled(12.2, scale),
                   fontWeight: FontWeight.w700,
                   color: accent,
                 ),
@@ -1771,11 +1781,10 @@ class _TtqBlockRenderer extends StatelessWidget {
               TajweedMixedText(
                 b.examples[i].ruleNote.forLang(expLang),
                 style: TextStyle(
-                  fontSize: (12.8 * bodyScale).clamp(11.8, 25.0),
+                  fontSize: AppTypography.scaled(12.8, scale),
                   height: 1.48,
                   color: cs.onSurfaceVariant,
                 ),
-                arabicFontSize: (arabicPx * 0.9).clamp(18.0, 48.0),
                 arabicColor: accent,
               ),
             ],
@@ -1795,7 +1804,7 @@ class _TtqDiagramCard extends StatelessWidget {
   final AppStrings strings;
   final Color cardBg;
   final Color cardBorder;
-  final double bodyScale;
+  final double scale;
 
   const _TtqDiagramCard({
     required this.block,
@@ -1804,7 +1813,7 @@ class _TtqDiagramCard extends StatelessWidget {
     required this.strings,
     required this.cardBg,
     required this.cardBorder,
-    this.bodyScale = 1.0,
+    this.scale = 1.0,
   });
 
   void _openZoom(BuildContext context) {
@@ -1838,7 +1847,7 @@ class _TtqDiagramCard extends StatelessWidget {
                 child: TajweedMixedText(
                   block.title.forLang(expLang),
                   style: TextStyle(
-                    fontSize: (15.0 * bodyScale).clamp(13.5, 30.0),
+                    fontSize: AppTypography.scaled(15.0, scale),
                     fontWeight: FontWeight.w800,
                     color: accent,
                   ),
@@ -1881,7 +1890,7 @@ class _TtqDiagramCard extends StatelessWidget {
             strings.ttqTapDiagramHint,
             textAlign: TextAlign.end,
             style: TextStyle(
-              fontSize: (11.5 * bodyScale).clamp(10.5, 22.0),
+              fontSize: AppTypography.scaled(11.5, scale),
               fontWeight: FontWeight.w600,
               color: cs.onSurfaceVariant,
             ),
@@ -1890,7 +1899,7 @@ class _TtqDiagramCard extends StatelessWidget {
           TajweedMixedText(
             block.caption.forLang(expLang),
             style: TextStyle(
-              fontSize: (13.4 * bodyScale).clamp(12.2, 26.0),
+              fontSize: AppTypography.scaled(13.4, scale),
               height: 1.52,
               color: cs.onSurface,
             ),
@@ -1901,7 +1910,7 @@ class _TtqDiagramCard extends StatelessWidget {
             Text(
               strings.ttqDiagramLabelsTitle,
               style: TextStyle(
-                fontSize: (12.5 * bodyScale).clamp(11.5, 24.0),
+                fontSize: AppTypography.scaled(12.5, scale),
                 fontWeight: FontWeight.w800,
                 color: accent,
               ),
@@ -1916,7 +1925,7 @@ class _TtqDiagramCard extends StatelessWidget {
                     Text(
                       '• ',
                       style: TextStyle(
-                        fontSize: (13.0 * bodyScale).clamp(12.0, 25.0),
+                        fontSize: AppTypography.scaled(13.0, scale),
                         fontWeight: FontWeight.w800,
                         color: accent,
                       ),
@@ -1925,7 +1934,7 @@ class _TtqDiagramCard extends StatelessWidget {
                       child: TajweedMixedText(
                         label.forLang(expLang),
                         style: TextStyle(
-                          fontSize: (13.0 * bodyScale).clamp(12.0, 25.0),
+                          fontSize: AppTypography.scaled(13.0, scale),
                           height: 1.48,
                           color: cs.onSurface,
                         ),
@@ -1950,8 +1959,7 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
   final bool isDark;
   final Color cardBg;
   final Color cardBorder;
-  final double bodyScale;
-  final double arabicPx;
+  final double scale;
 
   const _TtqInteractiveLetterGrid({
     required this.block,
@@ -1961,8 +1969,7 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
     required this.isDark,
     required this.cardBg,
     required this.cardBorder,
-    this.bodyScale = 1.0,
-    this.arabicPx = 22.0,
+    this.scale = 1.0,
   });
 
   @override
@@ -1997,6 +2004,7 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
     final safeIndex = _selectedIndex.clamp(0, letters.length - 1);
     final selected = letters[safeIndex];
     final selectedColor = _toneColor(selected.tone, cs);
+    final s = widget.scale;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -2011,11 +2019,10 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
           TajweedMixedText(
             widget.block.title.forLang(widget.expLang),
             style: TextStyle(
-              fontSize: (15.0 * widget.bodyScale).clamp(13.5, 30.0),
+              fontSize: AppTypography.scaled(15.0, s),
               fontWeight: FontWeight.w800,
               color: widget.accent,
             ),
-            arabicFontSize: (widget.arabicPx * 0.92).clamp(18.5, 50.0),
             arabicColor: widget.accent,
           ),
           const SizedBox(height: 4),
@@ -2023,11 +2030,10 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
             widget.block.subtitle?.forLang(widget.expLang) ??
                 widget.strings.ttqTapLetterHint,
             style: TextStyle(
-              fontSize: (12.2 * widget.bodyScale).clamp(11.5, 24.0),
+              fontSize: AppTypography.scaled(12.2, s),
               color: cs.onSurfaceVariant,
               height: 1.4,
             ),
-            arabicFontSize: (widget.arabicPx * 0.88).clamp(17.5, 46.0),
             arabicColor: widget.accent,
           ),
           const SizedBox(height: 12),
@@ -2037,8 +2043,8 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: letters.length,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 56,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 56.0 * s.clamp(1.0, 1.85),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
                 childAspectRatio: 1,
@@ -2073,7 +2079,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                           child: Text(
                             entry.letterAr,
                             style: GoogleFonts.amiri(
-                              fontSize: 22,
+                              fontSize: AppTypography.opticalArabic(
+                                AppTypography.scaled(18.0, s),
+                              ),
                               fontWeight: FontWeight.w700,
                               color: toneColor,
                               height: 1.1,
@@ -2108,7 +2116,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                         selected.letterAr,
                         textDirection: TextDirection.rtl,
                         style: GoogleFonts.amiri(
-                          fontSize: (widget.arabicPx * 1.25).clamp(24.0, 64.0),
+                          fontSize: AppTypography.opticalArabic(
+                            AppTypography.scaled(22.0, s),
+                          ),
                           fontWeight: FontWeight.w700,
                           color: selectedColor,
                           height: 1.1,
@@ -2121,7 +2131,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                           textDirection: TextDirection.rtl,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: (widget.arabicPx * 0.85).clamp(17.0, 48.0),
+                            fontSize: AppTypography.opticalArabic(
+                              AppTypography.scaled(14.0, s),
+                            ),
                             fontWeight: FontWeight.w700,
                             color: cs.onSurface,
                           ),
@@ -2134,22 +2146,20 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                 TajweedMixedText(
                   selected.category.forLang(widget.expLang),
                   style: TextStyle(
-                    fontSize: (12.8 * widget.bodyScale).clamp(12.0, 26.0),
+                    fontSize: AppTypography.scaled(12.8, s),
                     fontWeight: FontWeight.w700,
                     color: selectedColor,
                   ),
-                  arabicFontSize: (widget.arabicPx * 0.88).clamp(17.5, 46.0),
                   arabicColor: selectedColor,
                 ),
                 const SizedBox(height: 8),
                 TajweedMixedText(
                   selected.note.forLang(widget.expLang),
                   style: TextStyle(
-                    fontSize: (13.2 * widget.bodyScale).clamp(12.2, 26.0),
+                    fontSize: AppTypography.scaled(13.2, s),
                     height: 1.5,
                     color: cs.onSurface,
                   ),
-                  arabicFontSize: (widget.arabicPx * 0.92).clamp(18.5, 50.0),
                   arabicColor: selectedColor,
                 ),
                 const SizedBox(height: 8),
@@ -2161,7 +2171,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                       selected.exampleAr,
                       textAlign: TextAlign.right,
                       style: GoogleFonts.amiri(
-                        fontSize: (widget.arabicPx * 0.95).clamp(19.0, 52.0),
+                        fontSize: AppTypography.opticalArabic(
+                          AppTypography.scaled(14.0, s),
+                        ),
                         fontWeight: FontWeight.w700,
                         color: selectedColor,
                       ),
@@ -2182,16 +2194,14 @@ class _TtqRuleItemTile extends StatelessWidget {
   final Color accent;
   final String expLang;
   final bool isDark;
-  final double bodyScale;
-  final double arabicPx;
+  final double scale;
 
   const _TtqRuleItemTile({
     required this.item,
     required this.accent,
     required this.expLang,
     required this.isDark,
-    this.bodyScale = 1.0,
-    this.arabicPx = 22.0,
+    this.scale = 1.0,
   });
 
   @override
@@ -2200,6 +2210,7 @@ class _TtqRuleItemTile extends StatelessWidget {
     final titleColor = item.isWarning
         ? (isDark ? const Color(0xFFFF8A80) : const Color(0xFFC62828))
         : cs.onSurface;
+    final double titlePx = AppTypography.scaled(14.2, scale);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2213,7 +2224,7 @@ class _TtqRuleItemTile extends StatelessWidget {
                 item.badgeAr!,
                 textAlign: TextAlign.right,
                 style: GoogleFonts.amiri(
-                  fontSize: (arabicPx * 0.85).clamp(17.0, 48.0),
+                  fontSize: AppTypography.opticalArabic(titlePx),
                   fontWeight: FontWeight.w700,
                   color: accent,
                 ),
@@ -2225,22 +2236,20 @@ class _TtqRuleItemTile extends StatelessWidget {
         TajweedMixedText(
           item.title.forLang(expLang),
           style: TextStyle(
-            fontSize: (14.2 * bodyScale).clamp(13.0, 28.0),
+            fontSize: titlePx,
             fontWeight: FontWeight.w800,
             color: titleColor,
           ),
-          arabicFontSize: (arabicPx * 0.92).clamp(18.5, 50.0),
           arabicColor: accent,
         ),
         const SizedBox(height: 6),
         TajweedMixedText(
           item.detail.forLang(expLang),
           style: TextStyle(
-            fontSize: (13.3 * bodyScale).clamp(12.2, 26.0),
+            fontSize: AppTypography.scaled(13.3, scale),
             height: 1.55,
             color: cs.onSurface,
           ),
-          arabicFontSize: (arabicPx * 0.95).clamp(18.5, 52.0),
           arabicColor: accent,
         ),
         if (item.examplesAr.isNotEmpty) ...[
@@ -2265,7 +2274,9 @@ class _TtqRuleItemTile extends StatelessWidget {
                       ex,
                       textDirection: TextDirection.rtl,
                       style: GoogleFonts.amiri(
-                        fontSize: (arabicPx * 0.9).clamp(18.0, 52.0),
+                        fontSize: AppTypography.opticalArabic(
+                          AppTypography.scaled(13.8, scale),
+                        ),
                         fontWeight: FontWeight.w700,
                         color: accent,
                       ),

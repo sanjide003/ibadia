@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/app_typography.dart';
 import '../data/asmaul_husna_data.dart';
 import '../models/recent_activity_model.dart';
 import '../providers/quran_providers.dart';
@@ -27,8 +28,6 @@ void showAsmaulHusnaDetailSheet(
   double? arabicFontSize,
   double? translationFontSize,
 }) {
-  final double resolvedArabic = arabicFontSize ?? 27.0;
-  final double resolvedTrans = translationFontSize ?? 15.0;
   final total = AsmaulHusnaCatalog.names.length;
   if (total == 0) return;
   int currentIdx = initialIndex.clamp(0, total - 1);
@@ -41,198 +40,214 @@ void showAsmaulHusnaDetailSheet(
     builder: (ctx) {
       return StatefulBuilder(
         builder: (sheetCtx, setSheetState) {
-          final item = AsmaulHusnaCatalog.names[currentIdx];
-          final cs = Theme.of(sheetCtx).colorScheme;
-          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
-          final accent = isDark ? AppBranding.accentGold : cs.primary;
+          return Consumer(
+            builder: (cCtx, ref, _) {
+              final settings = ref.watch(settingsProvider);
+              final double scale = AppTypography.unifiedScale(settings);
+              final double showcaseArabicPx = AppTypography.opticalArabic(
+                AppTypography.scaled(26.0, scale),
+              );
+              final double meaningPx = AppTypography.scaled(15.5, scale);
+              final double reflectionPx = AppTypography.scaled(15.0, scale);
+              final item = AsmaulHusnaCatalog.names[currentIdx];
+              final cs = Theme.of(cCtx).colorScheme;
+              final isDark = Theme.of(cCtx).brightness == Brightness.dark;
+              final accent = isDark ? AppBranding.accentGold : cs.primary;
 
-          return Directionality(
-            textDirection: strings.textDirection,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Tier 1: Full-width Header (Number + Transliteration)
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            item.number.toString().padLeft(2, '0'),
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: cs.primary,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              return Directionality(
+                textDirection: strings.textDirection,
+                child: NoTextScaling(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Tier 1: Full-width Header (Number + Transliteration)
+                        Row(
                           children: [
-                            Text(
-                              item.transliteration,
-                              style: const TextStyle(
-                                fontSize: 18.5,
-                                fontWeight: FontWeight.w800,
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color:
+                                    cs.primaryContainer.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  item.number.toString().padLeft(2, '0'),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.primary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
-                            Text(
-                              '${item.number} / $total',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.transliteration,
+                                    style: TextStyle(
+                                      fontSize:
+                                          AppTypography.scaled(18.5, scale),
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${item.number} / $total',
+                                    style: TextStyle(
+                                      fontSize:
+                                          AppTypography.scaled(12.0, scale),
+                                      color: cs.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures()
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Tier 2: Share & Copy Actions
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          final shareText =
-                              '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}\n\n${item.reflectionMl}';
-                          ExportService.shareText(
-                            shareText,
-                            subject: '${item.transliteration} (${item.arabic})',
-                          );
-                        },
-                        icon: const Icon(Icons.share_rounded, size: 17),
-                        label: Text(strings.share),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          final copyText =
-                              '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}\n\n${item.reflectionMl}';
-                          Clipboard.setData(ClipboardData(text: copyText));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(strings.copiedNameNotice),
-                              duration: const Duration(seconds: 1),
+                        const SizedBox(height: 10),
+                        // Tier 2: Share & Copy Actions
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                final shareText =
+                                    '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}\n\n${item.reflectionMl}';
+                                ExportService.shareText(
+                                  shareText,
+                                  subject:
+                                      '${item.transliteration} (${item.arabic})',
+                                );
+                              },
+                              icon: const Icon(Icons.share_rounded, size: 17),
+                              label: Text(strings.share),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.copy_rounded, size: 17),
-                        label: Text(strings.copyLabel),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Calligraphy Showcase Card
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 22,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: NoTextScaling(
-                      child: Text(
-                        item.arabic,
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.amiri(
-                          fontSize: (resolvedArabic * 1.55).clamp(32.0, 82.0),
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                          color: accent,
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                final copyText =
+                                    '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}\n\n${item.reflectionMl}';
+                                Clipboard.setData(
+                                    ClipboardData(text: copyText));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(strings.copiedNameNotice),
+                                    duration: const Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy_rounded, size: 17),
+                              label: Text(strings.copyLabel),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                  if (appLanguage != 'ar') ...[
-                    // Malayalam Meaning Card
-                    _MeaningDetailBlock(
-                      label: strings.meaningMalayalamLabel,
-                      value: item.malayalamMeaning,
-                      cs: cs,
-                      highlight: true,
-                      valueFontSize: resolvedTrans + 1.0,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-
-                  // Arabic Explanation Card
-                  _MeaningDetailBlock(
-                    label: strings.meaningArabicLabel,
-                    value: item.arabicMeaning,
-                    cs: cs,
-                    highlight: appLanguage == 'ar',
-                    isRtl: true,
-                    valueFontSize: resolvedTrans + 3.0,
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Reflection Block (Malayalam)
-                  if (appLanguage != 'ar')
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color:
-                            cs.surfaceContainerHighest.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: cs.outlineVariant.withValues(alpha: 0.45),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.reflectionLabel,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
+                        // Calligraphy Showcase Card
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 22,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.primaryContainer.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.3),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          NoTextScaling(
-                            child: Text(
-                              item.reflectionMl,
-                              style: TextStyle(
-                                fontSize: resolvedTrans,
-                                height: 1.5,
-                                fontWeight: FontWeight.w500,
+                          alignment: Alignment.center,
+                          child: Text(
+                            item.arabic,
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.amiri(
+                              fontSize: showcaseArabicPx,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        if (appLanguage != 'ar') ...[
+                          // Malayalam Meaning Card
+                          _MeaningDetailBlock(
+                            label: strings.meaningMalayalamLabel,
+                            value: item.malayalamMeaning,
+                            cs: cs,
+                            highlight: true,
+                            valueFontSize: meaningPx,
+                            scale: scale,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+
+                        // Arabic Explanation Card (1:1 visual parity with Malayalam Meaning)
+                        _MeaningDetailBlock(
+                          label: strings.meaningArabicLabel,
+                          value: item.arabicMeaning,
+                          cs: cs,
+                          highlight: appLanguage == 'ar',
+                          isRtl: true,
+                          valueFontSize:
+                              AppTypography.opticalArabic(meaningPx),
+                          scale: scale,
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Reflection Block (Malayalam)
+                        if (appLanguage != 'ar')
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest
+                                  .withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: cs.outlineVariant.withValues(alpha: 0.45),
                               ),
                             ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.reflectionLabel,
+                                  style: TextStyle(
+                                    fontSize: AppTypography.scaled(11.5, scale),
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  item.reflectionMl,
+                                  style: TextStyle(
+                                    fontSize: reflectionPx,
+                                    height: 1.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 18),
+                        const SizedBox(height: 18),
 
                   // Prev / Next Controls
                   Row(
@@ -285,9 +300,12 @@ void showAsmaulHusnaDetailSheet(
                 ],
               ),
             ),
-          );
-        },
-      );
+                  ),
+                );
+              },
+            );
+          },
+        );
     },
   );
 }
@@ -299,6 +317,7 @@ class _MeaningDetailBlock extends StatelessWidget {
   final bool highlight;
   final bool isRtl;
   final double valueFontSize;
+  final double scale;
 
   const _MeaningDetailBlock({
     required this.label,
@@ -307,6 +326,7 @@ class _MeaningDetailBlock extends StatelessWidget {
     this.highlight = false,
     this.isRtl = false,
     this.valueFontSize = 15.0,
+    this.scale = 1.0,
   });
 
   @override
@@ -333,7 +353,7 @@ class _MeaningDetailBlock extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppTypography.scaled(11.5, scale),
                 fontWeight: FontWeight.w700,
                 color: highlight ? cs.primary : cs.onSurfaceVariant,
               ),
@@ -342,25 +362,23 @@ class _MeaningDetailBlock extends StatelessWidget {
           const SizedBox(height: 4),
           SizedBox(
             width: double.infinity,
-            child: NoTextScaling(
-              child: Text(
-                value,
-                textDirection: isRtl ? TextDirection.rtl : null,
-                textAlign: isRtl ? TextAlign.right : TextAlign.start,
-                style: isRtl
-                    ? GoogleFonts.amiri(
-                        fontSize: valueFontSize,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
-                        height: 1.45,
-                      )
-                    : TextStyle(
-                        fontSize: valueFontSize,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
-                        height: 1.35,
-                      ),
-              ),
+            child: Text(
+              value,
+              textDirection: isRtl ? TextDirection.rtl : null,
+              textAlign: isRtl ? TextAlign.right : TextAlign.start,
+              style: isRtl
+                  ? GoogleFonts.amiri(
+                      fontSize: valueFontSize,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                      height: 1.45,
+                    )
+                  : TextStyle(
+                      fontSize: valueFontSize,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                      height: 1.35,
+                    ),
             ),
           ),
         ],
@@ -437,8 +455,9 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
       tvModeEnabled: settings.tvModeEnabled,
       normalMaxWidth: 1040,
     );
-    final double arabicCardSize = settings.arabicFontSize;
-    final double transCardSize = settings.translationFontSize;
+    final double scale = AppTypography.unifiedScale(settings);
+    final double gridArabicPx =
+        AppTypography.opticalArabic(AppTypography.scaled(18.0, scale));
     final String viewMode = settings.names99ViewMode;
 
     final trimmed = _query.trim().toLowerCase();
@@ -625,8 +644,6 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                   strings: t,
                                   appLanguage: settings.appLanguage,
                                   onNavigateName: _recordNameActivity,
-                                  arabicFontSize: arabicCardSize,
-                                  translationFontSize: transCardSize,
                                 );
                               },
                               child: Container(
@@ -672,7 +689,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                               textAlign: TextAlign.center,
                                               maxLines: 1,
                                               style: GoogleFonts.amiri(
-                                                fontSize: arabicCardSize,
+                                                fontSize: gridArabicPx,
                                                 fontWeight: FontWeight.w700,
                                                 height: 1.25,
                                                 color: accent,
@@ -709,8 +726,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                   isDark: isDark,
                                   cardBg: palette.cardBg,
                                   cardBorder: palette.cardBorder,
-                                  arabicFontSize: arabicCardSize,
-                                  translationFontSize: transCardSize,
+                                  scale: scale,
                                   onTap: () {
                                     _recordNameActivity(item);
                                     showAsmaulHusnaDetailSheet(
@@ -719,8 +735,6 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                       strings: t,
                                       appLanguage: settings.appLanguage,
                                       onNavigateName: _recordNameActivity,
-                                      arabicFontSize: arabicCardSize,
-                                      translationFontSize: transCardSize,
                                     );
                                   },
                                 ),
@@ -729,10 +743,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                           );
                         }
 
-                        final double multiColExtent = 112.0 +
-                            48.0 * settings.tvFontScale.clamp(0.85, 2.2) +
-                            math.max(0.0, arabicCardSize - 25.0) * 0.7 +
-                            math.max(0.0, transCardSize - 15.0) * 1.1;
+                        final double multiColExtent = 60.0 + 132.0 * scale;
 
                         return GridView.builder(
                           padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
@@ -753,8 +764,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                               isDark: isDark,
                               cardBg: palette.cardBg,
                               cardBorder: palette.cardBorder,
-                              arabicFontSize: arabicCardSize,
-                              translationFontSize: transCardSize,
+                              scale: scale,
                               onTap: () {
                                 _recordNameActivity(item);
                                 showAsmaulHusnaDetailSheet(
@@ -763,8 +773,6 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                   strings: t,
                                   appLanguage: settings.appLanguage,
                                   onNavigateName: _recordNameActivity,
-                                  arabicFontSize: arabicCardSize,
-                                  translationFontSize: transCardSize,
                                 );
                               },
                             );
@@ -785,8 +793,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
   final bool isDark;
   final Color cardBg;
   final Color cardBorder;
-  final double arabicFontSize;
-  final double translationFontSize;
+  final double scale;
   final VoidCallback onTap;
 
   const _AsmaulHusnaCard({
@@ -796,8 +803,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
     required this.isDark,
     required this.cardBg,
     required this.cardBorder,
-    this.arabicFontSize = 27.0,
-    this.translationFontSize = 15.0,
+    this.scale = 1.0,
     required this.onTap,
   });
 
@@ -806,6 +812,11 @@ class _AsmaulHusnaCard extends StatelessWidget {
     final accent = isDark ? AppBranding.accentGold : cs.primary;
     final shareAndCopyText =
         '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}';
+    final double meaningPx = AppTypography.scaled(14.5, scale);
+    final double translitPx = AppTypography.scaled(13.0, scale);
+    final double arMeaningPx = AppTypography.opticalArabic(
+      AppTypography.scaled(13.5, scale),
+    );
 
     return Material(
       color: cardBg,
@@ -813,139 +824,136 @@ class _AsmaulHusnaCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cardBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Tier 1: Number badge + Arabic Top-Right stacked above Malayalam & Transliteration
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        item.number.toString().padLeft(2, '0'),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: cs.primary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+        child: NoTextScaling(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Tier 1: Number badge + Arabic Top-Right stacked above Malayalam & Transliteration
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          item.number.toString().padLeft(2, '0'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: NoTextScaling(
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Directionality(
+                            textDirection: TextDirection.rtl,
                             child: Text(
                               item.arabic,
                               textAlign: TextAlign.right,
                               style: GoogleFonts.amiri(
-                                fontSize: arabicFontSize,
+                                fontSize:
+                                    AppTypography.opticalArabic(meaningPx),
                                 fontWeight: FontWeight.w700,
                                 height: 1.25,
                                 color: accent,
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                        NoTextScaling(
-                          child: Text(
+                          const SizedBox(height: 3),
+                          Text(
                             item.malayalamMeaning,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize:
-                                  (translationFontSize - 0.5).clamp(12.5, 28.0),
+                              fontSize: meaningPx,
                               fontWeight: FontWeight.w700,
                               color: cs.onSurface,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.transliteration,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
+                          const SizedBox(height: 2),
+                          Text(
+                            item.transliteration,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: translitPx,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              NoTextScaling(
-                child: Text(
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
                   item.arabicMeaning,
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.amiri(
-                    fontSize: translationFontSize,
+                    fontSize: arMeaningPx,
                     color: cs.onSurfaceVariant,
                     height: 1.3,
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              // Tier 2: Share & Copy action bar
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  _AsmaCardActionBtn(
-                    icon: Icons.share_rounded,
-                    label: strings.share,
-                    color: accent,
-                    borderColor: cardBorder,
-                    onTap: () => ExportService.shareText(
-                      shareAndCopyText,
-                      subject: '${item.transliteration} (${item.arabic})',
+                const SizedBox(height: 8),
+                // Tier 2: Share & Copy action bar
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _AsmaCardActionBtn(
+                      icon: Icons.share_rounded,
+                      label: strings.share,
+                      color: accent,
+                      borderColor: cardBorder,
+                      onTap: () => ExportService.shareText(
+                        shareAndCopyText,
+                        subject: '${item.transliteration} (${item.arabic})',
+                      ),
                     ),
-                  ),
-                  _AsmaCardActionBtn(
-                    icon: Icons.copy_rounded,
-                    label: strings.copyLabel,
-                    color: cs.onSurfaceVariant,
-                    borderColor: cardBorder,
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: shareAndCopyText));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(strings.copiedNameNotice),
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ],
+                    _AsmaCardActionBtn(
+                      icon: Icons.copy_rounded,
+                      label: strings.copyLabel,
+                      color: cs.onSurfaceVariant,
+                      borderColor: cardBorder,
+                      onTap: () {
+                        Clipboard.setData(
+                            ClipboardData(text: shareAndCopyText));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(strings.copiedNameNotice),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

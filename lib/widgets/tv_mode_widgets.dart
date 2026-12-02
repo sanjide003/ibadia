@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/theme/app_typography.dart';
 import '../providers/quran_providers.dart';
 import '../services/web_platform_bridge.dart';
 import 'web_pwa_widgets.dart';
@@ -62,11 +63,6 @@ Future<void> toggleTvMode(
   await applyTvModePlatformState(next);
 
   await ref.read(settingsProvider.notifier).updateWith((cur) {
-    // Boost default font sizes gently on first TV entry if still at small phone defaults
-    final double nextArabic =
-        next && cur.arabicFontSize < 34.0 ? 38.0 : cur.arabicFontSize;
-    final double nextTrans =
-        next && cur.translationFontSize < 19.0 ? 20.0 : cur.translationFontSize;
     final double nextTextScale;
     if (next && cur.tvFontScale < 1.25) {
       nextTextScale = 1.35;
@@ -75,10 +71,12 @@ Future<void> toggleTvMode(
     } else {
       nextTextScale = cur.tvFontScale;
     }
-    return cur.copyWith(
+    final synced = AppTypography.withLockedTranslationSize(
+      cur,
+      cur.translationFontSize,
+    );
+    return synced.copyWith(
       tvModeEnabled: next,
-      arabicFontSize: nextArabic,
-      translationFontSize: nextTrans,
       tvFontScale: nextTextScale,
     );
   });
@@ -106,17 +104,10 @@ double responsivePageHorizontalPadding(
   return diff > minPad ? diff : minPad;
 }
 
-/// Steps Arabic, body/translation, and display scale fonts proportionally.
+/// Steps Arabic and body/translation fonts proportionally at a locked ratio.
 void stepAppFontSize(WidgetRef ref, int delta) {
   final notifier = ref.read(settingsProvider.notifier);
-  notifier.updateWith(
-    (s) => s.copyWith(
-      arabicFontSize: (s.arabicFontSize + delta * 2.0).clamp(20.0, 72.0),
-      translationFontSize:
-          (s.translationFontSize + delta * 1.0).clamp(13.0, 34.0),
-      tvFontScale: (s.tvFontScale + delta * 0.05).clamp(0.85, 2.2),
-    ),
-  );
+  notifier.updateWith((s) => AppTypography.stepProportional(s, delta));
 }
 
 /// Optional top-bar Previous / Next page stepper used when TV Mode is active.
@@ -151,12 +142,8 @@ class AppBarFontSizeControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final t = ref.watch(stringsProvider);
-    final bool canDecrease = settings.arabicFontSize > 20.0 ||
-        settings.translationFontSize > 13.0 ||
-        settings.tvFontScale > 0.85;
-    final bool canIncrease = settings.arabicFontSize < 72.0 ||
-        settings.translationFontSize < 34.0 ||
-        settings.tvFontScale < 2.2;
+    final bool canDecrease = AppTypography.canStepDown(settings);
+    final bool canIncrease = AppTypography.canStepUp(settings);
     final Color chipBg =
         backgroundColor ?? foregroundColor.withValues(alpha: 0.14);
 
@@ -367,41 +354,41 @@ class TvHeaderControlsInline extends ConsumerWidget {
 
             const SizedBox(width: 6),
 
-            // Arabic Font Size Quick Stepper
+            // Arabic Font Size Quick Stepper (locked proportionally with translation)
             _HeaderTvStepperChip(
               label: t.tvArabicShort,
               valueLabel: '${settings.arabicFontSize.round()}',
-              onDecrease: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  arabicFontSize: (s.arabicFontSize - 2.0).clamp(20.0, 72.0),
-                ),
-              ),
-              onIncrease: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  arabicFontSize: (s.arabicFontSize + 2.0).clamp(20.0, 72.0),
-                ),
-              ),
+              onDecrease: AppTypography.canStepDown(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, -1),
+                      )
+                  : null,
+              onIncrease: AppTypography.canStepUp(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, 1),
+                      )
+                  : null,
             ),
             const SizedBox(width: 6),
 
-            // TV Display Text Scale Quick Stepper
+            // TV Display Text Scale Quick Stepper (preserves locked Arabic:Translation ratio)
             _HeaderTvStepperChip(
               label: t.tvTextShort,
               valueLabel: '${settings.tvFontScale.toStringAsFixed(2)}x',
-              onDecrease: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
-                  translationFontSize:
-                      (s.translationFontSize - 1.0).clamp(13.0, 34.0),
-                ),
-              ),
-              onIncrease: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
-                  translationFontSize:
-                      (s.translationFontSize + 1.0).clamp(13.0, 34.0),
-                ),
-              ),
+              onDecrease: settings.tvFontScale > 0.851
+                  ? () => notifier.updateWith(
+                        (s) => s.copyWith(
+                          tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
+                        ),
+                      )
+                  : null,
+              onIncrease: settings.tvFontScale < 2.199
+                  ? () => notifier.updateWith(
+                        (s) => s.copyWith(
+                          tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
+                        ),
+                      )
+                  : null,
             ),
 
             if (onOpenSettings != null) ...[
@@ -628,8 +615,8 @@ class _HeaderTvQuickFontChip extends StatelessWidget {
 class _HeaderTvStepperChip extends StatelessWidget {
   final String label;
   final String valueLabel;
-  final VoidCallback onDecrease;
-  final VoidCallback onIncrease;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onIncrease;
 
   const _HeaderTvStepperChip({
     required this.label,
@@ -664,9 +651,15 @@ class _HeaderTvStepperChip extends StatelessWidget {
           InkWell(
             borderRadius: BorderRadius.circular(6),
             onTap: onDecrease,
-            child: const Padding(
-              padding: EdgeInsets.all(3),
-              child: Icon(Icons.remove_rounded, size: 15, color: Colors.white),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Icon(
+                Icons.remove_rounded,
+                size: 15,
+                color: onDecrease == null
+                    ? Colors.white.withValues(alpha: 0.35)
+                    : Colors.white,
+              ),
             ),
           ),
           Padding(
@@ -684,9 +677,15 @@ class _HeaderTvStepperChip extends StatelessWidget {
           InkWell(
             borderRadius: BorderRadius.circular(6),
             onTap: onIncrease,
-            child: const Padding(
-              padding: EdgeInsets.all(3),
-              child: Icon(Icons.add_rounded, size: 15, color: Colors.white),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Icon(
+                Icons.add_rounded,
+                size: 15,
+                color: onIncrease == null
+                    ? Colors.white.withValues(alpha: 0.35)
+                    : Colors.white,
+              ),
             ),
           ),
         ],
@@ -808,7 +807,7 @@ class TvDisplaySettingsSection extends ConsumerWidget {
 
         const SizedBox(height: 6),
 
-        // Arabic Font Size (20 - 72)
+        // Arabic Font Size (21.6 - 72, ratio-locked with Translation Font Size)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -837,37 +836,41 @@ class TvDisplaySettingsSection extends ConsumerWidget {
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.remove_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  arabicFontSize: (s.arabicFontSize - 2.0).clamp(20.0, 72.0),
-                ),
-              ),
+              onPressed: AppTypography.canStepDown(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, -1),
+                      )
+                  : null,
             ),
             Expanded(
               child: Slider(
-                min: 20,
-                max: 72,
-                divisions: 52,
-                value: settings.arabicFontSize.clamp(20.0, 72.0),
-                onChanged: (v) =>
-                    notifier.updateWith((s) => s.copyWith(arabicFontSize: v)),
+                min: AppTypography.minArabicFontSize,
+                max: AppTypography.maxArabicFontSize,
+                divisions: 56,
+                value: settings.arabicFontSize.clamp(
+                  AppTypography.minArabicFontSize,
+                  AppTypography.maxArabicFontSize,
+                ),
+                onChanged: (v) => notifier.updateWith(
+                  (s) => AppTypography.withLockedArabicSize(s, v),
+                ),
               ),
             ),
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.add_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  arabicFontSize: (s.arabicFontSize + 2.0).clamp(20.0, 72.0),
-                ),
-              ),
+              onPressed: AppTypography.canStepUp(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, 1),
+                      )
+                  : null,
             ),
           ],
         ),
 
         const SizedBox(height: 6),
 
-        // Translation / Meaning Font Size (13 - 34)
+        // Translation / Meaning Font Size (12 - 40, ratio-locked with Arabic Font Size)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -896,33 +899,34 @@ class TvDisplaySettingsSection extends ConsumerWidget {
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.remove_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  translationFontSize:
-                      (s.translationFontSize - 1.0).clamp(13.0, 34.0),
-                ),
-              ),
+              onPressed: AppTypography.canStepDown(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, -1),
+                      )
+                  : null,
             ),
             Expanded(
               child: Slider(
-                min: 13,
-                max: 34,
-                divisions: 21,
-                value: settings.translationFontSize.clamp(13.0, 34.0),
+                min: AppTypography.minTranslationFontSize,
+                max: AppTypography.maxTranslationFontSize,
+                divisions: 56,
+                value: settings.translationFontSize.clamp(
+                  AppTypography.minTranslationFontSize,
+                  AppTypography.maxTranslationFontSize,
+                ),
                 onChanged: (v) => notifier.updateWith(
-                  (s) => s.copyWith(translationFontSize: v),
+                  (s) => AppTypography.withLockedTranslationSize(s, v),
                 ),
               ),
             ),
             IconButton.filledTonal(
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.add_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  translationFontSize:
-                      (s.translationFontSize + 1.0).clamp(13.0, 34.0),
-                ),
-              ),
+              onPressed: AppTypography.canStepUp(settings)
+                  ? () => notifier.updateWith(
+                        (s) => AppTypography.stepProportional(s, 1),
+                      )
+                  : null,
             ),
           ],
         ),
