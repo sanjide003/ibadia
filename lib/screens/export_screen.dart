@@ -956,48 +956,73 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
               },
             ),
             bottomNavigationBar: Material(
-              elevation: 8,
+              elevation: 4,
               color: cs.surface,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 48,
-                          child: FilledButton.icon(
-                            onPressed:
-                                _isExporting ? null : () => _runExport(share: false),
-                            icon: const Icon(Icons.download_rounded),
-                            label: Text(
-                              t.download,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: cs.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                              ),
+                              onPressed: _isExporting
+                                  ? null
+                                  : () => _runExport(share: false),
+                              icon: const Icon(Icons.download_rounded, size: 19),
+                              label: Text(
+                                t.download,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SizedBox(
-                          height: 48,
-                          child: FilledButton.tonalIcon(
-                            onPressed:
-                                _isExporting ? null : () => _runExport(share: true),
-                            icon: const Icon(Icons.share_rounded),
-                            label: Text(
-                              t.share,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                              ),
+                              onPressed: _isExporting
+                                  ? null
+                                  : () => _runExport(share: true),
+                              icon: const Icon(Icons.share_rounded, size: 19),
+                              label: Text(
+                                t.share,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

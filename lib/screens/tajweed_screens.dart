@@ -633,78 +633,117 @@ class _TajweedBriefGuideChapterScreenState
         ),
         bottomNavigationBar: settings.tvModeEnabled
             ? null
-            : SafeArea(
-                top: false,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: pal.cardBg,
-                    border: Border(top: BorderSide(color: pal.cardBorder)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: !hasPrev
-                            ? OutlinedButton.icon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(Icons.list_rounded, size: 18),
-                                label: Text(
-                                  t.previousLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+            : Material(
+                color: pal.cardBg,
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: pal.cardBg,
+                      border: Border(top: BorderSide(color: pal.cardBorder)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: !hasPrev
+                              ? OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: const Icon(Icons.list_rounded, size: 18),
+                                  label: Text(
+                                    t.previousLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => _stepTo(_currentIndex - 1),
+                                  icon: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    t.previousLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              )
-                            : OutlinedButton.icon(
-                                onPressed: () => _stepTo(_currentIndex - 1),
-                                icon: const Icon(
-                                  Icons.chevron_left_rounded,
-                                  size: 19,
-                                ),
-                                label: Text(
-                                  t.previousLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '${_currentIndex + 1}/${chapters.length}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: cs.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: !hasNext
-                            ? FilledButton.icon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon:
-                                    const Icon(Icons.check_rounded, size: 18),
-                                label: Text(
-                                  t.nextLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 10),
+                        Text(
+                          '${_currentIndex + 1}/${chapters.length}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: !hasNext
+                              ? FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon:
+                                      const Icon(Icons.check_rounded, size: 18),
+                                  label: Text(
+                                    t.nextLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => _stepTo(_currentIndex + 1),
+                                  icon: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    t.nextLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              )
-                            : FilledButton.icon(
-                                onPressed: () => _stepTo(_currentIndex + 1),
-                                icon: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 19,
-                                ),
-                                label: Text(
-                                  t.nextLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1194,76 +1233,115 @@ class TtqLessonScreen extends ConsumerWidget {
         ),
         bottomNavigationBar: settings.tvModeEnabled
             ? null
-            : SafeArea(
-                top: false,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: pal.cardBg,
-                    border: Border(top: BorderSide(color: pal.cardBorder)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: prevLesson == null
-                            ? OutlinedButton.icon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(Icons.list_rounded, size: 18),
-                                label: Text(
-                                  t.ttqBackToCourse,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+            : Material(
+                color: pal.cardBg,
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: pal.cardBg,
+                      border: Border(top: BorderSide(color: pal.cardBorder)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: prevLesson == null
+                              ? OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: const Icon(Icons.list_rounded, size: 18),
+                                  label: Text(
+                                    t.ttqBackToCourse,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => openSibling(prevLesson),
+                                  icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 19),
+                                  label: Text(
+                                    t.ttqPreviousLesson,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              )
-                            : OutlinedButton.icon(
-                                onPressed: () => openSibling(prevLesson),
-                                icon: const Icon(
-                                    Icons.chevron_left_rounded,
-                                    size: 19),
-                                label: Text(
-                                  t.ttqPreviousLesson,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '${lesson.lessonNumber}/${lessons.length}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: cs.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: nextLesson == null
-                            ? FilledButton.icon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon:
-                                    const Icon(Icons.check_rounded, size: 18),
-                                label: Text(
-                                  t.ttqBackToCourse,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 10),
+                        Text(
+                          '${lesson.lessonNumber}/${lessons.length}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: nextLesson == null
+                              ? FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon:
+                                      const Icon(Icons.check_rounded, size: 18),
+                                  label: Text(
+                                    t.ttqBackToCourse,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )
+                              : FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => openSibling(nextLesson),
+                                  icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 19),
+                                  label: Text(
+                                    t.ttqNextLesson,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              )
-                            : FilledButton.icon(
-                                onPressed: () => openSibling(nextLesson),
-                                icon: const Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 19),
-                                label: Text(
-                                  t.ttqNextLesson,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

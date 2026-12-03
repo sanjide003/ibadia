@@ -816,74 +816,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           ],
         ),
-        bottomNavigationBar: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(
-              settings.tvFontScale.clamp(0.85, 1.1),
+        bottomNavigationBar: _CompactBottomNavBar(
+          selectedIndex: _tabIndex.clamp(0, 2),
+          textScale: settings.tvFontScale.clamp(0.85, 1.1),
+          backgroundColor: cardBg,
+          borderColor: cardBorder,
+          cs: cs,
+          isDark: isDark,
+          onDestinationSelected: (i) {
+            setState(() => _tabIndex = i);
+            _persistHomeState(forceHomeActive: true);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _applyPendingHomeScrollOffsets();
+            });
+          },
+          destinations: [
+            _CompactNavDestination(
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home_rounded,
+              label: t.homeTab,
             ),
-          ),
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              height: 56,
-              iconTheme: WidgetStateProperty.all(
-                const IconThemeData(size: 21),
-              ),
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                final selected = states.contains(WidgetState.selected);
-                return TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  height: 1.05,
-                );
-              }),
+            _CompactNavDestination(
+              icon: Icons.auto_stories_outlined,
+              selectedIcon: Icons.auto_stories_rounded,
+              label: t.quranTab,
             ),
-            child: NavigationBar(
-              height: 56,
-              selectedIndex: _tabIndex.clamp(0, 2),
-              onDestinationSelected: (i) {
-                setState(() => _tabIndex = i);
-                _persistHomeState(forceHomeActive: true);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  _applyPendingHomeScrollOffsets();
-                });
-              },
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.home_outlined),
-                  selectedIcon: const Icon(Icons.home_rounded),
-                  label: t.homeTab,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.auto_stories_outlined),
-                  selectedIcon: const Icon(Icons.auto_stories_rounded),
-                  label: t.quranTab,
-                ),
-                NavigationDestination(
-                  icon: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const Icon(Icons.settings_outlined),
-                      if (updateState.updateAvailable)
-                        Positioned(
-                          right: -2,
-                          top: -2,
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: AppBranding.accentGold,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  selectedIcon: const Icon(Icons.settings_rounded),
-                  label: t.settingsTab,
-                ),
-              ],
+            _CompactNavDestination(
+              icon: Icons.settings_outlined,
+              selectedIcon: Icons.settings_rounded,
+              label: t.settingsTab,
+              showBadge: updateState.updateAvailable,
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -2270,6 +2234,155 @@ class _HeaderIconTab extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactNavDestination {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool showBadge;
+
+  const _CompactNavDestination({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    this.showBadge = false,
+  });
+}
+
+class _CompactBottomNavBar extends StatelessWidget {
+  final int selectedIndex;
+  final double textScale;
+  final Color backgroundColor;
+  final Color borderColor;
+  final ColorScheme cs;
+  final bool isDark;
+  final ValueChanged<int> onDestinationSelected;
+  final List<_CompactNavDestination> destinations;
+
+  const _CompactBottomNavBar({
+    required this.selectedIndex,
+    required this.textScale,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.cs,
+    required this.isDark,
+    required this.onDestinationSelected,
+    required this.destinations,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color activeIndicatorColor = isDark
+        ? cs.primary.withValues(alpha: 0.22)
+        : cs.primary.withValues(alpha: 0.12);
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: Material(
+        color: backgroundColor,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: borderColor, width: 1)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  for (int i = 0; i < destinations.length; i++)
+                    Expanded(
+                      child: _buildTabItem(
+                        index: i,
+                        item: destinations[i],
+                        selected: i == selectedIndex,
+                        activeIndicatorColor: activeIndicatorColor,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabItem({
+    required int index,
+    required _CompactNavDestination item,
+    required bool selected,
+    required Color activeIndicatorColor,
+  }) {
+    final Color fgColor = selected ? cs.primary : cs.onSurfaceVariant;
+    final Widget iconWidget = Icon(
+      selected ? item.selectedIcon : item.icon,
+      size: 21,
+      color: fgColor,
+    );
+
+    return InkWell(
+      onTap: () => onDestinationSelected(index),
+      splashColor: cs.primary.withValues(alpha: 0.08),
+      highlightColor: cs.primary.withValues(alpha: 0.04),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              width: 48,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? activeIndicatorColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: item.showBadge
+                  ? Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        iconWidget,
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 7.5,
+                            height: 7.5,
+                            decoration: const BoxDecoration(
+                              color: AppBranding.accentGold,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : iconWidget,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.05,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: fgColor,
+              ),
+            ),
+          ],
         ),
       ),
     );
