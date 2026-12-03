@@ -1031,15 +1031,16 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     }
 
     if (hitIdx != null) {
+      final int tappedIdx = hitIdx;
       if (_mode == _WhiteboardMode.eraser) {
-        _deleteLineAt(hitIdx);
+        _deleteLineAt(tappedIdx);
       } else {
         setState(() {
-          if (_selectedLineIndex == hitIdx) {
+          if (_selectedLineIndex == tappedIdx) {
             _selectedLineIndex = null;
           } else {
-            _selectedLineIndex = hitIdx;
-            _selectedFontSize = _lines[hitIdx].displayFontSize;
+            _selectedLineIndex = tappedIdx;
+            _selectedFontSize = _lines[tappedIdx].displayFontSize;
           }
         });
       }
