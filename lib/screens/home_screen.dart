@@ -1642,13 +1642,14 @@ class _StandaloneFeatureScreenState
       case 'ibadah_niyyah':
         return t.actionNiyyah;
       case 'ibadah_salah':
-        return t.actionSalahGuide;
+        return t.salahHubCardTitle;
       case 'ibadah_rawatib':
         return t.actionRawatibSurahs;
       case 'ibadah_mayyith':
         return t.actionMayyithGuide;
+      case 'ibadah_hub':
       case 'ibadah_guide':
-        return t.ibadahGuideTitle;
+        return t.actionSalahGuide;
       default:
         return t.appTitle;
     }
@@ -1666,6 +1667,7 @@ class _StandaloneFeatureScreenState
       case 'ibadah_salah':
       case 'ibadah_rawatib':
       case 'ibadah_mayyith':
+      case 'ibadah_hub':
       case 'ibadah_guide':
         return SettingsScope.ibadah;
       case 'adhkar':
@@ -1723,6 +1725,21 @@ class _StandaloneFeatureScreenState
       case 'export':
         body = const ExportScreen(showHeader: false);
         break;
+      case 'ibadah_hub':
+      case 'ibadah_guide':
+        body = SalahHubView(
+          onOpenFeature: (subId) async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StandaloneFeatureScreen(
+                  featureId: subId,
+                  onOpenSurah: widget.onOpenSurah,
+                ),
+              ),
+            );
+          },
+        );
+        break;
       case 'ibadah_niyyah':
         body = IbadahGuideScreen(
           section: IbadahSection.niyyah,
@@ -1730,7 +1747,6 @@ class _StandaloneFeatureScreenState
         );
         break;
       case 'ibadah_salah':
-      case 'ibadah_guide':
         body = IbadahGuideScreen(
           section: IbadahSection.salah,
           onOpenSurah: (surahNo) => widget.onOpenSurah(surahNo),

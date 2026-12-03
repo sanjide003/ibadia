@@ -142,8 +142,18 @@ class AppStrings {
         'ستظهر السور والميزات التي تفتحها مؤخراً هنا تلقائياً.',
       );
   String get clearHistoryLabel => _p('Clear', 'മായ്ക്കുക', 'مسح');
-    String get quickActionsTitle => _p('Features & Tools', 'ഫീച്ചറുകളും ടൂളുകളും', 'الأدوات والميزات');
+  String get quickActionsTitle => _p('Features & Tools', 'ഫീച്ചറുകളും ടൂളുകളും', 'الأدوات والميزات');
   String get categoriesTitle => _p('Other Features', 'മറ്റ് ഫീച്ചറുകൾ', 'ميزات أخرى');
+  String get homeReadingSectionTitle => _p(
+        'Reading & Learning',
+        'പാരായണവും പഠനവും',
+        'القراءة والتعلم',
+      );
+  String get homeToolsSectionTitle => _p(
+        'Time, Calendar & Tools',
+        'സമയം, കലണ്ടർ & ടൂളുകൾ',
+        'الأوقات والأدوات',
+      );
   String get noSearchResults => _p(
         'No matching Surah, tool, Name, or Dhikr found.',
         'യോജിച്ച സൂറത്തോ ഫീച്ചറോ നാമമോ കണ്ടെത്താനായില്ല.',
@@ -710,6 +720,36 @@ class AppStrings {
   String get salahGuideTabLabel => _p('Salah', 'നിസ്കാരം', 'الصلاة');
   String get rawatibTabLabel => _p('Sunnah & Surahs', 'സുന്നത്ത് & സൂറത്തുകൾ', 'الرواتب والسور');
   String get mayyithTabLabel => _p('Mayyith', 'മയ്യിത്ത്', 'الجنازة');
+  String get salahHubSubtitle => _p(
+        'Select a prayer guide section',
+        'നിസ്കാരവുമായി ബന്ധപ്പെട്ട വിഭാഗം തിരഞ്ഞെടുക്കുക',
+        'اختر قسم دليل الصلاة',
+      );
+  String get salahHubCardTitle => _p(
+        'Shart, Arkan & Steps',
+        'ശർത്ത്, അർക്കാൻ & ക്രമം',
+        'الشروط والأركان والصفة',
+      );
+  String get salahNiyyahDesc => _p(
+        'Fard & Sunnah prayer intentions',
+        'ഫർള് & സുന്നത്ത് നിസ്കാര നിയ്യത്തുകൾ',
+        'نيات الفرائض والنوافل',
+      );
+  String get salahStepsDesc => _p(
+        '7 Conditions, 14 Pillars & Step-by-Step',
+        '7 ശർത്വുകൾ, 14 ഫർളുകൾ & പൂർണ്ണ ക്രമം',
+        'الشروط والأركان وصفة الصلاة',
+      );
+  String get salahRawatibDesc => _p(
+        'Sunnah Rawatib & recommended Surahs',
+        'റവാതിബ് നിസ്കാരങ്ങളും ഉത്തമ സൂറത്തുകളും',
+        'السنن الرواتب والسور المستحبة',
+      );
+  String get salahMayyithDesc => _p(
+        'Ghusl, Kafan, 4 Takbirs & Talqeen',
+        'മയ്യിത്ത് പരിപാലനം, നിസ്കാരം & തൽഖീൻ',
+        'الغسل والتكفين وصلاة الجنازة',
+      );
 
   String get fardPrayersSection => _p('Fard Prayers (5 Daily)', 'ഫർള് നിസ്കാരങ്ങൾ (5 നേരം)', 'الصلوات المفروضة');
   String get sunnahPrayersSection => _p('Major Sunnah Prayers', 'പ്രധാന സുന്നത്ത് നിസ്കാരങ്ങൾ', 'صلوات النوافل');

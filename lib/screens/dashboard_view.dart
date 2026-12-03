@@ -3,11 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
-import '../core/theme/app_typography.dart';
 import '../data/adhkar_data.dart';
 import '../data/asmaul_husna_data.dart';
 import '../models/adhkar_tasbih_model.dart';
@@ -228,7 +226,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       case RecentActivityType.ibadah:
         final featureId = entry.id.startsWith('tool:ibadah_')
             ? entry.id.substring(5)
-            : 'ibadah_salah';
+            : 'ibadah_hub';
         widget.onOpenFeature(featureId);
         break;
       case RecentActivityType.exportPdf:
@@ -275,7 +273,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     required BuildContext context,
     required AppStrings strings,
     required AppSettings settings,
-    required List<_DashboardQuickAction> allActions,
+    required List<_DashboardQuickAction> readingActions,
+    required List<_DashboardQuickAction> salahSubActions,
+    required List<_DashboardQuickAction> toolActions,
     required List<SurahSummary> surahs,
     required ({Color cardBg, Color cardBorder, Color headerBg}) palette,
   }) {
@@ -292,15 +292,26 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             final trimmedQuery = rawQuery.trim().toLowerCase();
             final bool isSearching = trimmedQuery.isNotEmpty;
 
-            final List<_DashboardQuickAction> matchedActions = isSearching
-                ? allActions.where((a) {
-                    return a.titleEn.toLowerCase().contains(trimmedQuery) ||
-                        a.titleMl.toLowerCase().contains(trimmedQuery) ||
-                        a.titleAr.contains(rawQuery.trim()) ||
-                        a.keywords
-                            .any((k) => k.toLowerCase().contains(trimmedQuery));
-                  }).toList()
-                : allActions.take(6).toList();
+            bool matchesAction(_DashboardQuickAction a) {
+              return a.titleEn.toLowerCase().contains(trimmedQuery) ||
+                  a.titleMl.toLowerCase().contains(trimmedQuery) ||
+                  a.titleAr.contains(rawQuery.trim()) ||
+                  a.subtitleEn.toLowerCase().contains(trimmedQuery) ||
+                  a.subtitleMl.toLowerCase().contains(trimmedQuery) ||
+                  a.keywords.any((k) => k.toLowerCase().contains(trimmedQuery));
+            }
+
+            final List<_DashboardQuickAction> matchedReading = isSearching
+                ? readingActions.where(matchesAction).toList()
+                : readingActions;
+
+            final List<_DashboardQuickAction> matchedSalahSubs = isSearching
+                ? salahSubActions.where(matchesAction).toList()
+                : const [];
+
+            final List<_DashboardQuickAction> matchedTools = isSearching
+                ? toolActions.where(matchesAction).toList()
+                : toolActions;
 
             final List<SurahSummary> matchedSurahs = isSearching
                 ? surahs
@@ -341,7 +352,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                     .toList()
                 : const [];
 
-            final bool hasAnyMatch = matchedActions.isNotEmpty ||
+            final bool hasAnyMatch = matchedReading.isNotEmpty ||
+                matchedSalahSubs.isNotEmpty ||
+                matchedTools.isNotEmpty ||
                 matchedSurahs.isNotEmpty ||
                 matchedNames.isNotEmpty ||
                 matchedAdhkar.isNotEmpty;
@@ -407,12 +420,52 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                                 ),
                               )
                             else ...[
-                              if (matchedActions.isNotEmpty) ...[
+                              if (matchedReading.isNotEmpty) ...[
                                 _SearchSectionHeader(
-                                  label: strings.quickActionsTitle,
+                                  label: strings.homeReadingSectionTitle,
                                   cs: cs,
                                 ),
-                                ...matchedActions.map((a) => _SearchResultTile(
+                                ...matchedReading.map((a) => _SearchResultTile(
+                                      icon: a.icon,
+                                      accent: a.accent,
+                                      title: a.titleFor(settings.appLanguage),
+                                      subtitle:
+                                          a.subtitleFor(settings.appLanguage),
+                                      cardBg: palette.cardBg,
+                                      cardBorder: palette.cardBorder,
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        a.onTap();
+                                      },
+                                    )),
+                                const SizedBox(height: 10),
+                              ],
+                              if (matchedSalahSubs.isNotEmpty) ...[
+                                _SearchSectionHeader(
+                                  label: strings.actionSalahGuide,
+                                  cs: cs,
+                                ),
+                                ...matchedSalahSubs.map((a) => _SearchResultTile(
+                                      icon: a.icon,
+                                      accent: a.accent,
+                                      title: a.titleFor(settings.appLanguage),
+                                      subtitle:
+                                          a.subtitleFor(settings.appLanguage),
+                                      cardBg: palette.cardBg,
+                                      cardBorder: palette.cardBorder,
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        a.onTap();
+                                      },
+                                    )),
+                                const SizedBox(height: 10),
+                              ],
+                              if (matchedTools.isNotEmpty) ...[
+                                _SearchSectionHeader(
+                                  label: strings.homeToolsSectionTitle,
+                                  cs: cs,
+                                ),
+                                ...matchedTools.map((a) => _SearchResultTile(
                                       icon: a.icon,
                                       accent: a.accent,
                                       title: a.titleFor(settings.appLanguage),
@@ -554,15 +607,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = _palette(context, settings);
-    final double scale = AppTypography.unifiedScale(settings);
     final hPad = responsivePageHorizontalPadding(
       context,
       tvModeEnabled: settings.tvModeEnabled,
       normalMaxWidth: 1040,
     );
 
-    // Core 6 tools rendered right beneath the floating prayer hero card
-    final topTools = <_DashboardQuickAction>[
+    // Section 1: Reading & Learning (Quran, Tajweed, Salah Hub, Adhkar, 99 Names)
+    final readingActions = <_DashboardQuickAction>[
       _DashboardQuickAction(
         id: 'read_quran',
         icon: Icons.menu_book_rounded,
@@ -576,6 +628,318 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         keywords: const ['quran', 'surah', 'read', 'ഖുർആൻ', 'സൂറത്ത്'],
         onTap: () => widget.onNavigateTab(1, subTab: 0),
       ),
+      _DashboardQuickAction(
+        id: 'juz_index',
+        icon: Icons.grid_view_rounded,
+        accent: const Color(0xFF00796B),
+        titleEn: t.actionJuz,
+        titleMl: t.actionJuz,
+        titleAr: t.actionJuz,
+        subtitleEn: '30 Juz Index',
+        subtitleMl: '30 ജുസ്അ് പട്ടിക',
+        subtitleAr: 'فهرس 30 جزء',
+        keywords: const ['juz', 'para', 'ജുസ്അ്'],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:juz',
+            type: RecentActivityType.juz,
+            titleEn: 'Juz Index',
+            titleMl: 'ജുസ്അ് പട്ടിക',
+            titleAr: 'الأجزاء',
+            subtitleEn: '30 Juz Navigation',
+            subtitleMl: 'ഖുർആൻ ജുസ്അ്',
+            subtitleAr: '30 جزء',
+            quranSubTab: 1,
+          );
+          widget.onNavigateTab(1, subTab: 1);
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'bookmarks',
+        icon: Icons.bookmark_rounded,
+        accent: const Color(0xFFB45309),
+        titleEn: t.actionBookmarks,
+        titleMl: t.actionBookmarks,
+        titleAr: t.actionBookmarks,
+        subtitleEn: 'Saved Ayahs',
+        subtitleMl: 'സേവ് ചെയ്ത ആയത്തുകൾ',
+        subtitleAr: 'الآيات المحفوظة',
+        keywords: const ['bookmark', 'saved', 'ബുക്ക്‌മാർക്ക്'],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:bookmarks',
+            type: RecentActivityType.bookmark,
+            titleEn: 'Bookmarks',
+            titleMl: 'ബുക്ക്‌മാർക്ക്',
+            titleAr: 'المحفوظات',
+            subtitleEn: 'Saved Reading List',
+            subtitleMl: 'സേവ് ചെയ്തവ',
+            subtitleAr: 'قائمة الحفظ',
+            quranSubTab: 2,
+          );
+          widget.onOpenFeature('bookmarks');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'tajweed_guide',
+        icon: Icons.palette_rounded,
+        accent: const Color(0xFF558B2F),
+        titleEn: t.actionTajweed,
+        titleMl: t.actionTajweed,
+        titleAr: t.actionTajweed,
+        subtitleEn: 'Rules & Lessons',
+        subtitleMl: 'നിയമങ്ങൾ & പാഠങ്ങൾ',
+        subtitleAr: 'القواعد والدروس',
+        keywords: const [
+          'tajweed',
+          'ghunnah',
+          'qalqalah',
+          'makharij',
+          'തജ്‌വീദ്',
+          'നിയമം',
+        ],
+        onTap: () => _openTajweedGuide(t),
+      ),
+      _DashboardQuickAction(
+        id: 'ibadah_hub',
+        icon: Icons.menu_book_outlined,
+        accent: const Color(0xFF0F766E),
+        titleEn: t.actionSalahGuide,
+        titleMl: t.actionSalahGuide,
+        titleAr: t.actionSalahGuide,
+        subtitleEn: 'Niyyah, Steps & Mayyith',
+        subtitleMl: 'നിയ്യത്ത്, ക്രമം, മയ്യിത്ത്',
+        subtitleAr: 'النية والصفة والجنازة',
+        keywords: const [
+          'salah',
+          'namaz',
+          'niyyah',
+          'shart',
+          'arkan',
+          'rawatib',
+          'mayyith',
+          'janazah',
+          'നിസ്കാരം',
+          'സ്വലാത്ത്',
+          'നിയ്യത്ത്',
+          'മയ്യിത്ത്',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:ibadah_hub',
+            type: RecentActivityType.ibadah,
+            titleEn: 'Salah Guide',
+            titleMl: 'സ്വലാത്ത് ഗൈഡ്',
+            titleAr: 'دليل الصلاة',
+            subtitleEn: 'Niyyah, Steps & Mayyith',
+            subtitleMl: 'നിയ്യത്ത്, ക്രമം, മയ്യിത്ത്',
+            subtitleAr: 'النية والصفة والجنازة',
+          );
+          widget.onOpenFeature('ibadah_hub');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'daily_adhkar',
+        icon: Icons.auto_stories_rounded,
+        accent: const Color(0xFF00838F),
+        titleEn: t.actionAdhkar,
+        titleMl: t.actionAdhkar,
+        titleAr: t.actionAdhkar,
+        subtitleEn: 'Hisnul Muslim',
+        subtitleMl: 'ദിനചര്യ ദുആകൾ',
+        subtitleAr: 'حصن المسلم',
+        keywords: const ['adhkar', 'dua', 'morning', 'evening', 'ദിക്ർ', 'ദുആ'],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:adhkar',
+            type: RecentActivityType.adhkar,
+            titleEn: 'Daily Adhkar',
+            titleMl: 'ദിക്ർ & ദുആ',
+            titleAr: 'الأذكار اليومية',
+            subtitleEn: 'Morning & Evening',
+            subtitleMl: 'രാവിലെയും വൈകുന്നേരവും',
+            subtitleAr: 'أذكار الصباح والمساء',
+            featureSubTab: 2,
+          );
+          widget.onOpenFeature('adhkar');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'names_99',
+        icon: Icons.auto_awesome_rounded,
+        accent: const Color(0xFF8E24AA),
+        titleEn: t.actionNames99,
+        titleMl: t.actionNames99,
+        titleAr: t.actionNames99,
+        subtitleEn: 'Asmaul Husna',
+        subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
+        subtitleAr: 'أسماء الله الحسنى',
+        keywords: const ['99', 'names', 'allah', 'asma', 'നാമങ്ങൾ', 'അല്ലാഹു'],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:names_99',
+            type: RecentActivityType.asmaulHusna,
+            titleEn: '99 Names of Allah',
+            titleMl: 'അല്ലാഹുവിന്റെ 99 നാമങ്ങൾ',
+            titleAr: 'أسماء الله الحسنى',
+            subtitleEn: 'Arabic & Malayalam',
+            subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
+            subtitleAr: '99 اسماً',
+            featureSubTab: 4,
+          );
+          widget.onOpenFeature('names_99');
+        },
+      ),
+    ];
+
+    // Sub-topics inside Salah Guide (exposed in Universal Search for direct jump)
+    final salahSubActions = <_DashboardQuickAction>[
+      _DashboardQuickAction(
+        id: 'ibadah_niyyah',
+        icon: Icons.record_voice_over_rounded,
+        accent: const Color(0xFF047857),
+        titleEn: t.actionNiyyah,
+        titleMl: t.actionNiyyah,
+        titleAr: t.actionNiyyah,
+        subtitleEn: t.salahNiyyahDesc,
+        subtitleMl: t.salahNiyyahDesc,
+        subtitleAr: t.salahNiyyahDesc,
+        keywords: const [
+          'niyyah',
+          'intention',
+          'fajr',
+          'dhuhr',
+          'asr',
+          'maghrib',
+          'isha',
+          'witr',
+          'taraweeh',
+          'നിയ്യത്ത്',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:ibadah_niyyah',
+            type: RecentActivityType.ibadah,
+            titleEn: 'Niyyah',
+            titleMl: 'നിയ്യത്ത്',
+            titleAr: 'النية',
+            subtitleEn: 'Fard & Sunnah Intentions',
+            subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
+            subtitleAr: 'نيات الصلاة',
+          );
+          widget.onOpenFeature('ibadah_niyyah');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'ibadah_salah',
+        icon: Icons.menu_book_outlined,
+        accent: const Color(0xFF0F766E),
+        titleEn: t.salahHubCardTitle,
+        titleMl: t.salahHubCardTitle,
+        titleAr: t.salahHubCardTitle,
+        subtitleEn: t.salahStepsDesc,
+        subtitleMl: t.salahStepsDesc,
+        subtitleAr: t.salahStepsDesc,
+        keywords: const [
+          'salah',
+          'namaz',
+          'shart',
+          'arkan',
+          'qunoot',
+          'tashahhud',
+          'fatihah',
+          'നിസ്കാരം',
+          'സ്വലാത്ത്',
+          'അർക്കാൻ',
+          'ശർത്ത്',
+          'ഖുനൂത്ത്',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:ibadah_salah',
+            type: RecentActivityType.ibadah,
+            titleEn: 'Shart, Arkan & Steps',
+            titleMl: 'ശർത്ത്, അർക്കാൻ & ക്രമം',
+            titleAr: 'الشروط والأركان والصفة',
+            subtitleEn: 'Shafi\'i Step-by-Step Guide',
+            subtitleMl: 'നിസ്കാരത്തിന്റെ പൂർണ്ണ ക്രമം',
+            subtitleAr: 'صفة الصلاة الشافعية',
+          );
+          widget.onOpenFeature('ibadah_salah');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'ibadah_rawatib',
+        icon: Icons.schedule_rounded,
+        accent: const Color(0xFFB45309),
+        titleEn: t.actionRawatibSurahs,
+        titleMl: t.actionRawatibSurahs,
+        titleAr: t.actionRawatibSurahs,
+        subtitleEn: t.salahRawatibDesc,
+        subtitleMl: t.salahRawatibDesc,
+        subtitleAr: t.salahRawatibDesc,
+        keywords: const [
+          'rawatib',
+          'sunnah',
+          'surah',
+          'muakkadah',
+          'റവാതിബ്',
+          'സുന്നത്ത്',
+          'സൂറത്ത്',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:ibadah_rawatib',
+            type: RecentActivityType.ibadah,
+            titleEn: 'Rawatib & Surahs',
+            titleMl: 'റവാതിബും സൂറത്തുകളും',
+            titleAr: 'الرواتب والسور',
+            subtitleEn: 'Sunnah Prayers & Surahs',
+            subtitleMl: 'സുന്നത്ത് നിസ്കാരങ്ങൾ',
+            subtitleAr: 'الرواتب والسور المستحبة',
+          );
+          widget.onOpenFeature('ibadah_rawatib');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'ibadah_mayyith',
+        icon: Icons.volunteer_activism_rounded,
+        accent: const Color(0xFF475569),
+        titleEn: t.actionMayyithGuide,
+        titleMl: t.actionMayyithGuide,
+        titleAr: t.actionMayyithGuide,
+        subtitleEn: t.salahMayyithDesc,
+        subtitleMl: t.salahMayyithDesc,
+        subtitleAr: t.salahMayyithDesc,
+        keywords: const [
+          'mayyith',
+          'janazah',
+          'funeral',
+          'talqeen',
+          'ghusl',
+          'kafan',
+          'മയ്യിത്ത്',
+          'ജനാസ',
+          'തൽഖീൻ',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:ibadah_mayyith',
+            type: RecentActivityType.ibadah,
+            titleEn: 'Mayyith Guide',
+            titleMl: 'മയ്യിത്ത് ഗൈഡ്',
+            titleAr: 'دليل الجنازة',
+            subtitleEn: 'Janazah & Preparation',
+            subtitleMl: 'മയ്യിത്ത് പരിപാലനവും നിസ്കാരവും',
+            subtitleAr: 'أحكام الجنائز',
+          );
+          widget.onOpenFeature('ibadah_mayyith');
+        },
+      ),
+    ];
+
+    // Section 2: Time, Calendar & Tools (balanced 3x2 grid)
+    final toolActions = <_DashboardQuickAction>[
       _DashboardQuickAction(
         id: 'prayer_times',
         icon: Icons.mosque_rounded,
@@ -629,39 +993,13 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         },
       ),
       _DashboardQuickAction(
-        id: 'daily_adhkar',
-        icon: Icons.auto_stories_rounded,
-        accent: const Color(0xFF00796B),
-        titleEn: t.actionAdhkar,
-        titleMl: t.actionAdhkar,
-        titleAr: t.actionAdhkar,
-        subtitleEn: 'Hisnul Muslim',
-        subtitleMl: 'ദിനചര്യ ദുആകൾ',
-        subtitleAr: 'حصن المسلم',
-        keywords: const ['adhkar', 'dua', 'morning', 'evening', 'ദിക്ർ', 'ദുആ'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:adhkar',
-            type: RecentActivityType.adhkar,
-            titleEn: 'Daily Adhkar',
-            titleMl: 'ദിക്ർ & ദുആ',
-            titleAr: 'الأذكار اليومية',
-            subtitleEn: 'Morning & Evening',
-            subtitleMl: 'രാവിലെയും വൈകുന്നേരവും',
-            subtitleAr: 'أذكار الصباح والمساء',
-            featureSubTab: 2,
-          );
-          widget.onOpenFeature('adhkar');
-        },
-      ),
-      _DashboardQuickAction(
         id: 'counter',
         icon: Icons.touch_app_rounded,
-        accent: const Color(0xFF00838F),
+        accent: const Color(0xFF0277BD),
         titleEn: t.actionCounter,
         titleMl: t.actionCounter,
         titleAr: t.actionCounter,
-        subtitleEn: 'Digital Dhikr Counter',
+        subtitleEn: 'Digital Tasbih',
         subtitleMl: 'ഡിജിറ്റൽ തസ്ബീഹ്',
         subtitleAr: 'مسبحة رقمية',
         keywords: const ['counter', 'tasbih', 'dhikr', 'കൗണ്ടർ', 'തസ്ബീഹ്'],
@@ -714,248 +1052,17 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 : (settings.autoSilentMode == 'dnd'
                     ? '${settings.autoSilentDurationMinutes} د DND'
                     : '${settings.autoSilentDurationMinutes} د صامت')),
-        keywords: const ['silent', 'dnd', 'mute', 'vibrate', 'സൈലന്റ്', 'നിശബ്ദം', 'മ്യൂട്ട്', 'വൈബ്രേഷൻ'],
+        keywords: const [
+          'silent',
+          'dnd',
+          'mute',
+          'vibrate',
+          'സൈലന്റ്',
+          'നിശബ്ദം',
+          'മ്യൂട്ട്',
+          'വൈബ്രേഷൻ',
+        ],
         onTap: () => _openAutoSilent(t),
-      ),
-    ];
-
-    final ibadahActions = <_DashboardQuickAction>[
-      _DashboardQuickAction(
-        id: 'ibadah_niyyah',
-        icon: Icons.record_voice_over_rounded,
-        accent: const Color(0xFF047857),
-        titleEn: t.actionNiyyah,
-        titleMl: t.actionNiyyah,
-        titleAr: t.actionNiyyah,
-        subtitleEn: 'Fard & Sunnah Intentions',
-        subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
-        subtitleAr: 'نيات الفرائض والنوافل',
-        keywords: const [
-          'niyyah',
-          'intention',
-          'fajr',
-          'dhuhr',
-          'asr',
-          'maghrib',
-          'isha',
-          'witr',
-          'taraweeh',
-          'നിയ്യത്ത്',
-        ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_niyyah',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Niyyah',
-            titleMl: 'നിയ്യത്ത്',
-            titleAr: 'النية',
-            subtitleEn: 'Fard & Sunnah Intentions',
-            subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
-            subtitleAr: 'نيات الصلاة',
-          );
-          widget.onOpenFeature('ibadah_niyyah');
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'ibadah_salah',
-        icon: Icons.menu_book_outlined,
-        accent: const Color(0xFF0F766E),
-        titleEn: t.actionSalahGuide,
-        titleMl: t.actionSalahGuide,
-        titleAr: t.actionSalahGuide,
-        subtitleEn: '7 Shart, 14 Arkan & 14 Steps',
-        subtitleMl: '7 ശർത്വുകൾ, 14 ഫർളുകൾ & ക്രമം',
-        subtitleAr: 'الشروط والأركان والصفة',
-        keywords: const [
-          'salah',
-          'namaz',
-          'shart',
-          'arkan',
-          'qunoot',
-          'tashahhud',
-          'fatihah',
-          'നിസ്കാരം',
-          'സ്വലാത്ത്',
-          'അർക്കാൻ',
-          'ശർത്ത്',
-          'ഖുനൂത്ത്',
-        ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_salah',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Salah Guide',
-            titleMl: 'സ്വലാത്ത് ഗൈഡ്',
-            titleAr: 'دليل الصلاة',
-            subtitleEn: 'Shafi\'i Step-by-Step Guide',
-            subtitleMl: 'നിസ്കാരത്തിന്റെ പൂർണ്ണ ക്രമം',
-            subtitleAr: 'صفة الصلاة الشافعية',
-          );
-          widget.onOpenFeature('ibadah_salah');
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'ibadah_rawatib',
-        icon: Icons.schedule_rounded,
-        accent: const Color(0xFFB45309),
-        titleEn: t.actionRawatibSurahs,
-        titleMl: t.actionRawatibSurahs,
-        titleAr: t.actionRawatibSurahs,
-        subtitleEn: 'Sunnah Schedule & Surahs',
-        subtitleMl: 'റവാതിബ് & ഉത്തമ സൂറത്തുകൾ',
-        subtitleAr: 'السنن الرواتب والسور',
-        keywords: const [
-          'rawatib',
-          'sunnah',
-          'surah',
-          'muakkadah',
-          'റവാതിബ്',
-          'സുന്നത്ത്',
-          'സൂറത്ത്',
-        ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_rawatib',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Rawatib & Surahs',
-            titleMl: 'റവാതിബും സൂറത്തുകളും',
-            titleAr: 'الرواتب والسور',
-            subtitleEn: 'Sunnah Prayers & Surahs',
-            subtitleMl: 'സുന്നത്ത് നിസ്കാരങ്ങൾ',
-            subtitleAr: 'الرواتب والسور المستحبة',
-          );
-          widget.onOpenFeature('ibadah_rawatib');
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'ibadah_mayyith',
-        icon: Icons.volunteer_activism_rounded,
-        accent: const Color(0xFF475569),
-        titleEn: t.actionMayyithGuide,
-        titleMl: t.actionMayyithGuide,
-        titleAr: t.actionMayyithGuide,
-        subtitleEn: 'Ghusl, Kafan, 4 Takbirs & Burial',
-        subtitleMl: 'മയ്യിത്ത് നിസ്കാരം & തൽഖീൻ',
-        subtitleAr: 'الغسل والتكفين وصلاة الجنازة',
-        keywords: const [
-          'mayyith',
-          'janazah',
-          'funeral',
-          'talqeen',
-          'ghusl',
-          'kafan',
-          'മയ്യിത്ത്',
-          'ജനാസ',
-          'തൽഖീൻ',
-        ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_mayyith',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Mayyith Guide',
-            titleMl: 'മയ്യിത്ത് ഗൈഡ്',
-            titleAr: 'دليل الجنازة',
-            subtitleEn: 'Janazah & Preparation',
-            subtitleMl: 'മയ്യിത്ത് പരിപാലനവും നിസ്കാരവും',
-            subtitleAr: 'أحكام الجنائز',
-          );
-          widget.onOpenFeature('ibadah_mayyith');
-        },
-      ),
-    ];
-
-    // Remaining 6 tools under Categories grid (balanced 3x2 layout)
-    final categoryTools = <_DashboardQuickAction>[
-      _DashboardQuickAction(
-        id: 'juz_index',
-        icon: Icons.grid_view_rounded,
-        accent: const Color(0xFF00796B),
-        titleEn: t.actionJuz,
-        titleMl: t.actionJuz,
-        titleAr: t.actionJuz,
-        subtitleEn: '30 Juz Index',
-        subtitleMl: '30 ജുസ്അ് പട്ടിക',
-        subtitleAr: 'فهرس 30 جزء',
-        keywords: const ['juz', 'para', 'ജുസ്അ്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:juz',
-            type: RecentActivityType.juz,
-            titleEn: 'Juz Index',
-            titleMl: 'ജുസ്അ് പട്ടിക',
-            titleAr: 'الأجزاء',
-            subtitleEn: '30 Juz Navigation',
-            subtitleMl: 'ഖുർആൻ ജുസ്അ്',
-            subtitleAr: '30 جزء',
-            quranSubTab: 1,
-          );
-          widget.onNavigateTab(1, subTab: 1);
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'bookmarks',
-        icon: Icons.bookmark_rounded,
-        accent: const Color(0xFFB45309),
-        titleEn: t.actionBookmarks,
-        titleMl: t.actionBookmarks,
-        titleAr: t.actionBookmarks,
-        subtitleEn: 'Saved Ayahs & Surahs',
-        subtitleMl: 'സേവ് ചെയ്ത ആയത്തുകൾ',
-        subtitleAr: 'الآيات المحفوظة',
-        keywords: const ['bookmark', 'saved', 'ബുക്ക്‌മാർക്ക്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:bookmarks',
-            type: RecentActivityType.bookmark,
-            titleEn: 'Bookmarks',
-            titleMl: 'ബുക്ക്‌മാർക്ക്',
-            titleAr: 'المحفوظات',
-            subtitleEn: 'Saved Reading List',
-            subtitleMl: 'സേവ് ചെയ്തവ',
-            subtitleAr: 'قائمة الحفظ',
-            quranSubTab: 2,
-          );
-          widget.onOpenFeature('bookmarks');
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'names_99',
-        icon: Icons.auto_awesome_rounded,
-        accent: const Color(0xFF8E24AA),
-        titleEn: t.actionNames99,
-        titleMl: t.actionNames99,
-        titleAr: t.actionNames99,
-        subtitleEn: 'Asmaul Husna',
-        subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
-        subtitleAr: 'أسماء الله الحسنى',
-        keywords: const ['99', 'names', 'allah', 'asma', 'നാമങ്ങൾ', 'അല്ലാഹു'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:names_99',
-            type: RecentActivityType.asmaulHusna,
-            titleEn: '99 Names of Allah',
-            titleMl: 'അല്ലാഹുവിന്റെ 99 നാമങ്ങൾ',
-            titleAr: 'أسماء الله الحسنى',
-            subtitleEn: 'Arabic & Malayalam',
-            subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
-            subtitleAr: '99 اسماً',
-            featureSubTab: 4,
-          );
-          widget.onOpenFeature('names_99');
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'tajweed_guide',
-        icon: Icons.palette_rounded,
-        accent: const Color(0xFF558B2F),
-        titleEn: t.actionTajweed,
-        titleMl: t.actionTajweed,
-        titleAr: t.actionTajweed,
-        subtitleEn: 'Color Rules Key',
-        subtitleMl: 'തജ്‌വീദ് കളർ കീ',
-        subtitleAr: 'ألوان التجويد',
-        keywords: const ['tajweed', 'ghunnah', 'qalqalah', 'തജ്‌വീദ്', 'നിയമം'],
-        onTap: () => _openTajweedGuide(t),
       ),
       _DashboardQuickAction(
         id: 'export_pdf',
@@ -1009,22 +1116,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         },
       ),
     ];
-
-    final tajweedAction =
-        categoryTools.firstWhere((action) => action.id == 'tajweed_guide');
-    final otherFeatureActions = <_DashboardQuickAction>[
-      tajweedAction,
-      ...ibadahActions,
-      ...categoryTools.where((action) => action.id != 'tajweed_guide'),
-    ];
-
-    final allActions = [...topTools, ...otherFeatureActions];
-
-    // Daily Asmaul Husna index
-    final now = DateTime.now();
-    final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
-    final dailyNameIdx = dayOfYear % AsmaulHusnaCatalog.names.length;
-    final dailyName = AsmaulHusnaCatalog.names[dailyNameIdx];
 
     return Stack(
       children: [
@@ -1119,24 +1210,67 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
               ),
             ],
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
 
-            // 2. Top 3-Column Icon Grid (6 Core Actions)
+            // 2. Section 1 — Reading & Learning
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: _HomeSectionHeader(
+                icon: Icons.auto_stories_rounded,
+                title: t.homeReadingSectionTitle,
+                accent: isDark ? AppBranding.accentGold : cs.primary,
+                cs: cs,
+              ),
+            ),
+            const SizedBox(height: 10),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: _DashboardActionGrid(
-                actions: topTools,
+                actions: readingActions,
                 appLanguage: settings.appLanguage,
                 cardBg: palette.cardBg,
                 cardBorder: palette.cardBorder,
                 cs: cs,
                 isDark: isDark,
+                crossAxisCount: 3,
+                mainAxisExtent: 112,
+                showSubtitle: true,
               ),
             ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 22),
 
-            // 3. Quick Access (Recent Activity)
+            // 3. Section 2 — Time, Calendar & Tools
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: _HomeSectionHeader(
+                icon: Icons.widgets_rounded,
+                title: t.homeToolsSectionTitle,
+                accent: isDark
+                    ? const Color(0xFF64B5F6)
+                    : const Color(0xFF0277BD),
+                cs: cs,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: _DashboardActionGrid(
+                actions: toolActions,
+                appLanguage: settings.appLanguage,
+                cardBg: palette.cardBg,
+                cardBorder: palette.cardBorder,
+                cs: cs,
+                isDark: isDark,
+                crossAxisCount: 3,
+                mainAxisExtent: 112,
+                showSubtitle: true,
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // 4. Recent Activity
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: Row(
@@ -1145,7 +1279,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                     child: Text(
                       t.recentActivityTitle,
                       style: TextStyle(
-                        fontSize: 16.5,
+                        fontSize: 16.0,
                         fontWeight: FontWeight.w800,
                         color: cs.onSurface,
                       ),
@@ -1309,77 +1443,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
             const SizedBox(height: 18),
 
-            // 4A. Daily Highlight Card — Asmaul Husna (All 3 Languages)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: _DailyAsmaulHusnaBanner(
-                item: dailyName,
-                headerBg: palette.headerBg,
-                strings: t,
-                scale: scale,
-                onTap: () {
-                  ref.read(recentActivityProvider.notifier).record(
-                        RecentActivityEntry(
-                          id: 'asma:${dailyName.number}',
-                          type: RecentActivityType.asmaulHusna,
-                          titleEn:
-                              '${dailyName.number}. ${dailyName.transliteration}',
-                          titleMl:
-                              '${dailyName.number}. ${dailyName.malayalamMeaning}',
-                          titleAr: '${dailyName.number}. ${dailyName.arabic}',
-                          subtitleEn: dailyName.englishMeaning,
-                          subtitleMl: dailyName.transliteration,
-                          subtitleAr: dailyName.arabicMeaning,
-                          timestampMs: DateTime.now().millisecondsSinceEpoch,
-                          featureSubTab: 4,
-                          asmaIndex: dailyNameIdx,
-                        ),
-                      );
-                  showAsmaulHusnaDetailSheet(
-                    context,
-                    initialIndex: dailyNameIdx,
-                    strings: t,
-                    appLanguage: settings.appLanguage,
-                    arabicFontSize: settings.arabicFontSize,
-                    translationFontSize: settings.translationFontSize,
-                  );
-                },
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // 5. Other Features (Unified 3-Column Grid starting with Tajweed)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: Text(
-                t.categoriesTitle,
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  color: cs.onSurface,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: _DashboardActionGrid(
-                actions: otherFeatureActions,
-                appLanguage: settings.appLanguage,
-                cardBg: palette.cardBg,
-                cardBorder: palette.cardBorder,
-                cs: cs,
-                isDark: isDark,
-                crossAxisCount: 3,
-                mainAxisExtent: 112,
-                showSubtitle: true,
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            // 6. Dedicated App & Updates Card (Check Updates, Install PWA, Download Android APK, Share)
+            // 5. Dedicated App & Updates Card (Check Updates, Install PWA, Download Android APK, Share)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: HomeAppUpdatesCard(
@@ -1408,7 +1472,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
               context: context,
               strings: t,
               settings: settings,
-              allActions: allActions,
+              readingActions: readingActions,
+              salahSubActions: salahSubActions,
+              toolActions: toolActions,
               surahs: surahs,
               palette: palette,
             ),
@@ -1753,6 +1819,51 @@ class _DashboardFloatingPrayerCardState
   }
 }
 
+class _HomeSectionHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final Color accent;
+  final ColorScheme cs;
+
+  const _HomeSectionHeader({
+    required this.icon,
+    required this.title,
+    required this.accent,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.13),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 16, color: accent),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w800,
+              color: cs.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DashboardActionGrid extends StatelessWidget {
   final List<_DashboardQuickAction> actions;
   final String appLanguage;
@@ -1825,27 +1936,30 @@ class _DashboardActionGrid extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: showSubtitle ? 38 : 44,
-                    height: showSubtitle ? 38 : 44,
+                    width: showSubtitle ? 40 : 44,
+                    height: showSubtitle ? 40 : 44,
                     decoration: BoxDecoration(
-                      color: iconTint.withValues(alpha: 0.13),
+                      color: iconTint.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: iconTint.withValues(alpha: 0.22),
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Icon(
                       action.icon,
-                      size: showSubtitle ? 21 : 24,
+                      size: showSubtitle ? 22 : 24,
                       color: iconTint,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 7),
                   Text(
                     action.titleFor(appLanguage),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: showSubtitle ? 11.8 : 12.2,
+                      fontSize: showSubtitle ? 12.0 : 12.2,
                       fontWeight: FontWeight.w700,
                       height: 1.18,
                     ),
@@ -1870,203 +1984,6 @@ class _DashboardActionGrid extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _DailyAsmaulHusnaBanner extends StatelessWidget {
-  final AsmaulHusnaItem item;
-  final Color headerBg;
-  final AppStrings strings;
-  final double scale;
-  final VoidCallback onTap;
-
-  const _DailyAsmaulHusnaBanner({
-    required this.item,
-    required this.headerBg,
-    required this.strings,
-    this.scale = 1.0,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final double titlePx = AppTypography.scaled(13.5, scale);
-    final double headingPx = AppTypography.scaled(18.0, scale);
-    final double meaningPx = AppTypography.scaled(14.0, scale);
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [
-            headerBg,
-            AppBranding.darkEmerald,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: headerBg.withValues(alpha: 0.26),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: NoTextScaling(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: AppBranding.accentGold,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          strings.dailyNameTitle,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: titlePx,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppBranding.accentGold.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color:
-                                AppBranding.accentGold.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Text(
-                          '${item.number} / 99',
-                          style: TextStyle(
-                            color: AppBranding.accentGold,
-                            fontSize: AppTypography.scaled(11.0, scale),
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.transliteration,
-                              style: TextStyle(
-                                color: AppBranding.accentGold,
-                                fontSize: headingPx,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            if (item.arabicMeaning.isNotEmpty) ...[
-                              Text(
-                                item.arabicMeaning,
-                                textDirection: TextDirection.rtl,
-                                style: GoogleFonts.amiri(
-                                  color: Colors.white.withValues(alpha: 0.94),
-                                  fontSize:
-                                      AppTypography.opticalArabic(meaningPx),
-                                  height: 1.35,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                            ],
-                            Text(
-                              item.malayalamMeaning,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: meaningPx,
-                                fontWeight: FontWeight.w700,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: Text(
-                          item.arabic,
-                          textDirection: TextDirection.rtl,
-                          style: GoogleFonts.amiri(
-                            color: Colors.white,
-                            fontSize: AppTypography.opticalArabic(headingPx),
-                            fontWeight: FontWeight.w700,
-                            height: 1.25,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: AlignmentDirectional.center,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          strings.viewMeaningBtn,
-                          style: TextStyle(
-                            color:
-                                AppBranding.accentGold.withValues(alpha: 0.96),
-                            fontSize: AppTypography.scaled(12.5, scale),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 15,
-                          color: AppBranding.accentGold.withValues(alpha: 0.96),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../models/ibadah_models.dart';
+import '../models/recent_activity_model.dart';
 import '../providers/quran_providers.dart';
 import '../services/ibadah_audio_controller.dart';
 import '../services/ibadah_data_service.dart';
@@ -19,6 +21,324 @@ enum IbadahSection {
   salah,
   rawatib,
   mayyith,
+}
+
+class SalahHubView extends ConsumerWidget {
+  final Future<void> Function(String featureId) onOpenFeature;
+
+  const SalahHubView({
+    super.key,
+    required this.onOpenFeature,
+  });
+
+  void _recordTap(
+    WidgetRef ref, {
+    required String id,
+    required String titleEn,
+    required String titleMl,
+    required String titleAr,
+    required String subtitleEn,
+    required String subtitleMl,
+    required String subtitleAr,
+  }) {
+    ref.read(recentActivityProvider.notifier).record(
+          RecentActivityEntry(
+            id: id,
+            type: RecentActivityType.ibadah,
+            titleEn: titleEn,
+            titleMl: titleMl,
+            titleAr: titleAr,
+            subtitleEn: subtitleEn,
+            subtitleMl: subtitleMl,
+            subtitleAr: subtitleAr,
+            timestampMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSepia = settings.themeMode == 'sepia';
+    final Color cardBg = isDark
+        ? const Color(0xFF141A17)
+        : (isSepia ? const Color(0xFFFFFDF7) : Colors.white);
+    final Color cardBorder = isDark
+        ? const Color(0xFF23302A)
+        : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 880,
+    );
+    final double scale = AppTypography.unifiedScale(settings);
+
+    final items = <({
+      int index,
+      IconData icon,
+      Color accent,
+      String arabicTitle,
+      String title,
+      String subtitle,
+      VoidCallback onTap,
+    })>[
+      (
+        index: 1,
+        icon: Icons.record_voice_over_rounded,
+        accent: const Color(0xFF047857),
+        arabicTitle: 'نِيَّةُ الصَّلَاةِ',
+        title: t.actionNiyyah,
+        subtitle: t.salahNiyyahDesc,
+        onTap: () {
+          _recordTap(
+            ref,
+            id: 'tool:ibadah_niyyah',
+            titleEn: 'Niyyah',
+            titleMl: 'നിയ്യത്ത്',
+            titleAr: 'النية',
+            subtitleEn: 'Fard & Sunnah Intentions',
+            subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
+            subtitleAr: 'نيات الفرائض والنوافل',
+          );
+          onOpenFeature('ibadah_niyyah');
+        },
+      ),
+      (
+        index: 2,
+        icon: Icons.menu_book_outlined,
+        accent: const Color(0xFF0F766E),
+        arabicTitle: 'الشُّرُوطُ وَالأَرْكَانُ وَالصِّفَةُ',
+        title: t.salahHubCardTitle,
+        subtitle: t.salahStepsDesc,
+        onTap: () {
+          _recordTap(
+            ref,
+            id: 'tool:ibadah_salah',
+            titleEn: 'Shart, Arkan & Steps',
+            titleMl: 'ശർത്ത്, അർക്കാൻ & ക്രമം',
+            titleAr: 'الشروط والأركان والصفة',
+            subtitleEn: 'Shafi\'i Step-by-Step Guide',
+            subtitleMl: 'നിസ്കാരത്തിന്റെ പൂർണ്ണ ക്രമം',
+            subtitleAr: 'صفة الصلاة الشافعية',
+          );
+          onOpenFeature('ibadah_salah');
+        },
+      ),
+      (
+        index: 3,
+        icon: Icons.schedule_rounded,
+        accent: const Color(0xFFB45309),
+        arabicTitle: 'السُّنَنُ الرَّوَاتِبُ وَالسُّوَرُ',
+        title: t.actionRawatibSurahs,
+        subtitle: t.salahRawatibDesc,
+        onTap: () {
+          _recordTap(
+            ref,
+            id: 'tool:ibadah_rawatib',
+            titleEn: 'Rawatib & Surahs',
+            titleMl: 'റവാതിബും സൂറത്തുകളും',
+            titleAr: 'الرواتب والسور',
+            subtitleEn: 'Sunnah Prayers & Surahs',
+            subtitleMl: 'സുന്നത്ത് നിസ്കാരങ്ങൾ',
+            subtitleAr: 'الرواتب والسور المستحبة',
+          );
+          onOpenFeature('ibadah_rawatib');
+        },
+      ),
+      (
+        index: 4,
+        icon: Icons.volunteer_activism_rounded,
+        accent: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+        arabicTitle: 'أَحْكَامُ الجَنَائِزِ وَالتَّلْقِينُ',
+        title: t.actionMayyithGuide,
+        subtitle: t.salahMayyithDesc,
+        onTap: () {
+          _recordTap(
+            ref,
+            id: 'tool:ibadah_mayyith',
+            titleEn: 'Mayyith Guide',
+            titleMl: 'മയ്യിത്ത് ഗൈഡ്',
+            titleAr: 'دليل الجنازة',
+            subtitleEn: 'Janazah & Preparation',
+            subtitleMl: 'മയ്യിത്ത് പരിപാലനവും നിസ്കാരവും',
+            subtitleAr: 'أحكام الجنائز',
+          );
+          onOpenFeature('ibadah_mayyith');
+        },
+      ),
+    ];
+
+    return NoTextScaling(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+        children: [
+          Text(
+            t.salahHubSubtitle,
+            style: TextStyle(
+              fontSize: AppTypography.scaled(13.5, scale),
+              color: cs.onSurfaceVariant,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 14),
+          for (final item in items)
+            _SalahHubCard(
+              indexText: ApiConfig.toArabicNumber(item.index),
+              icon: item.icon,
+              accent: item.accent,
+              arabicTitle: item.arabicTitle,
+              title: item.title,
+              subtitle: item.subtitle,
+              cardBg: cardBg,
+              cardBorder: cardBorder,
+              scale: scale,
+              onTap: item.onTap,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SalahHubCard extends StatelessWidget {
+  final String indexText;
+  final IconData icon;
+  final Color accent;
+  final String arabicTitle;
+  final String title;
+  final String subtitle;
+  final Color cardBg;
+  final Color cardBorder;
+  final double scale;
+  final VoidCallback onTap;
+
+  const _SalahHubCard({
+    required this.indexText,
+    required this.icon,
+    required this.accent,
+    required this.arabicTitle,
+    required this.title,
+    required this.subtitle,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.scale,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final double titlePx = AppTypography.scaled(16.0, scale);
+    final double subtitlePx = AppTypography.scaled(12.2, scale);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 23, color: accent),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                arabicTitle,
+                                textAlign: TextAlign.right,
+                                style: GoogleFonts.amiri(
+                                  fontSize: AppTypography.opticalArabic(titlePx),
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              indexText,
+                              style: GoogleFonts.amiri(
+                                fontSize: AppTypography.opticalArabic(subtitlePx),
+                                fontWeight: FontWeight.w700,
+                                color: accent.withValues(alpha: 0.72),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: titlePx,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: subtitlePx,
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class IbadahGuideScreen extends ConsumerStatefulWidget {
