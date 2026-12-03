@@ -286,7 +286,10 @@ class _SalahHubCard extends StatelessWidget {
                                 arabicTitle,
                                 textAlign: TextAlign.right,
                                 style: GoogleFonts.amiri(
-                                  fontSize: AppTypography.opticalArabic(titlePx),
+                                  fontSize: AppTypography.scaled(
+                                    AppTypography.baselineArabicFontSize,
+                                    scale,
+                                  ),
                                   fontWeight: FontWeight.w700,
                                   color: accent,
                                   height: 1.3,
@@ -2260,7 +2263,10 @@ class _RecommendedSurahsFocusedBody extends ConsumerWidget {
                                 surah.nameAr,
                                 textAlign: TextAlign.right,
                                 style: GoogleFonts.amiri(
-                                  fontSize: AppTypography.opticalArabic(namePx),
+                                  fontSize: AppTypography.scaled(
+                                    AppTypography.baselineArabicFontSize,
+                                    scale,
+                                  ),
                                   fontWeight: FontWeight.w700,
                                   color: accentColor,
                                   height: 1.35,

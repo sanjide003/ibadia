@@ -378,7 +378,7 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
     final double titlePx = AppTypography.scaled(16.5, scale);
     final double refPx = AppTypography.scaled(12.2, scale);
     final double meaningPx = AppTypography.scaled(15.0, scale);
-    final double arabicPx = AppTypography.opticalArabic(meaningPx);
+    final double arabicPx = AppTypography.readingArabicPx(settings);
 
     final int count = adhkarState.countFor(entry.id);
     final bool isFavorite = adhkarState.favoriteIds.contains(entry.id);
@@ -771,7 +771,7 @@ class DigitalTasbihView extends ConsumerWidget {
     final double scale = AppTypography.unifiedScale(settings);
     final double dropLabelPx = AppTypography.scaled(14.5, scale);
     final double orbSubTitlePx = AppTypography.scaled(15.5, scale);
-    final double orbArabicPx = AppTypography.opticalArabic(orbSubTitlePx);
+    final double orbArabicPx = AppTypography.readingArabicPx(settings);
     final preset = tasbih.activePreset;
     final cycle = tasbih.activeCycleCount;
     final target = tasbih.activeTarget;

@@ -1414,8 +1414,6 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     // Watch ONLY settings that affect the Quran text/layout — never autoScrollSpeed or fabRelX/Y!
     final readingMode =
         ref.watch(settingsProvider.select((s) => s.readingMode));
-    final arabicFontSize =
-        ref.watch(settingsProvider.select((s) => s.arabicFontSize));
     final translationFontSize =
         ref.watch(settingsProvider.select((s) => s.translationFontSize));
     final showTranslation =
@@ -1426,6 +1424,8 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         ref.watch(settingsProvider.select((s) => s.appLanguage));
     final tvModeEnabled =
         ref.watch(settingsProvider.select((s) => s.tvModeEnabled));
+    final tvFontScale =
+        ref.watch(settingsProvider.select((s) => s.tvFontScale));
 
     final bookmarks = ref.watch(bookmarksProvider);
     final t = ref.watch(stringsProvider);
@@ -1460,38 +1460,56 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       });
     }
 
+    final double clampedTrans = translationFontSize.clamp(
+      AppTypography.minTranslationFontSize,
+      AppTypography.maxTranslationFontSize,
+    );
+    final double safeTvScale = tvFontScale.clamp(0.85, 2.2);
+    final double readerScale =
+        ((clampedTrans / AppTypography.baselineTranslationFontSize) *
+                safeTvScale)
+            .clamp(0.68, 5.9);
+    final double unifiedArabicPx = AppTypography.scaled(
+      AppTypography.baselineArabicFontSize,
+      readerScale,
+    );
+    final double unifiedTransPx = AppTypography.scaled(
+      AppTypography.baselineTranslationFontSize,
+      readerScale,
+    );
+
     // Pre-compute text styles once per build so large Surahs render rapidly
     final styles = _ReaderTextStyles(
       surahTitle: GoogleFonts.amiri(
-        fontSize: 28,
+        fontSize: AppTypography.scaled(26.0, readerScale),
         fontWeight: FontWeight.w700,
         color: cs.onPrimaryContainer,
       ),
       bismillah: GoogleFonts.amiri(
-        fontSize: arabicFontSize + 1,
+        fontSize: unifiedArabicPx + 1,
         fontWeight: FontWeight.w700,
         color: cs.primary,
       ),
       arabicBase: GoogleFonts.amiri(
-        fontSize: arabicFontSize,
+        fontSize: unifiedArabicPx,
         height: 2.15,
         color: bodyTextColor,
       ),
       arabicMarker: GoogleFonts.amiri(
-        fontSize: arabicFontSize * 0.84,
+        fontSize: unifiedArabicPx * 0.84,
         fontWeight: FontWeight.w700,
         color: cs.primary,
       ),
       mlTranslation: GoogleFonts.notoSansMalayalam(
-        fontSize: translationFontSize,
+        fontSize: unifiedTransPx,
         height: 1.7,
       ),
       arTafsir: GoogleFonts.amiri(
-        fontSize: AppTypography.opticalArabic(translationFontSize),
+        fontSize: AppTypography.opticalArabic(unifiedTransPx),
         height: 1.8,
       ),
       enTranslation: TextStyle(
-        fontSize: translationFontSize,
+        fontSize: unifiedTransPx,
         height: 1.6,
       ),
     );

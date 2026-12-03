@@ -71,7 +71,7 @@ class IbadahAudioCard extends ConsumerWidget {
     final double titlePx = AppTypography.scaled(15.5, scale);
     final double subtitlePx = AppTypography.scaled(12.2, scale);
     final double transFontPx = AppTypography.scaled(15.0, scale);
-    final double arabicFontPx = AppTypography.opticalArabic(transFontPx);
+    final double arabicFontPx = AppTypography.readingArabicPx(settings);
     final double notePx = AppTypography.scaled(13.8, scale);
     final bool hasExportableContent =
         (arabicText != null && arabicText!.trim().isNotEmpty) ||

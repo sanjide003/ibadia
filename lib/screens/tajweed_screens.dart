@@ -254,7 +254,10 @@ class _TajweedHubListCard extends StatelessWidget {
                           arabicCalligraphy,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.opticalArabic(titlePx),
+                            fontSize: AppTypography.scaled(
+                              AppTypography.baselineArabicFontSize,
+                              scale,
+                            ),
                             fontWeight: FontWeight.w700,
                             color: accent,
                             height: 1.3,
@@ -925,7 +928,10 @@ class _TtqUnitIndexCard extends StatelessWidget {
                           unit.arabicTitle,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.opticalArabic(titlePx),
+                            fontSize: AppTypography.scaled(
+                              AppTypography.baselineArabicFontSize,
+                              scale,
+                            ),
                             fontWeight: FontWeight.w700,
                             color: accent,
                             height: 1.3,
@@ -1173,7 +1179,10 @@ class _TtqLessonIndexCard extends StatelessWidget {
                           lesson.arabicTitle,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.opticalArabic(titlePx),
+                            fontSize: AppTypography.scaled(
+                              AppTypography.baselineArabicFontSize,
+                              scale,
+                            ),
                             fontWeight: FontWeight.w700,
                             color: accent,
                             height: 1.3,
@@ -1558,8 +1567,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: AppTypography.opticalArabic(
-                      AppTypography.scaled(18.0, scale),
+                    fontSize: AppTypography.scaled(
+                      AppTypography.baselineArabicFontSize,
+                      scale,
                     ),
                     fontWeight: FontWeight.w700,
                     color: accent,
@@ -1774,9 +1784,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                             b.rows[i].leftAr!,
                                             textAlign: TextAlign.right,
                                             style: GoogleFonts.amiri(
-                                              fontSize:
-                                                  AppTypography.opticalArabic(
-                                                cellValuePx,
+                                              fontSize: AppTypography.scaled(
+                                                AppTypography
+                                                    .baselineArabicFontSize,
+                                                scale,
                                               ),
                                               fontWeight: FontWeight.w700,
                                               color: accent,
@@ -1802,9 +1813,10 @@ class _TtqBlockRenderer extends StatelessWidget {
                                             b.rows[i].rightAr!,
                                             textAlign: TextAlign.right,
                                             style: GoogleFonts.amiri(
-                                              fontSize:
-                                                  AppTypography.opticalArabic(
-                                                cellValuePx,
+                                              fontSize: AppTypography.scaled(
+                                                AppTypography
+                                                    .baselineArabicFontSize,
+                                                scale,
                                               ),
                                               fontWeight: FontWeight.w700,
                                               color: cs.primary,
@@ -1828,8 +1840,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                                     b.rows[i].leftAr ?? b.rows[i].rightAr!,
                                     textAlign: TextAlign.right,
                                     style: GoogleFonts.amiri(
-                                      fontSize: AppTypography.opticalArabic(
-                                        cellValuePx,
+                                      fontSize: AppTypography.scaled(
+                                        AppTypography.baselineArabicFontSize,
+                                        scale,
                                       ),
                                       fontWeight: FontWeight.w700,
                                       color: b.rows[i].leftAr != null
@@ -1915,8 +1928,9 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.amiri(
-                    fontSize: AppTypography.opticalArabic(
-                      AppTypography.scaled(15.0, scale),
+                    fontSize: AppTypography.scaled(
+                      AppTypography.baselineArabicFontSize,
+                      scale,
                     ),
                     fontWeight: FontWeight.w700,
                     height: 1.7,
@@ -1941,8 +1955,9 @@ class _TtqBlockRenderer extends StatelessWidget {
 
     if (b is TtqAyahExamplesBlock) {
       final baseStyle = GoogleFonts.amiri(
-        fontSize: AppTypography.opticalArabic(
-          AppTypography.scaled(17.5, scale),
+        fontSize: AppTypography.scaled(
+          AppTypography.baselineArabicFontSize,
+          scale,
         ),
         height: 1.9,
         color: cs.onSurface,
@@ -2346,8 +2361,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                           textDirection: TextDirection.rtl,
                           textAlign: TextAlign.right,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.opticalArabic(
-                              AppTypography.scaled(14.0, s),
+                            fontSize: AppTypography.scaled(
+                              AppTypography.baselineArabicFontSize,
+                              s,
                             ),
                             fontWeight: FontWeight.w700,
                             color: cs.onSurface,
@@ -2386,8 +2402,9 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                       selected.exampleAr,
                       textAlign: TextAlign.right,
                       style: GoogleFonts.amiri(
-                        fontSize: AppTypography.opticalArabic(
-                          AppTypography.scaled(14.0, s),
+                        fontSize: AppTypography.scaled(
+                          AppTypography.baselineArabicFontSize,
+                          s,
                         ),
                         fontWeight: FontWeight.w700,
                         color: selectedColor,
@@ -2439,7 +2456,10 @@ class _TtqRuleItemTile extends StatelessWidget {
                 item.badgeAr!,
                 textAlign: TextAlign.right,
                 style: GoogleFonts.amiri(
-                  fontSize: AppTypography.opticalArabic(titlePx),
+                  fontSize: AppTypography.scaled(
+                    AppTypography.baselineArabicFontSize,
+                    scale,
+                  ),
                   fontWeight: FontWeight.w700,
                   color: accent,
                 ),
@@ -2489,8 +2509,9 @@ class _TtqRuleItemTile extends StatelessWidget {
                       ex,
                       textDirection: TextDirection.rtl,
                       style: GoogleFonts.amiri(
-                        fontSize: AppTypography.opticalArabic(
-                          AppTypography.scaled(13.8, scale),
+                        fontSize: AppTypography.scaled(
+                          AppTypography.baselineArabicFontSize,
+                          scale,
                         ),
                         fontWeight: FontWeight.w700,
                         color: accent,

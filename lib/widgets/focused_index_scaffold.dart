@@ -84,7 +84,7 @@ class FeatureIndexSearchBar extends StatelessWidget {
 
 /// Surah-style numbered row for Ibadah & Adhkar Index Lists.
 /// Uses quiet typographic metadata ('·') without static pill clutter.
-class FeatureIndexTile extends StatelessWidget {
+class FeatureIndexTile extends ConsumerWidget {
   final int indexNumber;
   final String title;
   final String? subtitleMeta;
@@ -111,128 +111,135 @@ class FeatureIndexTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    const double titlePx = 15.5;
-    const double subPx = 12.2;
+    final settings = ref.watch(settingsProvider);
+    final double scale = AppTypography.unifiedScale(settings);
+    final double titlePx = AppTypography.scaled(15.5, scale);
+    final double subPx = AppTypography.scaled(12.2, scale);
+    final double arabicPx = AppTypography.readingArabicPx(settings);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: isHighlighted
-            ? Color.alphaBlend(
-                accentColor.withValues(alpha: 0.06),
-                cardBg,
-              )
-            : cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
+    return NoTextScaling(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
           color: isHighlighted
-              ? accentColor.withValues(alpha: 0.45)
-              : cardBorder,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
+              ? Color.alphaBlend(
+                  accentColor.withValues(alpha: 0.06),
+                  cardBg,
+                )
+              : cardBg,
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 62),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: accentColor.withValues(alpha: 0.28),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '$indexNumber',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: accentColor,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+          border: Border.all(
+            color: isHighlighted
+                ? accentColor.withValues(alpha: 0.45)
+                : cardBorder,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 62),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: accentColor.withValues(alpha: 0.28),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (trailingArabic != null &&
-                            trailingArabic!.trim().isNotEmpty) ...[
-                          Directionality(
-                            textDirection: TextDirection.rtl,
-                            child: Text(
-                              trailingArabic!,
-                              textAlign: TextAlign.right,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.amiri(
-                                fontSize: AppTypography.opticalArabic(titlePx),
-                                fontWeight: FontWeight.w700,
-                                height: 1.35,
-                                color: accentColor,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                        ],
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: titlePx,
-                            fontWeight: FontWeight.w700,
-                            height: 1.25,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        if (subtitleMeta != null &&
-                            subtitleMeta!.trim().isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitleMeta!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$indexNumber',
                             style: TextStyle(
-                              fontSize: subPx,
-                              fontWeight: FontWeight.w500,
-                              color: cs.onSurfaceVariant,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: accentColor,
                               fontFeatures: const [
-                                FontFeature.tabularFigures(),
+                                FontFeature.tabularFigures()
                               ],
                             ),
                           ),
-                        ],
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (trailingArabic != null &&
+                              trailingArabic!.trim().isNotEmpty) ...[
+                            Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: Text(
+                                trailingArabic!,
+                                textAlign: TextAlign.right,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.amiri(
+                                  fontSize: arabicPx,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.35,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                          ],
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: titlePx,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          if (subtitleMeta != null &&
+                              subtitleMeta!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitleMeta!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: subPx,
+                                fontWeight: FontWeight.w500,
+                                color: cs.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   if (trailingLabel != null &&
                       trailingLabel!.trim().isNotEmpty) ...[
                     const SizedBox(width: 10),
@@ -246,13 +253,14 @@ class FeatureIndexTile extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 22,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

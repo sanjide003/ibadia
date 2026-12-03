@@ -1134,7 +1134,6 @@ class _SurahTabView extends StatelessWidget {
             if (index == 1) {
               final double boxScale = scale.clamp(0.85, 1.85);
               final double cardScale = scale.clamp(0.85, 1.55);
-              final double labelPx = AppTypography.scaled(13.0, scale);
               return NoTextScaling(
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 16),
@@ -1172,8 +1171,6 @@ class _SurahTabView extends StatelessWidget {
                           itemBuilder: (_, idx) {
                             final item = ApiConfig.featuredSurahs[idx];
                             final surahNo = item['number'] as int;
-                            final label = (item[contentLangFor(appLanguage)] ??
-                                item['en']) as String;
                             final arabicCalligraphy = item['ar'] as String;
 
                             return Material(
@@ -1192,41 +1189,23 @@ class _SurahTabView extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(color: cardBorder),
                                   ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            arabicCalligraphy,
-                                            textDirection: TextDirection.rtl,
-                                            maxLines: 1,
-                                            style: GoogleFonts.amiri(
-                                              fontSize:
-                                                  AppTypography.opticalArabic(
-                                                labelPx,
-                                              ),
-                                              fontWeight: FontWeight.w700,
-                                              height: 1.25,
-                                              color: cs.primary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        arabicCalligraphy,
+                                        textDirection: TextDirection.rtl,
                                         textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: labelPx,
-                                          fontWeight: FontWeight.w600,
-                                          color: cs.onSurfaceVariant,
+                                        maxLines: 1,
+                                        style: GoogleFonts.amiri(
+                                          fontSize:
+                                              AppTypography.scaled(28.0, scale),
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.25,
+                                          color: cs.primary,
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1357,8 +1336,9 @@ class _JuzTabView extends StatelessWidget {
                                 juz.arabicName,
                                 textDirection: TextDirection.rtl,
                                 style: GoogleFonts.amiri(
-                                  fontSize: AppTypography.opticalArabic(
-                                    AppTypography.scaled(16.0, scale),
+                                  fontSize: AppTypography.scaled(
+                                    AppTypography.baselineArabicFontSize,
+                                    scale,
                                   ),
                                   fontWeight: FontWeight.w700,
                                   height: 1.25,
@@ -1482,8 +1462,10 @@ class _SurahCardTile extends StatelessWidget {
                                   : surah.englishName),
                           style: strings.lang == 'ar'
                               ? GoogleFonts.amiri(
-                                  fontSize:
-                                      AppTypography.opticalArabic(titlePx),
+                                  fontSize: AppTypography.scaled(
+                                    AppTypography.baselineArabicFontSize,
+                                    scale,
+                                  ),
                                   fontWeight: FontWeight.w700,
                                 )
                               : TextStyle(
@@ -1507,7 +1489,10 @@ class _SurahCardTile extends StatelessWidget {
                     surah.nameArabic,
                     textDirection: TextDirection.rtl,
                     style: GoogleFonts.amiri(
-                      fontSize: AppTypography.opticalArabic(titlePx),
+                      fontSize: AppTypography.scaled(
+                        AppTypography.baselineArabicFontSize,
+                        scale,
+                      ),
                       fontWeight: FontWeight.w700,
                       color: cs.primary,
                     ),

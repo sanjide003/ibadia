@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:hive_ce_flutter/hive_flutter.dart';
+import '../core/theme/app_typography.dart';
 import '../models/adhkar_tasbih_model.dart';
 import '../models/islamic_features_model.dart';
 import 'hive_db.dart';
@@ -172,8 +173,8 @@ class AppSettings {
     this.appLanguage = 'en',
     this.readingMode = 'mushaf',
     this.themeMode = 'sepia',
-    this.arabicFontSize = 27.0,
-    this.translationFontSize = 15.0,
+    this.arabicFontSize = AppTypography.baselineArabicFontSize,
+    this.translationFontSize = AppTypography.baselineTranslationFontSize,
     this.showTranslation = false,
     this.selectedTranslations = const ['en'],
     this.autoScrollSpeed = 1.0,
@@ -820,12 +821,30 @@ class StorageService {
       } catch (_) {}
     }
 
+    final double loadedTransSize =
+        (_readDouble(box, _trSizeKey) ?? AppTypography.baselineTranslationFontSize)
+            .clamp(
+      AppTypography.minTranslationFontSize,
+      AppTypography.maxTranslationFontSize,
+    );
+    final double? rawArabicSize = _readDouble(box, _arSizeKey);
+    final double loadedArabicSize = (rawArabicSize == null ||
+            (rawArabicSize / loadedTransSize - 1.80).abs() < 0.08)
+        ? (loadedTransSize * AppTypography.quranLockedRatio).clamp(
+            AppTypography.minArabicFontSize,
+            AppTypography.maxArabicFontSize,
+          )
+        : rawArabicSize.clamp(
+            AppTypography.minArabicFontSize,
+            AppTypography.maxArabicFontSize,
+          );
+
     return AppSettings(
       appLanguage: _readTyped<String>(box, _appLangKey) ?? 'en',
       readingMode: _readTyped<String>(box, _readModeKey) ?? 'mushaf',
       themeMode: _readTyped<String>(box, _themeKey) ?? 'sepia',
-      arabicFontSize: _readDouble(box, _arSizeKey) ?? 27.0,
-      translationFontSize: _readDouble(box, _trSizeKey) ?? 15.0,
+      arabicFontSize: loadedArabicSize,
+      translationFontSize: loadedTransSize,
       showTranslation: _readTyped<bool>(box, _showTransKey) ?? false,
       selectedTranslations:
           (savedTrans != null && savedTrans.isNotEmpty) ? savedTrans : ['en'],

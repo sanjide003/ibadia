@@ -42,9 +42,8 @@ void showAsmaulHusnaDetailSheet(
             builder: (cCtx, ref, _) {
               final settings = ref.watch(settingsProvider);
               final double scale = AppTypography.unifiedScale(settings);
-              final double showcaseArabicPx = AppTypography.opticalArabic(
-                AppTypography.scaled(26.0, scale),
-              );
+              final double showcaseArabicPx =
+                  AppTypography.scaled(26.0, scale);
               final double meaningPx = AppTypography.scaled(15.5, scale);
               final double reflectionPx = AppTypography.scaled(15.0, scale);
               final item = AsmaulHusnaCatalog.names[currentIdx];
@@ -197,15 +196,14 @@ void showAsmaulHusnaDetailSheet(
                           const SizedBox(height: 10),
                         ],
 
-                        // Arabic Explanation Card (1:1 visual parity with Malayalam Meaning)
+                        // Arabic Explanation Card (unified reading Arabic size)
                         _MeaningDetailBlock(
                           label: strings.meaningArabicLabel,
                           value: item.arabicMeaning,
                           cs: cs,
                           highlight: appLanguage == 'ar',
                           isRtl: true,
-                          valueFontSize:
-                              AppTypography.opticalArabic(meaningPx),
+                          valueFontSize: AppTypography.readingArabicPx(settings),
                           scale: scale,
                         ),
                         const SizedBox(height: 10),
@@ -454,8 +452,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
       normalMaxWidth: 1040,
     );
     final double scale = AppTypography.unifiedScale(settings);
-    final double gridArabicPx =
-        AppTypography.opticalArabic(AppTypography.scaled(18.0, scale));
+    final double gridArabicPx = AppTypography.readingArabicPx(settings);
     final String viewMode = settings.names99ViewMode;
 
     final trimmed = _query.trim().toLowerCase();
@@ -741,7 +738,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                           );
                         }
 
-                        final double multiColExtent = 60.0 + 132.0 * scale;
+                        final double multiColExtent = 92.0 + 150.0 * scale;
 
                         return GridView.builder(
                           padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
@@ -812,8 +809,9 @@ class _AsmaulHusnaCard extends StatelessWidget {
         '${item.arabic} (${item.transliteration})\n${item.malayalamMeaning}\n${item.arabicMeaning}';
     final double meaningPx = AppTypography.scaled(14.5, scale);
     final double translitPx = AppTypography.scaled(13.0, scale);
-    final double arMeaningPx = AppTypography.opticalArabic(
-      AppTypography.scaled(13.5, scale),
+    final double arMeaningPx = AppTypography.scaled(
+      AppTypography.baselineArabicFontSize,
+      scale,
     );
 
     return Material(
@@ -868,8 +866,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
                               item.arabic,
                               textAlign: TextAlign.right,
                               style: GoogleFonts.amiri(
-                                fontSize:
-                                    AppTypography.opticalArabic(meaningPx),
+                                fontSize: arMeaningPx,
                                 fontWeight: FontWeight.w700,
                                 height: 1.25,
                                 color: accent,

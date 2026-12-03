@@ -629,58 +629,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         onTap: () => widget.onNavigateTab(1, subTab: 0),
       ),
       _DashboardQuickAction(
-        id: 'juz_index',
-        icon: Icons.grid_view_rounded,
-        accent: const Color(0xFF00796B),
-        titleEn: t.actionJuz,
-        titleMl: t.actionJuz,
-        titleAr: t.actionJuz,
-        subtitleEn: '30 Juz Index',
-        subtitleMl: '30 ജുസ്അ് പട്ടിക',
-        subtitleAr: 'فهرس 30 جزء',
-        keywords: const ['juz', 'para', 'ജുസ്അ്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:juz',
-            type: RecentActivityType.juz,
-            titleEn: 'Juz Index',
-            titleMl: 'ജുസ്അ് പട്ടിക',
-            titleAr: 'الأجزاء',
-            subtitleEn: '30 Juz Navigation',
-            subtitleMl: 'ഖുർആൻ ജുസ്അ്',
-            subtitleAr: '30 جزء',
-            quranSubTab: 1,
-          );
-          widget.onNavigateTab(1, subTab: 1);
-        },
-      ),
-      _DashboardQuickAction(
-        id: 'bookmarks',
-        icon: Icons.bookmark_rounded,
-        accent: const Color(0xFFB45309),
-        titleEn: t.actionBookmarks,
-        titleMl: t.actionBookmarks,
-        titleAr: t.actionBookmarks,
-        subtitleEn: 'Saved Ayahs',
-        subtitleMl: 'സേവ് ചെയ്ത ആയത്തുകൾ',
-        subtitleAr: 'الآيات المحفوظة',
-        keywords: const ['bookmark', 'saved', 'ബുക്ക്‌മാർക്ക്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:bookmarks',
-            type: RecentActivityType.bookmark,
-            titleEn: 'Bookmarks',
-            titleMl: 'ബുക്ക്‌മാർക്ക്',
-            titleAr: 'المحفوظات',
-            subtitleEn: 'Saved Reading List',
-            subtitleMl: 'സേവ് ചെയ്തവ',
-            subtitleAr: 'قائمة الحفظ',
-            quranSubTab: 2,
-          );
-          widget.onOpenFeature('bookmarks');
-        },
-      ),
-      _DashboardQuickAction(
         id: 'tajweed_guide',
         icon: Icons.palette_rounded,
         accent: const Color(0xFF558B2F),
