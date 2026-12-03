@@ -996,7 +996,7 @@ class AppStrings {
   String get whiteboardThicknessLabel => _p('Thickness', 'വരയുടെ കട്ടി', 'سمك الخط');
   String get whiteboardBoardStyleLabel => _p('Board Surface', 'ബോർഡ് പശ്ചാത്തലം', 'خلفية السبورة');
   String get whiteboardDownloadAllPacks => _p(
-        'Download All (AR / ML / EN)',
+        'Download All Offline Packs',
         'എല്ലാ ഭാഷകളും ഡൗൺലോഡ്',
         'تنزيل جميع اللغات',
       );
@@ -1011,6 +1011,14 @@ class AppStrings {
         'التنزيل غير متاح هنا — التعرف عبر الإنترنت مفعل',
       );
   String get whiteboardOnlineReady => _p('Online Ready', 'ഓൺലൈൻ സജ്ജം', 'متاح عبر الإنترنت');
+  String get whiteboardEnterLabel => _p('Enter', 'എന്റർ', 'سطر جديد');
+  String get whiteboardTabLabel => _p('Tab', 'ടാബ്', 'مسافة بادئة');
+  String get whiteboardNumberListLabel => _p('Numbered List', 'നമ്പർ ലിസ്റ്റ്', 'قائمة مرقمة');
+  String get whiteboardBulletListLabel => _p('Bullet List', 'ബുള്ളറ്റ് ലിസ്റ്റ്', 'قائمة نقطية');
+  String get whiteboardHarakatPadLabel => _p('Harakat & Arabi-Malayalam Pad', 'ഹർക്കത്ത് & അറബി-മലയാളം', 'التشكيل وعربي مليالم');
+  String get whiteboardScrollUpLabel => _p('Scroll Up', 'മുകളിലേക്ക്', 'أعلى');
+  String get whiteboardScrollDownLabel => _p('Scroll Down', 'താഴേക്ക്', 'أسفل');
+  String get whiteboardBackspaceLabel => _p('Backspace', 'ബാക്ക്‌സ്പേസ്', 'مسح حرف');
 
   // Ibadah Card & Ultra-HD Export
   String get exportCardTitle => _p(

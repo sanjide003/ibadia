@@ -133,6 +133,22 @@ class _NativeDigitalInkBridge implements DigitalInkBridge {
             source: InkRecognitionSource.mlKitOffline,
           );
         }
+      } else if (lang == WhiteboardLanguage.arabiMalayalam) {
+        final arDownloaded = await _modelManager.isModelDownloaded('ar');
+        if (arDownloaded) {
+          final arCandidates = await _recognizeViaMlKit(
+            lang: WhiteboardLanguage.arabic,
+            strokes: strokes,
+            writingWidth: writingWidth,
+            writingHeight: writingHeight,
+          );
+          if (arCandidates.isNotEmpty) {
+            return InkRecognitionOutcome(
+              candidates: arCandidates,
+              source: InkRecognitionSource.mlKitOffline,
+            );
+          }
+        }
       }
     } catch (e) {
       mlKitError = e.toString();

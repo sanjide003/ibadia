@@ -1,5 +1,6 @@
 enum WhiteboardLanguage {
   arabic,
+  arabiMalayalam,
   malayalam,
   english;
 
@@ -7,6 +8,8 @@ enum WhiteboardLanguage {
     switch (this) {
       case WhiteboardLanguage.arabic:
         return 'ar';
+      case WhiteboardLanguage.arabiMalayalam:
+        return 'ur';
       case WhiteboardLanguage.malayalam:
         return 'ml';
       case WhiteboardLanguage.english:
@@ -18,6 +21,8 @@ enum WhiteboardLanguage {
     switch (this) {
       case WhiteboardLanguage.arabic:
         return 'العربية';
+      case WhiteboardLanguage.arabiMalayalam:
+        return 'അറബി മലയാളം';
       case WhiteboardLanguage.malayalam:
         return 'മലയാളം';
       case WhiteboardLanguage.english:
@@ -25,7 +30,9 @@ enum WhiteboardLanguage {
     }
   }
 
-  bool get isRtl => this == WhiteboardLanguage.arabic;
+  bool get isRtl =>
+      this == WhiteboardLanguage.arabic ||
+      this == WhiteboardLanguage.arabiMalayalam;
 }
 
 class InkPoint {
