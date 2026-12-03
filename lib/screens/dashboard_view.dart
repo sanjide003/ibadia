@@ -232,6 +232,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       case RecentActivityType.exportPdf:
         widget.onOpenFeature('export');
         break;
+      case RecentActivityType.whiteboard:
+        widget.onOpenFeature('whiteboard');
+        break;
       case RecentActivityType.settings:
         widget.onNavigateTab(2);
         break;
@@ -264,6 +267,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         return Icons.bookmark_rounded;
       case RecentActivityType.exportPdf:
         return Icons.ios_share_rounded;
+      case RecentActivityType.whiteboard:
+        return Icons.draw_rounded;
       case RecentActivityType.settings:
         return Icons.settings_rounded;
     }
@@ -1036,6 +1041,42 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             quranSubTab: 3,
           );
           widget.onOpenFeature('export');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'whiteboard',
+        icon: Icons.draw_rounded,
+        accent: const Color(0xFF0F766E),
+        titleEn: t.actionWhiteboard,
+        titleMl: t.actionWhiteboard,
+        titleAr: t.actionWhiteboard,
+        subtitleEn: t.whiteboardSubtitle,
+        subtitleMl: t.whiteboardSubtitle,
+        subtitleAr: t.whiteboardSubtitle,
+        keywords: const [
+          'whiteboard',
+          'board',
+          'draw',
+          'handwriting',
+          'write',
+          'classroom',
+          'വൈറ്റ്ബോർഡ്',
+          'ബോർഡ്',
+          'എഴുത്ത്',
+          'سبورة',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:whiteboard',
+            type: RecentActivityType.whiteboard,
+            titleEn: 'Whiteboard',
+            titleMl: 'വൈറ്റ്‌ബോർഡ്',
+            titleAr: 'السبورة البيضاء',
+            subtitleEn: 'Draw & Convert Script',
+            subtitleMl: 'എഴുത്തും ബോർഡും',
+            subtitleAr: 'الكتابة والرسم',
+          );
+          widget.onOpenFeature('whiteboard');
         },
       ),
       _DashboardQuickAction(

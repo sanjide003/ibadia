@@ -11,6 +11,7 @@ enum RecentActivityType {
   ibadah,
   bookmark,
   exportPdf,
+  whiteboard,
   settings;
 
   static RecentActivityType fromRaw(dynamic raw) {
@@ -44,6 +45,8 @@ enum RecentActivityType {
       case 'exportPdf':
       case 'export':
         return RecentActivityType.exportPdf;
+      case 'whiteboard':
+        return RecentActivityType.whiteboard;
       case 'settings':
         return RecentActivityType.settings;
       default:

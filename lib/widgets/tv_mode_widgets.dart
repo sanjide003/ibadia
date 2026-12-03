@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_branding.dart';
 import '../core/theme/app_typography.dart';
 import '../providers/quran_providers.dart';
+import '../providers/tv_annotation_provider.dart';
 import '../services/web_platform_bridge.dart';
 import 'web_pwa_widgets.dart';
 
@@ -304,8 +305,12 @@ class TvHeaderControlsInline extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     if (!settings.tvModeEnabled) return const SizedBox.shrink();
 
-    final notifier = ref.read(settingsProvider.notifier);
     final t = ref.watch(stringsProvider);
+    final bool penToolbarOpen = ref.watch(
+      tvAnnotationProvider.select((s) => s.isToolbarOpen),
+    );
+    final bool canDecrease = AppTypography.canStepDown(settings);
+    final bool canIncrease = AppTypography.canStepUp(settings);
 
     return NoTextScaling(
       child: SingleChildScrollView(
@@ -347,48 +352,54 @@ class TvHeaderControlsInline extends ConsumerWidget {
 
             const SizedBox(width: 6),
             _HeaderTvQuickFontChip(
-              onDecrease: () => stepAppFontSize(ref, -1),
-              onIncrease: () => stepAppFontSize(ref, 1),
+              onDecrease: canDecrease ? () => stepAppFontSize(ref, -1) : null,
+              onIncrease: canIncrease ? () => stepAppFontSize(ref, 1) : null,
               fontTooltip: t.fontSize,
             ),
 
             const SizedBox(width: 6),
-
-            // Arabic Font Size Quick Stepper (locked proportionally with translation)
-            _HeaderTvStepperChip(
-              label: t.tvArabicShort,
-              valueLabel: '${settings.arabicFontSize.round()}',
-              onDecrease: AppTypography.canStepDown(settings)
-                  ? () => notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, -1),
-                      )
-                  : null,
-              onIncrease: AppTypography.canStepUp(settings)
-                  ? () => notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, 1),
-                      )
-                  : null,
-            ),
-            const SizedBox(width: 6),
-
-            // TV Display Text Scale Quick Stepper (preserves locked Arabic:Translation ratio)
-            _HeaderTvStepperChip(
-              label: t.tvTextShort,
-              valueLabel: '${settings.tvFontScale.toStringAsFixed(2)}x',
-              onDecrease: settings.tvFontScale > 0.851
-                  ? () => notifier.updateWith(
-                        (s) => s.copyWith(
-                          tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
+            Tooltip(
+              message: t.tvPenTooltip,
+              child: Material(
+                color: penToolbarOpen
+                    ? AppBranding.accentGold
+                    : Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () =>
+                      ref.read(tvAnnotationProvider.notifier).toggleToolbar(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.edit_rounded,
+                          size: 14.5,
+                          color: penToolbarOpen
+                              ? const Color(0xFF1A1400)
+                              : Colors.white,
                         ),
-                      )
-                  : null,
-              onIncrease: settings.tvFontScale < 2.199
-                  ? () => notifier.updateWith(
-                        (s) => s.copyWith(
-                          tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
+                        const SizedBox(width: 4),
+                        Text(
+                          t.penLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: penToolbarOpen
+                                ? const Color(0xFF1A1400)
+                                : Colors.white,
+                          ),
                         ),
-                      )
-                  : null,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
 
             if (onOpenSettings != null) ...[
@@ -543,8 +554,8 @@ class _HeaderTvPagerChip extends StatelessWidget {
 }
 
 class _HeaderTvQuickFontChip extends StatelessWidget {
-  final VoidCallback onDecrease;
-  final VoidCallback onIncrease;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onIncrease;
   final String fontTooltip;
 
   const _HeaderTvQuickFontChip({
@@ -570,14 +581,16 @@ class _HeaderTvQuickFontChip extends StatelessWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(6),
               onTap: onDecrease,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 child: Text(
                   'A-',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: onDecrease != null
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.4),
                   ),
                 ),
               ),
@@ -593,98 +606,18 @@ class _HeaderTvQuickFontChip extends StatelessWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(6),
               onTap: onIncrease,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 child: Text(
                   'A+',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: onIncrease != null
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.4),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderTvStepperChip extends StatelessWidget {
-  final String label;
-  final String valueLabel;
-  final VoidCallback? onDecrease;
-  final VoidCallback? onIncrease;
-
-  const _HeaderTvStepperChip({
-    required this.label,
-    required this.valueLabel,
-    required this.onDecrease,
-    required this.onIncrease,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: Colors.white.withValues(alpha: 0.86),
-              ),
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: onDecrease,
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Icon(
-                Icons.remove_rounded,
-                size: 15,
-                color: onDecrease == null
-                    ? Colors.white.withValues(alpha: 0.35)
-                    : Colors.white,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              valueLabel,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: onIncrease,
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Icon(
-                Icons.add_rounded,
-                size: 15,
-                color: onIncrease == null
-                    ? Colors.white.withValues(alpha: 0.35)
-                    : Colors.white,
               ),
             ),
           ),
@@ -748,13 +681,13 @@ class TvDisplaySettingsSection extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
 
-        // Global Card / Text Scale (0.85x - 2.20x)
+        // Single Unified Font Size Control (scales Arabic & Body/Translation in exact 1.50x lockstep)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
               child: Text(
-                t.tvTextScaleLabel,
+                t.fontSize,
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -762,129 +695,7 @@ class TvDisplaySettingsSection extends ConsumerWidget {
               ),
             ),
             Text(
-              '${settings.tvFontScale.toStringAsFixed(2)}x',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: cs.primary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.remove_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  tvFontScale: (s.tvFontScale - 0.05).clamp(0.85, 2.2),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Slider(
-                min: 0.85,
-                max: 2.2,
-                divisions: 27,
-                value: settings.tvFontScale.clamp(0.85, 2.2),
-                onChanged: (v) =>
-                    notifier.updateWith((s) => s.copyWith(tvFontScale: v)),
-              ),
-            ),
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              onPressed: () => notifier.updateWith(
-                (s) => s.copyWith(
-                  tvFontScale: (s.tvFontScale + 0.05).clamp(0.85, 2.2),
-                ),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 6),
-
-        // Arabic Font Size (21.6 - 72, ratio-locked with Translation Font Size)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                t.arabicFontSize,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Text(
-              '${settings.arabicFontSize.round()}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: cs.primary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.remove_rounded, size: 18),
-              onPressed: AppTypography.canStepDown(settings)
-                  ? () => notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, -1),
-                      )
-                  : null,
-            ),
-            Expanded(
-              child: Slider(
-                min: AppTypography.minArabicFontSize,
-                max: AppTypography.maxArabicFontSize,
-                divisions: 56,
-                value: settings.arabicFontSize.clamp(
-                  AppTypography.minArabicFontSize,
-                  AppTypography.maxArabicFontSize,
-                ),
-                onChanged: (v) => notifier.updateWith(
-                  (s) => AppTypography.withLockedArabicSize(s, v),
-                ),
-              ),
-            ),
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              onPressed: AppTypography.canStepUp(settings)
-                  ? () => notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, 1),
-                      )
-                  : null,
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 6),
-
-        // Translation / Meaning Font Size (12 - 40, ratio-locked with Arabic Font Size)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                t.translationFontSize,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Text(
-              '${settings.translationFontSize.round()}',
+              '${(AppTypography.unifiedScale(settings) * 100).round()}%',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,

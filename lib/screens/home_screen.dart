@@ -27,6 +27,7 @@ import 'features_views.dart';
 import 'ibadah_guide_screen.dart';
 import 'settings_screen.dart';
 import 'surah_reader_screen.dart';
+import 'whiteboard_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -1635,6 +1636,8 @@ class _StandaloneFeatureScreenState
       case 'ibadah_hub':
       case 'ibadah_guide':
         return t.actionSalahGuide;
+      case 'whiteboard':
+        return t.whiteboardTitle;
       default:
         return t.appTitle;
     }
@@ -1748,6 +1751,9 @@ class _StandaloneFeatureScreenState
           section: IbadahSection.mayyith,
           onOpenSurah: (surahNo) => widget.onOpenSurah(surahNo),
         );
+        break;
+      case 'whiteboard':
+        body = const WhiteboardScreen();
         break;
       default:
         body = const SizedBox.shrink();

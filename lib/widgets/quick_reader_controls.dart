@@ -160,85 +160,19 @@ class QuickReaderControls extends ConsumerWidget {
 
         Divider(height: compact ? 22 : 26),
 
-        // 2. Arabic Font Size (+/- buttons & Slider, ratio-locked)
+        // 2. Unified Font Size (+/- buttons & Slider, proportionally scales Arabic & Text)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              t.arabicFontSize,
+              t.fontSize,
               style: TextStyle(
                 fontSize: fontValueSize,
                 fontWeight: FontWeight.w700,
               ),
             ),
             Text(
-              '${settings.arabicFontSize.round()}',
-              style: TextStyle(
-                fontSize: fontValueSize,
-                fontWeight: FontWeight.w700,
-                color: cs.primary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: compact ? 4 : 6),
-        Row(
-          children: [
-            IconButton.filledTonal(
-              visualDensity: chipDensity,
-              icon: Icon(Icons.remove_rounded, size: compact ? 18 : 22),
-              onPressed: AppTypography.canStepDown(settings)
-                  ? () {
-                      notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, -1),
-                      );
-                    }
-                  : null,
-            ),
-            Expanded(
-              child: Slider(
-                min: AppTypography.minArabicFontSize,
-                max: AppTypography.maxArabicFontSize,
-                divisions: 56,
-                value: settings.arabicFontSize.clamp(
-                  AppTypography.minArabicFontSize,
-                  AppTypography.maxArabicFontSize,
-                ),
-                onChanged: (v) => notifier.updateWith(
-                  (s) => AppTypography.withLockedArabicSize(s, v),
-                ),
-              ),
-            ),
-            IconButton.filledTonal(
-              visualDensity: chipDensity,
-              icon: Icon(Icons.add_rounded, size: compact ? 18 : 22),
-              onPressed: AppTypography.canStepUp(settings)
-                  ? () {
-                      notifier.updateWith(
-                        (s) => AppTypography.stepProportional(s, 1),
-                      );
-                    }
-                  : null,
-            ),
-          ],
-        ),
-
-        SizedBox(height: compact ? 6 : 10),
-
-        // 3. Translation Font Size (+/- buttons & Slider, ratio-locked)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              t.translationFontSize,
-              style: TextStyle(
-                fontSize: fontValueSize,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              '${settings.translationFontSize.round()}',
+              '${(AppTypography.unifiedScale(settings) * 100).round()}%',
               style: TextStyle(
                 fontSize: fontValueSize,
                 fontWeight: FontWeight.w700,

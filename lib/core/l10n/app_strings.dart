@@ -939,6 +939,58 @@ class AppStrings {
   String get tvLandscapeBadge => _p('TV 16:9', 'TV 16:9', 'تلفاز 16:9');
   String get tvArabicShort => _p('Arabic', 'അറബിക്', 'عربي');
   String get tvTextShort => _p('Text', 'ടെക്സ്റ്റ്', 'النص');
+  String get tvPenTooltip => _p('Pen & Highlighter', 'പെന്നും ഹൈലൈറ്ററും', 'القلم والتمييز');
+  String get highlighterLabel => _p('Highlighter', 'ഹൈലൈറ്റർ', 'تمييز');
+  String get penLabel => _p('Pen', 'പെൻ', 'قلم');
+  String get eraserLabel => _p('Eraser', 'ഇറേസർ', 'ممحاة');
+  String get drawModeLabel => _p('Draw', 'വരയ്ക്കുക', 'رسم');
+  String get scrollModeLabel => _p('Scroll', 'സ്ക്രോൾ', 'تمرير');
+  String get undoLabel => _p('Undo', 'തിരികെ', 'تراجع');
+  String get clearLabel => _p('Clear', 'മായ്ക്കുക', 'مسح');
+
+  // Classroom Whiteboard
+  String get actionWhiteboard => _p('Whiteboard', 'വൈറ്റ്‌ബോർഡ്', 'السبورة البيضاء');
+  String get whiteboardSubtitle => _p('Draw & Convert Script', 'എഴുത്തും ബോർഡും', 'الكتابة والرسم');
+  String get whiteboardTitle => _p('Classroom Whiteboard', 'ക്ലാസ്സ്റൂം വൈറ്റ്‌ബോർഡ്', 'السبورة التعليمية');
+  String get whiteboardModeHandwrite => _p('Handwrite → Text', 'കൈയെഴുത്ത് → അക്ഷരം', 'خط اليد ← نص');
+  String get whiteboardModeDraw => _p('Freehand Draw', 'ഫ്രീഹാൻഡ് വര', 'رسم حر');
+  String get whiteboardModeType => _p('Type Text', 'ടൈപ്പ് ചെയ്യുക', 'كتابة نص');
+  String get whiteboardConvertNow => _p('Convert', 'അക്ഷരമാക്കുക', 'تحويل');
+  String get whiteboardAddText => _p('Add Text', 'ടെക്സ്റ്റ് ചേർക്കുക', 'إضافة نص');
+  String get whiteboardSavePng => _p('Save PNG', 'PNG സേവ്', 'حفظ PNG');
+  String get whiteboardSharePng => _p('Share PNG', 'PNG ഷെയർ', 'مشاركة PNG');
+  String get whiteboardSavedNotice => _p('Whiteboard saved as PNG', 'വൈറ്റ്‌ബോർഡ് PNG ആയി സേവ് ചെയ്തു', 'تم حفظ السبورة كصورة PNG');
+  String get whiteboardClearConfirm => _p('Clear the entire whiteboard?', 'വൈറ്റ്‌ബോർഡ് പൂർണ്ണമായി മായ്ക്കണോ?', 'هل تريد مسح السبورة بالكامل؟');
+  String get whiteboardEmptyHint => _p('Write or draw on the board...', 'ബോർഡിൽ കൈകൊണ്ട് എഴുതുകയോ വരയ്ക്കുകയോ ചെയ്യുക...', 'اكتب أو ارسم على السبورة...');
+  String get whiteboardWebFallbackNote => _p(
+        'Web supports Freehand Drawing & Direct Typing. Offline handwriting conversion runs on Android.',
+        'വെബിൽ വരയ്ക്കാനും ടൈപ്പ് ചെയ്യാനും സാധിക്കും; കൈയെഴുത്ത് ഓട്ടോ-കൺവേർട്ട് ആൻഡ്രോയിഡ് ആപ്പിൽ ലഭ്യമാണ്.',
+        'يدعم الويب الرسم والكتابة المباشرة؛ التحويل التلقائي لخط اليد متاح على أندرويد.',
+      );
+  String get whiteboardDownloadingModel => _p(
+        'Downloading offline handwriting pack...',
+        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് ഭാഷാ പാക്ക് ഡൗൺലോഡ് ചെയ്യുന്നു...',
+        'جاري تنزيل حزمة التعرف على خط اليد...',
+      );
+  String get whiteboardModelNeedDownload => _p(
+        'Offline handwriting pack needed (~10 MB)',
+        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് പാക്ക് ആവശ്യമാണ് (~10 MB)',
+        'حزمة خط اليد مطلوبة للعمل بدون إنترنت (~10 MB)',
+      );
+  String get whiteboardModelReady => _p('Offline Ready', 'ഓഫ്‌ലൈൻ സജ്ജം', 'جاهز بدون إنترنت');
+  String get whiteboardDownloadPackBtn => _p('Download', 'ഡൗൺലോഡ്', 'تنزيل');
+  String get whiteboardGridLabel => _p('Grid', 'ഗ്രിഡ്', 'شبكة');
+  String get whiteboardDarkBoardLabel => _p('Dark Board', 'ഡാർക്ക് ബോർഡ്', 'سبورة داكنة');
+  String get whiteboardTextHint => _p(
+        'Type text in selected language...',
+        'തിരഞ്ഞെടുത്ത ഭാഷയിൽ എഴുതുക...',
+        'اكتب النص باللغة المختارة...',
+      );
+  String get whiteboardNoRecognitionMatch => _p(
+        'Could not recognize strokes. Try writing clearer.',
+        'അക്ഷരം തിരിച്ചറിയാനായില്ല. അല്പം കൂടി വ്യക്തമായി എഴുതുക.',
+        'تعذر التعرف على النص. حاول الكتابة بوضوح.',
+      );
 
   // Ibadah Card & Ultra-HD Export
   String get exportCardTitle => _p(

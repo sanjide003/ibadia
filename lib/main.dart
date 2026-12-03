@@ -5,8 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'core/config/app_branding.dart';
 import 'providers/quran_providers.dart';
+import 'providers/tv_annotation_provider.dart';
 import 'screens/home_screen.dart';
 import 'services/hive_db.dart';
+import 'widgets/tv_annotation_overlay.dart';
 import 'widgets/tv_mode_widgets.dart';
 
 Future<void> main() async {
@@ -94,6 +96,9 @@ class IbadiaApp extends ConsumerWidget {
       (prev, next) {
         if (prev != next) {
           applyTvModePlatformState(next);
+          if (!next) {
+            ref.read(tvAnnotationProvider.notifier).resetAll();
+          }
         }
       },
     );
@@ -145,7 +150,9 @@ class IbadiaApp extends ConsumerWidget {
           data: mq.copyWith(
             textScaler: TextScaler.linear(tvFontScale.clamp(0.85, 2.2)),
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: TvAnnotationOverlay(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: const HomeScreen(),
