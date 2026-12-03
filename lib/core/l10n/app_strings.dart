@@ -991,6 +991,26 @@ class AppStrings {
         'അക്ഷരം തിരിച്ചറിയാനായില്ല. അല്പം കൂടി വ്യക്തമായി എഴുതുക.',
         'تعذر التعرف على النص. حاول الكتابة بوضوح.',
       );
+  String get whiteboardStyleLabel => _p('Style', 'സ്റ്റൈൽ', 'التنسيق');
+  String get whiteboardPenColorLabel => _p('Pen Color', 'പേനയുടെ നിറം', 'لون القلم');
+  String get whiteboardThicknessLabel => _p('Thickness', 'വരയുടെ കട്ടി', 'سمك الخط');
+  String get whiteboardBoardStyleLabel => _p('Board Surface', 'ബോർഡ് പശ്ചാത്തലം', 'خلفية السبورة');
+  String get whiteboardDownloadAllPacks => _p(
+        'Download All (AR / ML / EN)',
+        'എല്ലാ ഭാഷകളും ഡൗൺലോഡ്',
+        'تنزيل جميع اللغات',
+      );
+  String get whiteboardPackReadyNotice => _p(
+        'Offline handwriting pack ready',
+        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് പാക്ക് സജ്ജമായി',
+        'حزمة خط اليد جاهزة بدون إنترنت',
+      );
+  String get whiteboardPackFallbackNotice => _p(
+        'Offline download unavailable here — online recognition is active',
+        'ഓഫ്‌ലൈൻ ഡൗൺലോഡ് ലഭ്യമല്ല — ഓൺലൈൻ കൺവേർട്ട് പ്രവർത്തിക്കും',
+        'التنزيل غير متاح هنا — التعرف عبر الإنترنت مفعل',
+      );
+  String get whiteboardOnlineReady => _p('Online Ready', 'ഓൺലൈൻ സജ്ജം', 'متاح عبر الإنترنت');
 
   // Ibadah Card & Ultra-HD Export
   String get exportCardTitle => _p(

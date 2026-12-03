@@ -11,12 +11,15 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../providers/tv_annotation_provider.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
+
+enum _BoardExportAction { savePng, sharePng }
 
 class _BoardStroke {
   final List<Offset> points;
@@ -131,15 +134,17 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     Color(0xFF38BDF8), // Sky Blue
   ];
 
-  static const List<double> _fontSizePresets = [24, 34, 44, 58, 74];
+  static const List<double> _fontSizePresets = [20, 26, 34, 42, 54, 68, 84];
+  static const List<double> _strokeWidths = [2.2, 3.8, 6.8];
 
   final GlobalKey _boardBoundaryKey = GlobalKey();
+  final ValueNotifier<int> _popoverRevision = ValueNotifier<int>(0);
   late final DigitalInkBridge _inkBridge;
 
   late _WhiteboardMode _mode;
   WhiteboardLanguage _language = WhiteboardLanguage.arabic;
   double _selectedFontSize = 40.0;
-  double _strokeWidth = 3.6;
+  double _strokeWidth = 3.8;
   Color _inkColor = _lightBoardColors.first;
   bool _darkBoard = false;
   bool _showGrid = true;
@@ -159,6 +164,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
   final List<_BoardSnapshot> _undoStack = [];
   final Map<WhiteboardLanguage, DigitalInkModelStatus> _modelStatuses = {};
+  bool _isDownloadingAll = false;
 
   Size _boardSize = const Size(800, 500);
   bool _isExportingPng = false;
@@ -180,16 +186,22 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           : (appLang == 'en'
               ? WhiteboardLanguage.english
               : WhiteboardLanguage.arabic);
-      setState(() => _language = initialBoardLang);
-      _refreshModelStatus(initialBoardLang);
+      _bumpState(() => _language = initialBoardLang);
+      unawaited(_refreshAllModelStatuses());
     });
   }
 
   @override
   void dispose() {
     _autoConvertTimer?.cancel();
+    _popoverRevision.dispose();
     unawaited(_inkBridge.dispose());
     super.dispose();
+  }
+
+  void _bumpState(VoidCallback fn) {
+    setState(fn);
+    _popoverRevision.value++;
   }
 
   List<Color> get _activePalette =>
@@ -205,28 +217,91 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   Future<void> _refreshModelStatus(WhiteboardLanguage lang) async {
     if (!_inkBridge.isRecognitionSupported) {
       if (!mounted) return;
-      setState(() {
+      _bumpState(() {
         _modelStatuses[lang] = DigitalInkModelStatus.unsupportedOnWeb;
       });
       return;
     }
     final status = await _inkBridge.checkModelStatus(lang);
     if (!mounted) return;
-    setState(() {
+    _bumpState(() {
       _modelStatuses[lang] = status;
     });
   }
 
-  Future<void> _downloadLanguagePack(WhiteboardLanguage lang) async {
+  Future<void> _refreshAllModelStatuses() async {
+    await Future.wait(
+      WhiteboardLanguage.values.map(_refreshModelStatus),
+    );
+  }
+
+  Future<void> _downloadLanguagePack(
+    WhiteboardLanguage lang, {
+    bool showNotice = true,
+  }) async {
     if (!_inkBridge.isRecognitionSupported) return;
-    setState(() {
+    if (_modelStatuses[lang] == DigitalInkModelStatus.downloading) return;
+
+    _bumpState(() {
       _modelStatuses[lang] = DigitalInkModelStatus.downloading;
     });
-    final status = await _inkBridge.downloadModel(lang);
+
+    final outcome = await _inkBridge.downloadModel(lang);
     if (!mounted) return;
-    setState(() {
-      _modelStatuses[lang] = status;
+
+    _bumpState(() {
+      _modelStatuses[lang] = outcome.status;
     });
+
+    if (!showNotice) return;
+    final t = ref.read(stringsProvider);
+    if (outcome.status == DigitalInkModelStatus.ready) {
+      showTopForegroundNotice(
+        context,
+        message: '${lang.nativeLabel}: ${t.whiteboardPackReadyNotice}',
+        textDirection: t.textDirection,
+        icon: Icons.check_circle_rounded,
+      );
+    } else if (outcome.status == DigitalInkModelStatus.error) {
+      showTopForegroundNotice(
+        context,
+        message: '${lang.nativeLabel}: ${t.whiteboardPackFallbackNotice}',
+        textDirection: t.textDirection,
+        icon: Icons.info_outline_rounded,
+      );
+    }
+  }
+
+  Future<void> _downloadAllLanguagePacks() async {
+    if (!_inkBridge.isRecognitionSupported || _isDownloadingAll) return;
+    _bumpState(() => _isDownloadingAll = true);
+    try {
+      for (final lang in WhiteboardLanguage.values) {
+        if (!mounted) return;
+        if (_modelStatuses[lang] != DigitalInkModelStatus.ready) {
+          await _downloadLanguagePack(lang, showNotice: false);
+        }
+      }
+      if (!mounted) return;
+      final t = ref.read(stringsProvider);
+      final readyCount = WhiteboardLanguage.values
+          .where((l) => _modelStatuses[l] == DigitalInkModelStatus.ready)
+          .length;
+      showTopForegroundNotice(
+        context,
+        message: readyCount == WhiteboardLanguage.values.length
+            ? t.whiteboardPackReadyNotice
+            : t.whiteboardPackFallbackNotice,
+        textDirection: t.textDirection,
+        icon: readyCount == WhiteboardLanguage.values.length
+            ? Icons.check_circle_rounded
+            : Icons.info_outline_rounded,
+      );
+    } finally {
+      if (mounted) {
+        _bumpState(() => _isDownloadingAll = false);
+      }
+    }
   }
 
   void _pushUndoSnapshot() {
@@ -244,7 +319,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   void _undo() {
     if (_pendingHandwriting.isNotEmpty || _activePendingStroke != null) {
       _autoConvertTimer?.cancel();
-      setState(() {
+      _bumpState(() {
         if (_pendingHandwriting.isNotEmpty) {
           _pendingHandwriting =
               _pendingHandwriting.sublist(0, _pendingHandwriting.length - 1);
@@ -255,7 +330,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     }
     if (_undoStack.isEmpty) return;
     final prev = _undoStack.removeLast();
-    setState(() {
+    _bumpState(() {
       _strokes = prev.strokes;
       _textItems = prev.texts;
       _activeStroke = null;
@@ -293,7 +368,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     if (confirmed != true || !mounted) return;
     _autoConvertTimer?.cancel();
     _pushUndoSnapshot();
-    setState(() {
+    _bumpState(() {
       _strokes = const [];
       _textItems = const [];
       _pendingHandwriting = const [];
@@ -312,7 +387,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
   void _setFontSize(double next) {
     final clamped = next.clamp(18.0, 96.0);
-    setState(() {
+    _bumpState(() {
       _selectedFontSize = clamped;
       if (_selectedTextId != null) {
         final idx = _textItems.indexWhere((e) => e.id == _selectedTextId);
@@ -326,10 +401,32 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     });
   }
 
-  void _toggleDarkBoard() {
-    setState(() {
-      _darkBoard = !_darkBoard;
-      if (_darkBoard && _inkColor.toARGB32() == _lightBoardColors.first.toARGB32()) {
+  void _selectInkColor(Color color) {
+    _bumpState(() {
+      _inkColor = color;
+      if (_mode == _WhiteboardMode.eraser) {
+        _mode = _inkBridge.isRecognitionSupported
+            ? _WhiteboardMode.handwriteToText
+            : _WhiteboardMode.freehandDraw;
+      }
+      if (_selectedTextId != null) {
+        final idx = _textItems.indexWhere((e) => e.id == _selectedTextId);
+        if (idx >= 0) {
+          _pushUndoSnapshot();
+          final updated = List<_BoardTextItem>.from(_textItems);
+          updated[idx] = updated[idx].copyWith(color: color);
+          _textItems = updated;
+        }
+      }
+    });
+  }
+
+  void _toggleDarkBoard(bool nextDark) {
+    if (_darkBoard == nextDark) return;
+    _bumpState(() {
+      _darkBoard = nextDark;
+      if (_darkBoard &&
+          _inkColor.toARGB32() == _lightBoardColors.first.toARGB32()) {
         _inkColor = _darkBoardColors.first;
       } else if (!_darkBoard &&
           _inkColor.toARGB32() == _darkBoardColors.first.toARGB32()) {
@@ -338,27 +435,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     });
   }
 
-  void _cycleStrokeWidth() {
-    setState(() {
-      if (_strokeWidth < 3.0) {
-        _strokeWidth = 3.8;
-      } else if (_strokeWidth < 5.2) {
-        _strokeWidth = 6.8;
-      } else {
-        _strokeWidth = 2.2;
-      }
-    });
-  }
-
   void _onLanguageSelected(WhiteboardLanguage lang) {
     if (_pendingHandwriting.isNotEmpty) {
       unawaited(_convertPendingStrokes());
     }
-    setState(() {
+    _bumpState(() {
       _language = lang;
       _lastCandidates = const [];
     });
-    _refreshModelStatus(lang);
+    unawaited(_refreshModelStatus(lang));
   }
 
   void _onPanStart(DragStartDetails d) {
@@ -512,9 +597,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
     setState(() {
       _isRecognizing = true;
-      if (_modelStatuses[lang] == DigitalInkModelStatus.notDownloaded) {
-        _modelStatuses[lang] = DigitalInkModelStatus.downloading;
-      }
     });
 
     double minX = double.infinity;
@@ -538,8 +620,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     );
 
     if (!mounted) return;
-    await _refreshModelStatus(lang);
-    if (!mounted) return;
 
     if (outcome.candidates.isEmpty) {
       setState(() {
@@ -560,8 +640,10 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         ? (maxX - math.min(220.0, bestMatch.length * _selectedFontSize * 0.55))
             .clamp(16.0, math.max(16.0, _boardSize.width - 140.0))
         : minX.clamp(16.0, math.max(16.0, _boardSize.width - 140.0));
-    final double targetY =
-        minY.clamp(16.0, math.max(16.0, _boardSize.height - _selectedFontSize * 1.6));
+    final double targetY = minY.clamp(
+      16.0,
+      math.max(16.0, _boardSize.height - _selectedFontSize * 1.6),
+    );
 
     final newId = 'wb_txt_${++_itemIdCounter}';
     final newItem = _BoardTextItem(
@@ -688,6 +770,335 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     });
   }
 
+  Future<void> _openLanguagePopover() async {
+    unawaited(_refreshAllModelStatuses());
+    final t = ref.read(stringsProvider);
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (dialogCtx) => ValueListenableBuilder<int>(
+        valueListenable: _popoverRevision,
+        builder: (ctx, _, __) {
+          final cs = Theme.of(ctx).colorScheme;
+          final bool supportsRecognition = _inkBridge.isRecognitionSupported;
+          final bool allReady = WhiteboardLanguage.values.every(
+            (l) => _modelStatuses[l] == DigitalInkModelStatus.ready,
+          );
+
+          return Align(
+            alignment: AlignmentDirectional.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 60, 12, 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 370),
+                child: Material(
+                  color: cs.surface,
+                  elevation: 10,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.translate_rounded,
+                              size: 18,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                t.whiteboardModeHandwrite,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              icon: const Icon(Icons.close_rounded, size: 19),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        for (final lang in WhiteboardLanguage.values) ...[
+                          _LanguagePackTile(
+                            lang: lang,
+                            selected: _language == lang,
+                            supportsRecognition: supportsRecognition,
+                            status: _modelStatuses[lang] ??
+                                (supportsRecognition
+                                    ? DigitalInkModelStatus.unknown
+                                    : DigitalInkModelStatus.unsupportedOnWeb),
+                            readyLabel: t.whiteboardModelReady,
+                            onlineReadyLabel: t.whiteboardOnlineReady,
+                            downloadLabel: t.whiteboardDownloadPackBtn,
+                            onSelect: () {
+                              _onLanguageSelected(lang);
+                              Navigator.of(dialogCtx).pop();
+                            },
+                            onDownload: () =>
+                                unawaited(_downloadLanguagePack(lang)),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        if (supportsRecognition && !allReady) ...[
+                          const SizedBox(height: 4),
+                          FilledButton.tonalIcon(
+                            onPressed: _isDownloadingAll
+                                ? null
+                                : _downloadAllLanguagePacks,
+                            icon: _isDownloadingAll
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.download_for_offline_rounded,
+                                    size: 18),
+                            label: Text(
+                              t.whiteboardDownloadAllPacks,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                        ] else if (!supportsRecognition) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            t.whiteboardWebFallbackNote,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openStylePopover() async {
+    final t = ref.read(stringsProvider);
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (dialogCtx) => ValueListenableBuilder<int>(
+        valueListenable: _popoverRevision,
+        builder: (ctx, _, __) {
+          final cs = Theme.of(ctx).colorScheme;
+          return Align(
+            alignment: AlignmentDirectional.topEnd,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 60, 12, 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Material(
+                  color: cs.surface,
+                  elevation: 10,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.palette_rounded,
+                              size: 18,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                t.whiteboardStyleLabel,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              icon: const Icon(Icons.close_rounded, size: 19),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          t.whiteboardPenColorLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final color in _activePalette)
+                              InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () => _selectInkColor(color),
+                                child: Container(
+                                  width: 38,
+                                  height: 38,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _darkBoard
+                                        ? const Color(0xFF1E2924)
+                                        : cs.surfaceContainerHighest
+                                            .withValues(alpha: 0.45),
+                                    border: Border.all(
+                                      color: _inkColor.toARGB32() ==
+                                              color.toARGB32()
+                                          ? AppBranding.accentGold
+                                          : cs.outlineVariant,
+                                      width: _inkColor.toARGB32() ==
+                                              color.toARGB32()
+                                          ? 2.6
+                                          : 1.0,
+                                    ),
+                                  ),
+                                  child: Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: color,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          t.whiteboardThicknessLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            for (int i = 0; i < _strokeWidths.length; i++) ...[
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => _bumpState(
+                                    () => _strokeWidth = _strokeWidths[i],
+                                  ),
+                                  child: Container(
+                                    height: 38,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: (_strokeWidth - _strokeWidths[i])
+                                                  .abs() <
+                                              0.2
+                                          ? cs.primaryContainer
+                                          : cs.surfaceContainerHighest
+                                              .withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: (_strokeWidth - _strokeWidths[i])
+                                                    .abs() <
+                                                0.2
+                                            ? cs.primary
+                                            : cs.outlineVariant
+                                                .withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      width: 24,
+                                      height: _strokeWidths[i] * 1.4,
+                                      decoration: BoxDecoration(
+                                        color: _inkColor == Colors.white ||
+                                                _inkColor ==
+                                                    const Color(0xFFF8FAFC)
+                                            ? cs.onSurface
+                                            : _inkColor,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (i < _strokeWidths.length - 1)
+                                const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        const Divider(height: 1),
+                        SwitchListTile.adaptive(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(Icons.grid_4x4_rounded, size: 20),
+                          title: Text(
+                            t.whiteboardGridLabel,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          value: _showGrid,
+                          onChanged: (v) => _bumpState(() => _showGrid = v),
+                        ),
+                        SwitchListTile.adaptive(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          secondary: Icon(
+                            _darkBoard
+                                ? Icons.dark_mode_rounded
+                                : Icons.light_mode_rounded,
+                            size: 20,
+                          ),
+                          title: Text(
+                            t.whiteboardDarkBoardLabel,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          value: _darkBoard,
+                          onChanged: _toggleDarkBoard,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<Uint8List?> _captureBoardPngBytes() async {
     setState(() {
       _isExportingPng = true;
@@ -779,14 +1190,22 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(stringsProvider);
+    final tvModeEnabled = ref.watch(
+      settingsProvider.select((s) => s.tvModeEnabled),
+    );
+    final penToolbarOpen = ref.watch(
+      tvAnnotationProvider.select((s) => s.isToolbarOpen),
+    );
     final cs = Theme.of(context).colorScheme;
     final bool isDarkUi = Theme.of(context).brightness == Brightness.dark;
-    final bool supportsMlKit = _inkBridge.isRecognitionSupported;
+    final bool supportsRecognition = _inkBridge.isRecognitionSupported;
     final DigitalInkModelStatus activeModelStatus = _modelStatuses[_language] ??
-        (supportsMlKit
+        (supportsRecognition
             ? DigitalInkModelStatus.unknown
             : DigitalInkModelStatus.unsupportedOnWeb);
 
+    final Color headerBg =
+        isDarkUi ? AppBranding.darkEmerald : AppBranding.headerEmerald;
     final Color boardBg =
         _darkBoard ? const Color(0xFF0F1714) : const Color(0xFFFCFDFC);
     final Color boardBorder =
@@ -795,559 +1214,769 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         ? Colors.white.withValues(alpha: 0.08)
         : const Color(0xFF047857).withValues(alpha: 0.09);
 
-    return NoTextScaling(
-      child: Column(
-        children: [
-          // Top Studio Controls: Mode, Language, Font Size & PNG Export
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            decoration: BoxDecoration(
-              color: isDarkUi ? const Color(0xFF141A17) : Colors.white,
-              border: Border(
-                bottom: BorderSide(
-                  color: cs.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
+    return Directionality(
+      textDirection: t.textDirection,
+      child: NoTextScaling(
+        child: Scaffold(
+          backgroundColor: boardBg,
+          appBar: AppBar(
+            centerTitle: false,
+            automaticallyImplyLeading: false,
+            titleSpacing: 0,
+            toolbarHeight: kToolbarHeight,
+            backgroundColor: headerBg,
+            foregroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            elevation: 0,
+            leading: IconButton(
+              tooltip: t.backToHome,
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => Navigator.of(context).pop(),
             ),
-            child: SingleChildScrollView(
+            title: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsetsDirectional.only(end: 10),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Mode Switcher
-                  if (supportsMlKit) ...[
-                    _StudioChoiceChip(
+                  Text(
+                    t.actionWhiteboard,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const _HeaderBarDivider(),
+
+                  // Writing / Drawing / Text / Eraser Modes
+                  if (supportsRecognition) ...[
+                    _HeaderActionChip(
                       icon: Icons.draw_rounded,
                       label: t.whiteboardModeHandwrite,
                       selected: _mode == _WhiteboardMode.handwriteToText,
-                      accent: cs.primary,
-                      onTap: () => setState(
+                      onTap: () => _bumpState(
                         () => _mode = _WhiteboardMode.handwriteToText,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                   ],
-                  _StudioChoiceChip(
+                  _HeaderActionChip(
                     icon: Icons.gesture_rounded,
-                    label: t.whiteboardModeDraw,
+                    label: t.drawModeLabel,
                     selected: _mode == _WhiteboardMode.freehandDraw,
-                    accent: cs.primary,
-                    onTap: () => setState(
+                    onTap: () => _bumpState(
                       () => _mode = _WhiteboardMode.freehandDraw,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  _StudioChoiceChip(
+                  const SizedBox(width: 5),
+                  _HeaderActionChip(
                     icon: Icons.keyboard_rounded,
                     label: t.whiteboardAddText,
                     selected: false,
-                    accent: cs.primary,
                     onTap: () => _openTextInputDialog(),
                   ),
-                  const SizedBox(width: 6),
-                  _StudioChoiceChip(
+                  const SizedBox(width: 5),
+                  _HeaderActionChip(
                     icon: Icons.cleaning_services_rounded,
                     label: t.eraserLabel,
                     selected: _mode == _WhiteboardMode.eraser,
-                    accent: const Color(0xFFDC2626),
-                    onTap: () => setState(
+                    selectedBg: const Color(0xFFFEE2E2),
+                    selectedFg: const Color(0xFF991B1B),
+                    onTap: () => _bumpState(
                       () => _mode = _WhiteboardMode.eraser,
                     ),
                   ),
 
-                  const _StripDivider(),
+                  const _HeaderBarDivider(),
 
-                  // 3 Language Selector (Arabic / Malayalam / English)
-                  for (final lang in WhiteboardLanguage.values) ...[
-                    _StudioChoiceChip(
-                      label: lang.nativeLabel,
-                      selected: _language == lang,
-                      accent: AppBranding.headerEmerald,
-                      onTap: () => _onLanguageSelected(lang),
+                  // Language + Offline Packs Popover Trigger
+                  Tooltip(
+                    message: t.whiteboardModeHandwrite,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(9),
+                        onTap: _openLanguagePopover,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (activeModelStatus ==
+                                  DigitalInkModelStatus.downloading)
+                                const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              else if (supportsRecognition)
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: activeModelStatus ==
+                                            DigitalInkModelStatus.ready
+                                        ? const Color(0xFF4ADE80)
+                                        : AppBranding.accentGold,
+                                  ),
+                                )
+                              else
+                                const Icon(
+                                  Icons.translate_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _language.nativeLabel,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.arrow_drop_down_rounded,
+                                size: 17,
+                                color: Colors.white,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                    const SizedBox(width: 5),
-                  ],
-
-                  const _StripDivider(),
-
-                  // Selectable Font Size Stepper + Presets
-                  IconButton.filledTonal(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: '${t.fontSize} -',
-                    onPressed:
-                        _selectedFontSize > 18 ? () => _stepFontSize(-4) : null,
-                    icon: const Icon(Icons.remove_rounded, size: 17),
                   ),
-                  PopupMenuButton<double>(
-                    tooltip: t.fontSize,
-                    initialValue: _selectedFontSize,
-                    onSelected: _setFontSize,
-                    itemBuilder: (_) => _fontSizePresets
-                        .map(
-                          (sz) => PopupMenuItem<double>(
-                            value: sz,
+
+                  const SizedBox(width: 5),
+
+                  // Font Size Inline Stepper + Preset Dropdown
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(9),
+                          ),
+                          onTap: _selectedFontSize > 18
+                              ? () => _stepFontSize(-4)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 5,
+                            ),
+                            child: Icon(
+                              Icons.remove_rounded,
+                              size: 15,
+                              color: _selectedFontSize > 18
+                                  ? Colors.white
+                                  : Colors.white38,
+                            ),
+                          ),
+                        ),
+                        PopupMenuButton<double>(
+                          tooltip: t.fontSize,
+                          initialValue: _selectedFontSize,
+                          onSelected: _setFontSize,
+                          itemBuilder: (_) => _fontSizePresets
+                              .map(
+                                (sz) => PopupMenuItem<double>(
+                                  value: sz,
+                                  child: Text(
+                                    '${sz.round()} px',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
                             child: Text(
-                              '${sz.round()} px',
+                              '${_selectedFontSize.round()}',
                               style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ),
-                        )
-                        .toList(),
+                        ),
+                        InkWell(
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(9),
+                          ),
+                          onTap: _selectedFontSize < 96
+                              ? () => _stepFontSize(4)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 5,
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 15,
+                              color: _selectedFontSize < 96
+                                  ? Colors.white
+                                  : Colors.white38,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(width: 5),
+
+                  // Color, Thickness, Grid & Dark Board Popover Button
+                  Tooltip(
+                    message: t.whiteboardStyleLabel,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(9),
+                        onTap: _openStylePopover,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: _inkColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.6,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.tune_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const _HeaderBarDivider(),
+
+                  // Undo & Clear
+                  _HeaderIconBtn(
+                    icon: Icons.undo_rounded,
+                    tooltip: t.undoLabel,
+                    enabled:
+                        _undoStack.isNotEmpty || _pendingHandwriting.isNotEmpty,
+                    onTap: _undo,
+                  ),
+                  const SizedBox(width: 4),
+                  _HeaderIconBtn(
+                    icon: Icons.delete_sweep_rounded,
+                    tooltip: t.clearLabel,
+                    enabled: _hasAnyContent,
+                    onTap: () => _confirmClearBoard(t),
+                  ),
+
+                  const SizedBox(width: 4),
+
+                  // Save / Share PNG Popover Menu
+                  PopupMenuButton<_BoardExportAction>(
+                    tooltip: t.whiteboardSavePng,
+                    enabled: !_isSavingPng,
+                    onSelected: (action) => unawaited(
+                      _saveAsPng(share: action == _BoardExportAction.sharePng),
+                    ),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: _BoardExportAction.savePng,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.download_rounded, size: 18),
+                            const SizedBox(width: 10),
+                            Text(
+                              t.whiteboardSavePng,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _BoardExportAction.sharePng,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.share_rounded, size: 18),
+                            const SizedBox(width: 10),
+                            Text(
+                              t.whiteboardSharePng,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                        horizontal: 8,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: cs.primaryContainer.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppBranding.accentGold,
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.format_size_rounded,
-                            size: 15,
-                            color: cs.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${_selectedFontSize.round()}',
+                          if (_isSavingPng)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Color(0xFF1A1400),
+                              ),
+                            )
+                          else
+                            const Icon(
+                              Icons.download_rounded,
+                              size: 15,
+                              color: Color(0xFF1A1400),
+                            ),
+                          const SizedBox(width: 3),
+                          const Text(
+                            'PNG',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: cs.onPrimaryContainer,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              color: Color(0xFF1A1400),
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  IconButton.filledTonal(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: '${t.fontSize} +',
-                    onPressed:
-                        _selectedFontSize < 96 ? () => _stepFontSize(4) : null,
-                    icon: const Icon(Icons.add_rounded, size: 17),
-                  ),
 
-                  const _StripDivider(),
+                  const SizedBox(width: 5),
 
-                  // Save PNG & Share PNG
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                  // TV Mode Controls
+                  if (tvModeEnabled) ...[
+                    _HeaderActionChip(
+                      icon: Icons.edit_rounded,
+                      label: t.penLabel,
+                      selected: penToolbarOpen,
+                      onTap: () => ref
+                          .read(tvAnnotationProvider.notifier)
+                          .toggleToolbar(),
+                    ),
+                    const SizedBox(width: 4),
+                    _HeaderActionChip(
+                      icon: Icons.close_fullscreen_rounded,
+                      label: t.tvModeExitLabel,
+                      selected: true,
+                      selectedBg: const Color(0xFFB91C1C),
+                      selectedFg: Colors.white,
+                      onTap: () => unawaited(
+                        toggleTvMode(context, ref, forceValue: false),
                       ),
                     ),
-                    onPressed: _isSavingPng
-                        ? null
-                        : () => _saveAsPng(share: false),
-                    icon: _isSavingPng
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.download_rounded, size: 16),
-                    label: Text(
-                      t.whiteboardSavePng,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                    ),
-                    onPressed:
-                        _isSavingPng ? null : () => _saveAsPng(share: true),
-                    icon: const Icon(Icons.share_rounded, size: 16),
-                    label: Text(
-                      t.whiteboardSharePng,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  ] else
+                    const TvModeActionButton(compact: true),
                 ],
               ),
             ),
           ),
-
-          // Contextual Status Strip (Offline ML Kit pack status on Android / Helpful Web note)
-          if (!supportsMlKit ||
-              activeModelStatus == DigitalInkModelStatus.notDownloaded ||
-              activeModelStatus == DigitalInkModelStatus.downloading ||
-              activeModelStatus == DigitalInkModelStatus.error)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              color: cs.primaryContainer.withValues(alpha: 0.35),
-              child: Row(
-                children: [
-                  Icon(
-                    supportsMlKit
-                        ? (activeModelStatus ==
-                                DigitalInkModelStatus.downloading
-                            ? Icons.downloading_rounded
-                            : Icons.cloud_download_outlined)
-                        : Icons.info_outline_rounded,
-                    size: 16,
-                    color: cs.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      !supportsMlKit
-                          ? t.whiteboardWebFallbackNote
-                          : (activeModelStatus ==
-                                  DigitalInkModelStatus.downloading
-                              ? t.whiteboardDownloadingModel
-                              : '${_language.nativeLabel}: ${t.whiteboardModelNeedDownload}'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                  ),
-                  if (supportsMlKit &&
-                      activeModelStatus != DigitalInkModelStatus.downloading)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () => _downloadLanguagePack(_language),
-                      child: Text(t.whiteboardDownloadPackBtn),
-                    ),
-                ],
-              ),
-            ),
-
-          // Main Whiteboard Canvas
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-              child: LayoutBuilder(
-                builder: (ctx, constraints) {
-                  _boardSize = Size(constraints.maxWidth, constraints.maxHeight);
-                  return Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: RepaintBoundary(
-                          key: _boardBoundaryKey,
-                          child: Container(
-                            width: double.infinity,
-                            height: double.infinity,
-                            decoration: BoxDecoration(
-                              color: boardBg,
-                              borderRadius: BorderRadius.circular(18),
-                              border: _isExportingPng
-                                  ? null
-                                  : Border.all(color: boardBorder, width: 1.2),
-                            ),
-                            child: Stack(
-                              children: [
-                                if (_showGrid)
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      painter: _BoardGridPainter(
-                                        color: gridColor,
-                                      ),
-                                    ),
+          body: SafeArea(
+            top: false,
+            child: LayoutBuilder(
+              builder: (ctx, constraints) {
+                _boardSize = Size(constraints.maxWidth, constraints.maxHeight);
+                return Stack(
+                  children: [
+                    RepaintBoundary(
+                      key: _boardBoundaryKey,
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        color: boardBg,
+                        child: Stack(
+                          children: [
+                            if (_showGrid)
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _BoardGridPainter(
+                                    color: gridColor,
                                   ),
+                                ),
+                              ),
 
-                                // Empty Hint
-                                if (!_hasAnyContent && !_isExportingPng)
-                                  Center(
-                                    child: IgnorePointer(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(24),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.draw_outlined,
-                                              size: 40,
-                                              color: (_darkBoard
-                                                      ? Colors.white
-                                                      : cs.primary)
-                                                  .withValues(alpha: 0.25),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              t.whiteboardEmptyHint,
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: (_darkBoard
-                                                        ? Colors.white
-                                                        : cs.onSurfaceVariant)
-                                                    .withValues(alpha: 0.5),
-                                              ),
-                                            ),
-                                          ],
+                            // Empty Hint
+                            if (!_hasAnyContent && !_isExportingPng)
+                              Center(
+                                child: IgnorePointer(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.draw_outlined,
+                                          size: 42,
+                                          color: (_darkBoard
+                                                  ? Colors.white
+                                                  : cs.primary)
+                                              .withValues(alpha: 0.24),
                                         ),
-                                      ),
-                                    ),
-                                  ),
-
-                                // Drawing + Handwriting Capture Surface
-                                Positioned.fill(
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTapDown: (d) {
-                                      if (_mode == _WhiteboardMode.eraser) {
-                                        _eraseNear(d.localPosition);
-                                      } else {
-                                        setState(() => _selectedTextId = null);
-                                      }
-                                    },
-                                    onPanStart: _onPanStart,
-                                    onPanUpdate: (d) => _onPanUpdate(d),
-                                    onPanEnd: (_) => _onPanEnd(),
-                                    onPanCancel: _onPanEnd,
-                                    child: CustomPaint(
-                                      painter: _WhiteboardStrokesPainter(
-                                        strokes: _strokes,
-                                        activeStroke: _activeStroke,
-                                        pendingHandwriting: _pendingHandwriting,
-                                        activePendingStroke:
-                                            _activePendingStroke,
-                                        pendingColor: _inkColor,
-                                        pendingWidth: _strokeWidth,
-                                      ),
-                                      size: Size.infinite,
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          t.whiteboardEmptyHint,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: (_darkBoard
+                                                    ? Colors.white
+                                                    : cs.onSurfaceVariant)
+                                                .withValues(alpha: 0.48),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
+                              ),
 
-                                // Converted & Typed Text Items (Movable, Editable, Erasable)
-                                for (final item in _textItems)
-                                  Positioned(
-                                    left: item.position.dx,
-                                    top: item.position.dy,
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        if (_mode == _WhiteboardMode.eraser) {
-                                          _deleteTextItem(item.id);
-                                        } else {
-                                          setState(() {
-                                            _selectedTextId = item.id;
-                                            _selectedFontSize = item.fontSize;
-                                          });
-                                        }
-                                      },
-                                      onDoubleTap: () =>
-                                          _openTextInputDialog(existing: item),
-                                      onPanStart: (_) {
-                                        if (_mode != _WhiteboardMode.eraser) {
-                                          _pushUndoSnapshot();
-                                        }
-                                      },
-                                      onPanUpdate: (d) {
-                                        if (_mode == _WhiteboardMode.eraser) {
-                                          return;
-                                        }
-                                        final idx = _textItems.indexWhere(
-                                            (e) => e.id == item.id);
-                                        if (idx < 0) return;
-                                        final updated =
-                                            List<_BoardTextItem>.from(_textItems);
-                                        final nextOffset = Offset(
-                                          (item.position.dx + d.delta.dx).clamp(
-                                            6.0,
-                                            math.max(6.0, _boardSize.width - 80),
-                                          ),
-                                          (item.position.dy + d.delta.dy).clamp(
-                                            6.0,
-                                            math.max(6.0, _boardSize.height - 48),
-                                          ),
-                                        );
-                                        updated[idx] = item.copyWith(
-                                          position: nextOffset,
-                                        );
-                                        setState(() {
-                                          _textItems = updated;
-                                          _selectedTextId = item.id;
-                                        });
-                                      },
-                                      child: Container(
-                                        constraints: BoxConstraints(
-                                          maxWidth: math.max(
-                                            120.0,
-                                            _boardSize.width - 32,
+                            // Full-Screen Drawing + Handwriting Surface
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTapDown: (d) {
+                                  if (_mode == _WhiteboardMode.eraser) {
+                                    _eraseNear(d.localPosition);
+                                  } else {
+                                    setState(() => _selectedTextId = null);
+                                  }
+                                },
+                                onPanStart: _onPanStart,
+                                onPanUpdate: (d) => _onPanUpdate(d),
+                                onPanEnd: (_) => _onPanEnd(),
+                                onPanCancel: _onPanEnd,
+                                child: CustomPaint(
+                                  painter: _WhiteboardStrokesPainter(
+                                    strokes: _strokes,
+                                    activeStroke: _activeStroke,
+                                    pendingHandwriting: _pendingHandwriting,
+                                    activePendingStroke: _activePendingStroke,
+                                    pendingColor: _inkColor,
+                                    pendingWidth: _strokeWidth,
+                                  ),
+                                  size: Size.infinite,
+                                ),
+                              ),
+                            ),
+
+                            // Converted & Typed Text Items (Movable, Editable, Erasable)
+                            for (final item in _textItems)
+                              Positioned(
+                                left: item.position.dx,
+                                top: item.position.dy,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    if (_mode == _WhiteboardMode.eraser) {
+                                      _deleteTextItem(item.id);
+                                    } else {
+                                      setState(() {
+                                        _selectedTextId = item.id;
+                                        _selectedFontSize = item.fontSize;
+                                      });
+                                    }
+                                  },
+                                  onDoubleTap: () =>
+                                      _openTextInputDialog(existing: item),
+                                  onPanStart: (_) {
+                                    if (_mode != _WhiteboardMode.eraser) {
+                                      _pushUndoSnapshot();
+                                    }
+                                  },
+                                  onPanUpdate: (d) {
+                                    if (_mode == _WhiteboardMode.eraser) {
+                                      return;
+                                    }
+                                    final idx = _textItems
+                                        .indexWhere((e) => e.id == item.id);
+                                    if (idx < 0) return;
+                                    final updated =
+                                        List<_BoardTextItem>.from(_textItems);
+                                    final nextOffset = Offset(
+                                      (item.position.dx + d.delta.dx).clamp(
+                                        6.0,
+                                        math.max(6.0, _boardSize.width - 80),
+                                      ),
+                                      (item.position.dy + d.delta.dy).clamp(
+                                        6.0,
+                                        math.max(6.0, _boardSize.height - 48),
+                                      ),
+                                    );
+                                    updated[idx] =
+                                        item.copyWith(position: nextOffset);
+                                    setState(() {
+                                      _textItems = updated;
+                                      _selectedTextId = item.id;
+                                    });
+                                  },
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      maxWidth: math.max(
+                                        120.0,
+                                        _boardSize.width - 32,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: (!_isExportingPng &&
+                                            _selectedTextId == item.id)
+                                        ? BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: cs.primary
+                                                  .withValues(alpha: 0.7),
+                                              width: 1.4,
+                                            ),
+                                            color: cs.primary
+                                                .withValues(alpha: 0.06),
+                                          )
+                                        : null,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            item.text,
+                                            textDirection: item.language.isRtl
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
+                                            style: _textStyleFor(
+                                              item.language,
+                                              item.fontSize,
+                                              item.color,
+                                            ),
                                           ),
                                         ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: (!_isExportingPng &&
-                                                _selectedTextId == item.id)
-                                            ? BoxDecoration(
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                                border: Border.all(
-                                                  color: cs.primary
-                                                      .withValues(alpha: 0.7),
-                                                  width: 1.4,
-                                                ),
-                                                color: cs.primary
-                                                    .withValues(alpha: 0.06),
-                                              )
-                                            : null,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                item.text,
-                                                textDirection:
-                                                    item.language.isRtl
-                                                        ? TextDirection.rtl
-                                                        : TextDirection.ltr,
-                                                style: _textStyleFor(
-                                                  item.language,
-                                                  item.fontSize,
-                                                  item.color,
-                                                ),
+                                        if (!_isExportingPng &&
+                                            _selectedTextId == item.id) ...[
+                                          const SizedBox(width: 6),
+                                          InkWell(
+                                            onTap: () => _openTextInputDialog(
+                                                existing: item),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(3),
+                                              child: Icon(
+                                                Icons.edit_rounded,
+                                                size: 16,
+                                                color: cs.primary,
                                               ),
                                             ),
-                                            if (!_isExportingPng &&
-                                                _selectedTextId == item.id) ...[
-                                              const SizedBox(width: 6),
-                                              InkWell(
-                                                onTap: () =>
-                                                    _openTextInputDialog(
-                                                        existing: item),
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.all(3),
-                                                  child: Icon(
-                                                    Icons.edit_rounded,
-                                                    size: 16,
-                                                    color: cs.primary,
-                                                  ),
-                                                ),
+                                          ),
+                                          InkWell(
+                                            onTap: () =>
+                                                _deleteTextItem(item.id),
+                                            child: const Padding(
+                                              padding: EdgeInsets.all(3),
+                                              child: Icon(
+                                                Icons.close_rounded,
+                                                size: 16,
+                                                color: Color(0xFFDC2626),
                                               ),
-                                              InkWell(
-                                                onTap: () =>
-                                                    _deleteTextItem(item.id),
-                                                child: const Padding(
-                                                  padding: EdgeInsets.all(3),
-                                                  child: Icon(
-                                                    Icons.close_rounded,
-                                                    size: 16,
-                                                    color: Color(0xFFDC2626),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // Ephemeral Handwriting Convert Pill (appears only while pending strokes exist)
+                    if (supportsRecognition &&
+                        (_pendingHandwriting.isNotEmpty || _isRecognizing))
+                      Positioned(
+                        bottom: 14,
+                        left: 14,
+                        right: 14,
+                        child: Center(
+                          child: Material(
+                            color: AppBranding.darkEmerald,
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_isRecognizing) ...[
+                                    const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  FilledButton.tonalIcon(
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      backgroundColor: AppBranding.accentGold,
+                                      foregroundColor: const Color(0xFF1A1400),
+                                    ),
+                                    onPressed: _isRecognizing
+                                        ? null
+                                        : _convertPendingStrokes,
+                                    icon: const Icon(
+                                      Icons.auto_fix_high_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      t.whiteboardConvertNow,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: t.clearLabel,
+                                    onPressed: () {
+                                      _autoConvertTimer?.cancel();
+                                      setState(() {
+                                        _pendingHandwriting = const [];
+                                        _activePendingStroke = null;
+                                      });
+                                    },
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-
-                      // Live Handwriting Convert Pill (for multi-stroke words on Android)
-                      if (supportsMlKit &&
-                          (_pendingHandwriting.isNotEmpty || _isRecognizing))
-                        Positioned(
-                          bottom: 14,
-                          left: 14,
-                          right: 14,
-                          child: Center(
-                            child: Material(
-                              color: AppBranding.darkEmerald,
-                              elevation: 6,
-                              borderRadius: BorderRadius.circular(14),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
+                      )
+                    // Ephemeral Alternative Candidates Strip
+                    else if (_lastCandidates.length > 1 &&
+                        _lastConvertedItemId != null)
+                      Positioned(
+                        bottom: 14,
+                        left: 14,
+                        right: 14,
+                        child: Center(
+                          child: Material(
+                            color: isDarkUi
+                                ? const Color(0xE6141A17)
+                                : Colors.white.withValues(alpha: 0.95),
+                            elevation: 5,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: boardBorder),
+                              ),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (_isRecognizing) ...[
-                                      const SizedBox(
-                                        width: 15,
-                                        height: 15,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
+                                    for (final cand in _lastCandidates)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 3,
+                                        ),
+                                        child: ActionChip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text(
+                                            cand,
+                                            textDirection: _language.isRtl
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
+                                            style: _textStyleFor(
+                                              _language,
+                                              16,
+                                              cs.onSurface,
+                                            ),
+                                          ),
+                                          onPressed: () =>
+                                              _applyCandidateReplacement(cand),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                    ],
-                                    FilledButton.tonalIcon(
-                                      style: FilledButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        backgroundColor: AppBranding.accentGold,
-                                        foregroundColor:
-                                            const Color(0xFF1A1400),
-                                      ),
-                                      onPressed: _isRecognizing
-                                          ? null
-                                          : _convertPendingStrokes,
-                                      icon: const Icon(
-                                        Icons.auto_fix_high_rounded,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        t.whiteboardConvertNow,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
-                                      tooltip: t.clearLabel,
-                                      onPressed: () {
-                                        _autoConvertTimer?.cancel();
-                                        setState(() {
-                                          _pendingHandwriting = const [];
-                                          _activePendingStroke = null;
-                                        });
-                                      },
+                                      onPressed: () => setState(
+                                        () => _lastCandidates = const [],
+                                      ),
                                       icon: const Icon(
                                         Icons.close_rounded,
-                                        color: Colors.white,
-                                        size: 18,
+                                        size: 17,
                                       ),
                                     ),
                                   ],
@@ -1355,322 +1984,244 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                               ),
                             ),
                           ),
-                        )
-                      // ML Kit Alternative Candidates Strip
-                      else if (_lastCandidates.length > 1 &&
-                          _lastConvertedItemId != null)
-                        Positioned(
-                          bottom: 14,
-                          left: 14,
-                          right: 14,
-                          child: Center(
-                            child: Material(
-                              color: isDarkUi
-                                  ? const Color(0xE6141A17)
-                                  : Colors.white.withValues(alpha: 0.95),
-                              elevation: 5,
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: boardBorder),
-                                ),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      for (final cand in _lastCandidates)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 3),
-                                          child: ActionChip(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            label: Text(
-                                              cand,
-                                              textDirection: _language.isRtl
-                                                  ? TextDirection.rtl
-                                                  : TextDirection.ltr,
-                                              style: _textStyleFor(
-                                                _language,
-                                                16,
-                                                cs.onSurface,
-                                              ),
-                                            ),
-                                            onPressed: () =>
-                                                _applyCandidateReplacement(
-                                                    cand),
-                                          ),
-                                        ),
-                                      IconButton(
-                                        visualDensity: VisualDensity.compact,
-                                        onPressed: () => setState(
-                                            () => _lastCandidates = const []),
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 17,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-
-          // Bottom Compact Pen Colors, Width, Grid, Board Theme, Undo & Clear Dock
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            decoration: BoxDecoration(
-              color: isDarkUi ? const Color(0xFF141A17) : Colors.white,
-              border: Border(
-                top: BorderSide(
-                  color: cs.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  // Pen Colors
-                  for (final color in _activePalette)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(18),
-                        onTap: () {
-                          setState(() {
-                            _inkColor = color;
-                            if (_mode == _WhiteboardMode.eraser) {
-                              _mode = _inkBridge.isRecognitionSupported
-                                  ? _WhiteboardMode.handwriteToText
-                                  : _WhiteboardMode.freehandDraw;
-                            }
-                            if (_selectedTextId != null) {
-                              final idx = _textItems
-                                  .indexWhere((e) => e.id == _selectedTextId);
-                              if (idx >= 0) {
-                                _pushUndoSnapshot();
-                                final updated =
-                                    List<_BoardTextItem>.from(_textItems);
-                                updated[idx] =
-                                    updated[idx].copyWith(color: color);
-                                _textItems = updated;
-                              }
-                            }
-                          });
-                        },
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: _inkColor.toARGB32() == color.toARGB32()
-                                  ? AppBranding.accentGold
-                                  : cs.outlineVariant,
-                              width: _inkColor.toARGB32() == color.toARGB32()
-                                  ? 2.4
-                                  : 1.0,
-                            ),
-                          ),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
                         ),
                       ),
-                    ),
-
-                  const _StripDivider(),
-
-                  // Stroke Thickness Toggle
-                  Tooltip(
-                    message: 'Pen Thickness',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: _cycleStrokeWidth,
-                      child: Container(
-                        width: 38,
-                        height: 36,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHighest
-                              .withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Container(
-                          width: _strokeWidth < 3.0
-                              ? 6.0
-                              : (_strokeWidth < 5.2 ? 10.0 : 14.0),
-                          height: _strokeWidth < 3.0
-                              ? 6.0
-                              : (_strokeWidth < 5.2 ? 10.0 : 14.0),
-                          decoration: BoxDecoration(
-                            color: _inkColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 8),
-
-                  // Grid Toggle
-                  _StudioChoiceChip(
-                    icon: Icons.grid_4x4_rounded,
-                    label: t.whiteboardGridLabel,
-                    selected: _showGrid,
-                    accent: cs.primary,
-                    onTap: () => setState(() => _showGrid = !_showGrid),
-                  ),
-
-                  const SizedBox(width: 6),
-
-                  // Dark Board Toggle
-                  _StudioChoiceChip(
-                    icon: _darkBoard
-                        ? Icons.dark_mode_rounded
-                        : Icons.light_mode_rounded,
-                    label: t.whiteboardDarkBoardLabel,
-                    selected: _darkBoard,
-                    accent: AppBranding.accentGold,
-                    onTap: _toggleDarkBoard,
-                  ),
-
-                  const _StripDivider(),
-
-                  // Undo
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed:
-                        (_undoStack.isNotEmpty || _pendingHandwriting.isNotEmpty)
-                            ? _undo
-                            : null,
-                    icon: const Icon(Icons.undo_rounded, size: 17),
-                    label: Text(
-                      t.undoLabel,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-
-                  const SizedBox(width: 6),
-
-                  // Clear All
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: const Color(0xFFDC2626),
-                    ),
-                    onPressed:
-                        _hasAnyContent ? () => _confirmClearBoard(t) : null,
-                    icon: const Icon(Icons.delete_sweep_rounded, size: 17),
-                    label: Text(
-                      t.clearLabel,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _StripDivider extends StatelessWidget {
-  const _StripDivider();
+class _HeaderBarDivider extends StatelessWidget {
+  const _HeaderBarDivider();
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 1,
-      height: 24,
-      margin: const EdgeInsets.symmetric(horizontal: 8),
-      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6),
+      height: 20,
+      margin: const EdgeInsets.symmetric(horizontal: 7),
+      color: Colors.white.withValues(alpha: 0.24),
     );
   }
 }
 
-class _StudioChoiceChip extends StatelessWidget {
-  final IconData? icon;
+class _HeaderActionChip extends StatelessWidget {
+  final IconData icon;
   final String label;
   final bool selected;
-  final Color accent;
+  final Color? selectedBg;
+  final Color? selectedFg;
   final VoidCallback onTap;
 
-  const _StudioChoiceChip({
-    this.icon,
+  const _HeaderActionChip({
+    required this.icon,
     required this.label,
     required this.selected,
-    required this.accent,
+    this.selectedBg,
+    this.selectedFg,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Color bg = selected
+        ? (selectedBg ?? AppBranding.accentGold)
+        : Colors.white.withValues(alpha: 0.14);
+    final Color fg =
+        selected ? (selectedFg ?? const Color(0xFF1A1400)) : Colors.white;
+
+    return Tooltip(
+      message: label,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderIconBtn extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _HeaderIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: enabled ? 0.16 : 0.06),
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(
+              icon,
+              size: 17,
+              color: enabled ? Colors.white : Colors.white38,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LanguagePackTile extends StatelessWidget {
+  final WhiteboardLanguage lang;
+  final bool selected;
+  final bool supportsRecognition;
+  final DigitalInkModelStatus status;
+  final String readyLabel;
+  final String onlineReadyLabel;
+  final String downloadLabel;
+  final VoidCallback onSelect;
+  final VoidCallback onDownload;
+
+  const _LanguagePackTile({
+    required this.lang,
+    required this.selected,
+    required this.supportsRecognition,
+    required this.status,
+    required this.readyLabel,
+    required this.onlineReadyLabel,
+    required this.downloadLabel,
+    required this.onSelect,
+    required this.onDownload,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final bool isReady = status == DigitalInkModelStatus.ready;
+    final bool isDownloading = status == DigitalInkModelStatus.downloading;
+
     return Material(
       color: selected
-          ? accent.withValues(alpha: 0.16)
-          : cs.surfaceContainerHighest.withValues(alpha: 0.45),
-      borderRadius: BorderRadius.circular(10),
+          ? cs.primaryContainer.withValues(alpha: 0.5)
+          : cs.surfaceContainerHighest.withValues(alpha: 0.4),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onSelect,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected
-                  ? accent.withValues(alpha: 0.85)
+                  ? cs.primary
                   : cs.outlineVariant.withValues(alpha: 0.5),
+              width: selected ? 1.5 : 1.0,
             ),
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 15,
-                  color: selected ? accent : cs.onSurfaceVariant,
-                ),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? accent : cs.onSurface,
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 18,
+                color: selected ? cs.primary : cs.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lang.nativeLabel,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    if (supportsRecognition)
+                      Text(
+                        isReady ? readyLabel : onlineReadyLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isReady
+                              ? const Color(0xFF059669)
+                              : cs.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
+              if (supportsRecognition) ...[
+                if (isReady)
+                  const Icon(
+                    Icons.offline_pin_rounded,
+                    color: Color(0xFF059669),
+                    size: 20,
+                  )
+                else if (isDownloading)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
+                    onPressed: onDownload,
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: Text(
+                      downloadLabel,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

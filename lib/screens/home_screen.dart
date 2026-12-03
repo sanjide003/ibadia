@@ -1667,6 +1667,9 @@ class _StandaloneFeatureScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (widget.featureId == 'whiteboard') {
+      return const WhiteboardScreen();
+    }
     final t = ref.watch(stringsProvider);
     final settings = ref.watch(settingsProvider);
     final bookmarks = ref.watch(bookmarksProvider);

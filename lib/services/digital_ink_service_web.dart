@@ -12,8 +12,12 @@ class _WebDigitalInkBridge implements DigitalInkBridge {
   }
 
   @override
-  Future<DigitalInkModelStatus> downloadModel(WhiteboardLanguage lang) async {
-    return DigitalInkModelStatus.unsupportedOnWeb;
+  Future<DigitalInkDownloadOutcome> downloadModel(
+    WhiteboardLanguage lang,
+  ) async {
+    return const DigitalInkDownloadOutcome(
+      status: DigitalInkModelStatus.unsupportedOnWeb,
+    );
   }
 
   @override

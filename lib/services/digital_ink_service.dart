@@ -9,7 +9,7 @@ abstract class DigitalInkBridge {
 
   Future<DigitalInkModelStatus> checkModelStatus(WhiteboardLanguage lang);
 
-  Future<DigitalInkModelStatus> downloadModel(WhiteboardLanguage lang);
+  Future<DigitalInkDownloadOutcome> downloadModel(WhiteboardLanguage lang);
 
   Future<InkRecognitionOutcome> recognize({
     required WhiteboardLanguage lang,

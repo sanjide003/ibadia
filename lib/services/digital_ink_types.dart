@@ -51,12 +51,30 @@ enum DigitalInkModelStatus {
   error,
 }
 
+enum InkRecognitionSource {
+  none,
+  mlKitOffline,
+  cloudHandwritingApi,
+}
+
+class DigitalInkDownloadOutcome {
+  final DigitalInkModelStatus status;
+  final String? errorMessage;
+
+  const DigitalInkDownloadOutcome({
+    required this.status,
+    this.errorMessage,
+  });
+}
+
 class InkRecognitionOutcome {
   final List<String> candidates;
+  final InkRecognitionSource source;
   final String? errorMessage;
 
   const InkRecognitionOutcome({
     required this.candidates,
+    this.source = InkRecognitionSource.none,
     this.errorMessage,
   });
 }
