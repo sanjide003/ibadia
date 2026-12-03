@@ -256,9 +256,9 @@ class AppStrings {
         'تدريب تجويد القرآن',
       );
   String get tajweedTtqShortSubtitle => _p(
-        'Complete illustrated textbook · 13 Units (36 Lessons)',
-        'സമ്പൂർണ്ണ ചിത്രസഹിത പുസ്തകം · 13 യൂണിറ്റുകൾ (36 പാഠങ്ങൾ)',
-        'الكتاب المصور الكامل · ١٣ وحدة (٣٦ درساً)',
+        'Illustrated Tajweed Guide & Makharij Atlas',
+        'ചിത്രസഹിത തജ്‌വീദ് & മഖ്‌റജ് പഠനസഹായി',
+        'دليل التجويد المصور ومخارج الحروف',
       );
   String get ttqTapLetterHint => _p(
         'Tap any letter to inspect its rule & example',
@@ -274,11 +274,6 @@ class AppStrings {
         'Key Parts in Diagram',
         'ചിത്രത്തിലെ പ്രധാന ഭാഗങ്ങൾ',
         'أهم الأجزاء في الرسم',
-      );
-  String get ttqPhaseBadgeLabel => _p(
-        'Complete Course · 13 Units · 36 Lessons',
-        'സമ്പൂർണ്ണ പാഠ്യപദ്ധതി · 13 യൂണിറ്റുകൾ · 36 പാഠങ്ങൾ',
-        'المنهج الكامل · ١٣ وحدة · ٣٦ درساً',
       );
   String get ttqResetZoom => _p('Reset zoom', 'സൂം പുനഃക്രമീകരിക്കുക', 'إعادة ضبط التكبير');
   String get ttqZoomHint => _p(

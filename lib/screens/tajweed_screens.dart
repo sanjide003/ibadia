@@ -759,7 +759,6 @@ class TtqCourseScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(stringsProvider);
     final settings = ref.watch(settingsProvider);
-    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pal = _tajweedPalette(context, settings.themeMode);
     final expLang = t.explanationLang;
@@ -770,7 +769,6 @@ class TtqCourseScreen extends ConsumerWidget {
     );
 
     final double scale = AppTypography.unifiedScale(settings);
-    final double heroTitlePx = AppTypography.scaled(14.5, scale);
 
     return Directionality(
       textDirection: t.textDirection,
@@ -827,89 +825,34 @@ class TtqCourseScreen extends ConsumerWidget {
         ),
         body: NoTextScaling(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: pal.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: pal.cardBorder),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Text(
-                        'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
-                        textAlign: TextAlign.right,
-                        style: GoogleFonts.amiri(
-                          fontSize: AppTypography.opticalArabic(heroTitlePx),
-                          fontWeight: FontWeight.w700,
-                          color: cs.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(Icons.auto_stories_rounded,
-                            size: 19, color: cs.primary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            t.ttqPhaseBadgeLabel,
-                            style: TextStyle(
-                              fontSize: heroTitlePx,
-                              fontWeight: FontWeight.w800,
-                              color: cs.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      expLang == 'ml'
-                          ? 'ചിത്രസഹിത മഖ്‌റജ് അറ്റ്‌ലസ്, ഇന്ററാക്ടീവ് അക്ഷരപ്പട്ടികകൾ, വഖ്ഫ് ഗൈഡ്, ഖുർആൻ ഉദാഹരണങ്ങൾ എന്നിവ ഉൾപ്പെടുത്തിയ സമ്പൂർണ്ണ പഠനക്രമം (യൂണിറ്റ് 1–13 · 36 പാഠങ്ങൾ).'
-                          : 'Complete illustrated Tajweed workbook with anatomical Makharij atlas, interactive letter charts, Waqf guide, and Quranic examples (Units 1–13 · 36 Lessons).',
-                      style: TextStyle(
-                        fontSize: AppTypography.scaled(13.0, scale),
-                        height: 1.5,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              for (final unit in TtqCurriculumData.allUnits) ...[
-                _TtqUnitHeader(
+              for (final unit in TtqCurriculumData.allUnits)
+                _TtqUnitIndexCard(
                   unit: unit,
                   expLang: expLang,
                   isDark: isDark,
-                  strings: t,
+                  cardBg: pal.cardBg,
+                  cardBorder: pal.cardBorder,
                   scale: scale,
+                  onTap: () {
+                    if (unit.lessons.length == 1) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TtqLessonScreen(
+                            lessonId: unit.lessons.first.id,
+                          ),
+                        ),
+                      );
+                    } else {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TtqUnitLessonsScreen(unit: unit),
+                        ),
+                      );
+                    }
+                  },
                 ),
-                const SizedBox(height: 10),
-                for (final lesson in unit.lessons)
-                  _TtqLessonIndexCard(
-                    lesson: lesson,
-                    expLang: expLang,
-                    isDark: isDark,
-                    strings: t,
-                    cardBg: pal.cardBg,
-                    cardBorder: pal.cardBorder,
-                    scale: scale,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => TtqLessonScreen(lessonId: lesson.id),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-              ],
             ],
           ),
         ),
@@ -918,72 +861,255 @@ class TtqCourseScreen extends ConsumerWidget {
   }
 }
 
-class _TtqUnitHeader extends StatelessWidget {
+class _TtqUnitIndexCard extends StatelessWidget {
   final TtqUnit unit;
   final String expLang;
   final bool isDark;
-  final AppStrings strings;
+  final Color cardBg;
+  final Color cardBorder;
   final double scale;
+  final VoidCallback onTap;
 
-  const _TtqUnitHeader({
+  const _TtqUnitIndexCard({
     required this.unit,
     required this.expLang,
     required this.isDark,
-    required this.strings,
+    required this.cardBg,
+    required this.cardBorder,
     this.scale = 1.0,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = unit.accentFor(isDark);
-    final idxText = unit.unitNumber.toString().padLeft(2, '0');
-    final double titlePx = AppTypography.scaled(15.0, scale);
+    final double titlePx = AppTypography.scaled(15.5, scale);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Directionality(
-          textDirection: TextDirection.rtl,
-          child: Text(
-            unit.arabicTitle,
-            textAlign: TextAlign.right,
-            style: GoogleFonts.amiri(
-              fontSize: AppTypography.opticalArabic(titlePx),
-              fontWeight: FontWeight.w700,
-              color: accent,
-              height: 1.3,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _TajweedStarBadge(
+                  numberText: ApiConfig.toArabicNumber(unit.unitNumber),
+                  color: accent,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          unit.arabicTitle,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: AppTypography.opticalArabic(titlePx),
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      TajweedMixedText(
+                        unit.title.forLang(expLang),
+                        style: TextStyle(
+                          fontSize: titlePx,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurface,
+                          height: 1.25,
+                        ),
+                        arabicColor: accent,
+                      ),
+                      const SizedBox(height: 2),
+                      TajweedMixedText(
+                        unit.subtitle.forLang(expLang),
+                        style: TextStyle(
+                          fontSize: AppTypography.scaled(12.0, scale),
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                        arabicColor: accent,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          '$idxText. ${unit.title.forLang(expLang)}',
-          style: TextStyle(
-            fontSize: titlePx,
-            fontWeight: FontWeight.w800,
-            color: accent,
+      ),
+    );
+  }
+}
+
+class TtqUnitLessonsScreen extends ConsumerWidget {
+  final TtqUnit unit;
+
+  const TtqUnitLessonsScreen({
+    super.key,
+    required this.unit,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final expLang = t.explanationLang;
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+    final double scale = AppTypography.unifiedScale(settings);
+    final accent = unit.accentFor(isDark);
+    final unitTitle = unit.title.forLang(expLang);
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        unitTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      unitTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                      ),
+                    ),
+                    Text(
+                      unit.arabicTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: NoTextScaling(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: TajweedMixedText(
+                  unit.subtitle.forLang(expLang),
+                  style: TextStyle(
+                    fontSize: AppTypography.scaled(13.0, scale),
+                    color: cs.onSurfaceVariant,
+                    height: 1.45,
+                  ),
+                  arabicColor: accent,
+                ),
+              ),
+              for (int i = 0; i < unit.lessons.length; i++)
+                _TtqLessonIndexCard(
+                  lesson: unit.lessons[i],
+                  displayNumber: i + 1,
+                  expLang: expLang,
+                  isDark: isDark,
+                  cardBg: pal.cardBg,
+                  cardBorder: pal.cardBorder,
+                  scale: scale,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TtqLessonScreen(lessonId: unit.lessons[i].id),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 2),
-        TajweedMixedText(
-          unit.subtitle.forLang(expLang),
-          style: TextStyle(
-            fontSize: AppTypography.scaled(12.0, scale),
-            color: cs.onSurfaceVariant,
-          ),
-          arabicColor: accent,
-        ),
-      ],
+      ),
     );
   }
 }
 
 class _TtqLessonIndexCard extends StatelessWidget {
   final TtqLesson lesson;
+  final int? displayNumber;
   final String expLang;
   final bool isDark;
-  final AppStrings strings;
   final Color cardBg;
   final Color cardBorder;
   final double scale;
@@ -991,9 +1117,9 @@ class _TtqLessonIndexCard extends StatelessWidget {
 
   const _TtqLessonIndexCard({
     required this.lesson,
+    this.displayNumber,
     required this.expLang,
     required this.isDark,
-    required this.strings,
     required this.cardBg,
     required this.cardBorder,
     this.scale = 1.0,
@@ -1031,7 +1157,9 @@ class _TtqLessonIndexCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _TajweedStarBadge(
-                  numberText: ApiConfig.toArabicNumber(lesson.lessonNumber),
+                  numberText: ApiConfig.toArabicNumber(
+                    displayNumber ?? lesson.lessonNumber,
+                  ),
                   color: accent,
                 ),
                 const SizedBox(width: 14),
@@ -1111,10 +1239,18 @@ class TtqLessonScreen extends ConsumerWidget {
       normalMaxWidth: 860,
     );
 
-    final lessons = TtqCurriculumData.allLessons;
+    TtqUnit? owningUnit;
+    for (final u in TtqCurriculumData.allUnits) {
+      if (u.lessons.any((l) => l.id == lessonId)) {
+        owningUnit = u;
+        break;
+      }
+    }
+    final lessons = owningUnit?.lessons ?? TtqCurriculumData.allLessons;
     final idx = lessons.indexWhere((l) => l.id == lessonId);
     final safeIdx = idx < 0 ? 0 : idx;
     final lesson = lessons[safeIdx];
+    final unitPos = safeIdx + 1;
     final prevLesson = safeIdx > 0 ? lessons[safeIdx - 1] : null;
     final nextLesson =
         safeIdx + 1 < lessons.length ? lessons[safeIdx + 1] : null;
@@ -1165,8 +1301,7 @@ class TtqLessonScreen extends ConsumerWidget {
                         child: TvHeaderControlsInline(
                           pager: lessons.length > 1
                               ? TvHeaderPagerControls(
-                                  pageLabel:
-                                      '${lesson.lessonNumber}/${lessons.length}',
+                                  pageLabel: '$unitPos/${lessons.length}',
                                   onPrevious: prevLesson == null
                                       ? null
                                       : () => openSibling(prevLesson),
@@ -1193,7 +1328,9 @@ class TtqLessonScreen extends ConsumerWidget {
                           fontWeight: FontWeight.w700, fontSize: 16.5),
                     ),
                     Text(
-                      '${lesson.arabicTitle} · ${lesson.lessonNumber}/${lessons.length}',
+                      lessons.length > 1
+                          ? '${lesson.arabicTitle} · $unitPos/${lessons.length}'
+                          : lesson.arabicTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -1289,7 +1426,7 @@ class TtqLessonScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          '${lesson.lessonNumber}/${lessons.length}',
+                          '$unitPos/${lessons.length}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
