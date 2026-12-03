@@ -14,6 +14,7 @@ import '../providers/quran_providers.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
 
