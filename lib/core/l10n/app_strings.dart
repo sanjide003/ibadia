@@ -946,6 +946,7 @@ class AppStrings {
   String get drawModeLabel => _p('Draw', 'വരയ്ക്കുക', 'رسم');
   String get scrollModeLabel => _p('Scroll', 'സ്ക്രോൾ', 'تمرير');
   String get undoLabel => _p('Undo', 'തിരികെ', 'تراجع');
+  String get redoLabel => _p('Redo', 'വീണ്ടും', 'إعادة');
   String get clearLabel => _p('Clear', 'മായ്ക്കുക', 'مسح');
 
   // Classroom Whiteboard
@@ -1015,7 +1016,20 @@ class AppStrings {
   String get whiteboardTabLabel => _p('Tab', 'ടാബ്', 'مسافة بادئة');
   String get whiteboardNumberListLabel => _p('Numbered List', 'നമ്പർ ലിസ്റ്റ്', 'قائمة مرقمة');
   String get whiteboardBulletListLabel => _p('Bullet List', 'ബുള്ളറ്റ് ലിസ്റ്റ്', 'قائمة نقطية');
-  String get whiteboardHarakatPadLabel => _p('Harakat & Arabi-Malayalam Pad', 'ഹർക്കത്ത് & അറബി-മലയാളം', 'التشكيل وعربي مليالم');
+  String get whiteboardHarakatPadLabel => _p('Harakat', 'ഹർക്കത്ത്', 'التشكيل');
+  String get whiteboardArabiMalayalamPadLabel => _p(
+        'Arabi-Malayalam Pad',
+        'അറബി-മലയാളം കീപാഡ്',
+        'لوحة عربي مليالم',
+      );
+  String get whiteboardWordHarakatHint => _p(
+        'Tap a letter to place Harakat:',
+        'ഹർക്കത്ത് ചേർക്കാൻ അക്ഷരത്തിൽ തൊടുക:',
+        'اختر حرفاً لوضع التشكيل:',
+      );
+  String get whiteboardExpandPadLabel => _p('More Keys', 'കൂടുതൽ അക്ഷരങ്ങൾ', 'المزيد');
+  String get whiteboardCollapsePadLabel => _p('Compact', 'ചുരുക്കുക', 'تصغير');
+  String get whiteboardClearHarakatLabel => _p('Clear Mark', 'ഹർക്കത്ത് നീക്കുക', 'مسح الحركة');
   String get whiteboardScrollUpLabel => _p('Scroll Up', 'മുകളിലേക്ക്', 'أعلى');
   String get whiteboardScrollDownLabel => _p('Scroll Down', 'താഴേക്ക്', 'أسفل');
   String get whiteboardBackspaceLabel => _p('Backspace', 'ബാക്ക്‌സ്പേസ്', 'مسح حرف');

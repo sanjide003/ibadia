@@ -11,10 +11,12 @@ import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../providers/tv_annotation_provider.dart';
+import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
+import '../widgets/whiteboard_harakat_keypad.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
 
@@ -157,11 +159,15 @@ class _BoardSnapshot {
   final List<_BoardStroke> strokes;
   final List<_NotebookLine> lines;
   final int appendLineIndex;
+  final List<_PendingStroke> pendingHandwriting;
+  final int cursorClusterIndex;
 
   const _BoardSnapshot({
     required this.strokes,
     required this.lines,
     required this.appendLineIndex,
+    this.pendingHandwriting = const [],
+    this.cursorClusterIndex = 0,
   });
 }
 
@@ -212,37 +218,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   static const List<double> _fontSizePresets = [20, 26, 34, 42, 54, 68, 84];
   static const List<double> _strokeWidths = [2.2, 3.8, 6.8];
 
-  static const List<String> _harakatMarks = [
-    '\u064E', // Fatha َ
-    '\u0650', // Kasra ِ
-    '\u064F', // Damma ُ
-    '\u0652', // Sukun ْ
-    '\u0651', // Shadda ّ
-    '\u064B', // Fathatan ً
-    '\u064D', // Kasratan ٍ
-    '\u064C', // Dammatan ٌ
-    '\u0670', // Superscript Alif ٰ
-    '\u0653', // Maddah ٓ
-    '\u0654', // Hamza above ٔ
-    '\u08E3', // Arabi-Malayalam subscript vowel
-  ];
-
-  static const List<String> _arabiMalayalamLetters = [
-    'پ',
-    'چ',
-    'گ',
-    'ڠ',
-    'ژ',
-    'ڊ',
-    'ڔ',
-    'ڹ',
-    'ࢦ',
-    'ڿ',
-    'ڤ',
-    '،',
-    '؟',
-  ];
-
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<int> _popoverRevision = ValueNotifier<int>(0);
   late final DigitalInkBridge _inkBridge;
@@ -255,6 +230,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   bool _darkBoard = false;
   bool _showGrid = true;
   bool _showHarakatPad = false;
+  bool _keypadExpanded = false;
+  int _cursorClusterIndex = 0;
 
   List<_BoardStroke> _strokes = const [];
   _BoardStroke? _activeStroke;
@@ -272,6 +249,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   _LastConversionTarget? _lastConversionTarget;
 
   final List<_BoardSnapshot> _undoStack = [];
+  final List<_BoardSnapshot> _redoStack = [];
   final Map<WhiteboardLanguage, DigitalInkModelStatus> _modelStatuses = {};
   bool _isDownloadingAll = false;
 
@@ -295,7 +273,10 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           : (appLang == 'en'
               ? WhiteboardLanguage.english
               : WhiteboardLanguage.arabic);
-      _bumpState(() => _language = initialBoardLang);
+      _bumpState(() {
+        _language = initialBoardLang;
+        _showHarakatPad = false;
+      });
       unawaited(_refreshAllModelStatuses());
     });
   }
@@ -421,47 +402,65 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     }
   }
 
-  void _pushUndoSnapshot() {
-    _undoStack.add(
-      _BoardSnapshot(
-        strokes: List<_BoardStroke>.from(_strokes),
-        lines: _lines
-            .map(
-              (l) => l.copyWith(spans: List<_NotebookSpan>.from(l.spans)),
-            )
-            .toList(),
-        appendLineIndex: _appendLineIndex,
-      ),
+  _BoardSnapshot _captureSnapshot() {
+    return _BoardSnapshot(
+      strokes: List<_BoardStroke>.from(_strokes),
+      lines: _lines
+          .map(
+            (l) => l.copyWith(spans: List<_NotebookSpan>.from(l.spans)),
+          )
+          .toList(),
+      appendLineIndex: _appendLineIndex,
+      pendingHandwriting: List<_PendingStroke>.from(_pendingHandwriting),
+      cursorClusterIndex: _cursorClusterIndex,
     );
-    if (_undoStack.length > 60) {
+  }
+
+  void _pushUndoSnapshot({bool clearRedo = true}) {
+    _undoStack.add(_captureSnapshot());
+    if (_undoStack.length > 80) {
       _undoStack.removeAt(0);
+    }
+    if (clearRedo) {
+      _redoStack.clear();
     }
   }
 
-  void _undo() {
-    if (_pendingHandwriting.isNotEmpty || _activePendingStroke != null) {
-      _bumpState(() {
-        if (_pendingHandwriting.isNotEmpty) {
-          _pendingHandwriting =
-              _pendingHandwriting.sublist(0, _pendingHandwriting.length - 1);
-        }
-        _activePendingStroke = null;
-      });
-      return;
-    }
-    if (_undoStack.isEmpty) return;
-    final prev = _undoStack.removeLast();
+  void _restoreSnapshot(_BoardSnapshot snap) {
     _bumpState(() {
-      _strokes = prev.strokes;
-      _lines = prev.lines;
+      _strokes = snap.strokes;
+      _lines = snap.lines;
       _appendLineIndex = _lines.isEmpty
           ? 0
-          : prev.appendLineIndex.clamp(0, _lines.length - 1);
+          : snap.appendLineIndex.clamp(0, _lines.length - 1);
+      _pendingHandwriting = snap.pendingHandwriting;
+      _cursorClusterIndex = snap.cursorClusterIndex;
       _selectedLineIndex = null;
       _activeStroke = null;
+      _activePendingStroke = null;
       _lastCandidates = const [];
       _lastConversionTarget = null;
     });
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    _redoStack.add(_captureSnapshot());
+    if (_redoStack.length > 80) {
+      _redoStack.removeAt(0);
+    }
+    final prev = _undoStack.removeLast();
+    _restoreSnapshot(prev);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    _undoStack.add(_captureSnapshot());
+    if (_undoStack.length > 80) {
+      _undoStack.removeAt(0);
+    }
+    final next = _redoStack.removeLast();
+    _restoreSnapshot(next);
   }
 
   Future<void> _confirmClearBoard(AppStrings t) async {
@@ -493,6 +492,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _lines = const [];
       _appendLineIndex = 0;
       _selectedLineIndex = null;
+      _cursorClusterIndex = 0;
       _pendingHandwriting = const [];
       _activeStroke = null;
       _activePendingStroke = null;
@@ -597,6 +597,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _lastConversionTarget = null;
       if (lang == WhiteboardLanguage.arabiMalayalam) {
         _showHarakatPad = true;
+      } else if (lang == WhiteboardLanguage.arabic) {
+        _keypadExpanded = false;
+      } else {
+        _showHarakatPad = false;
+        _keypadExpanded = false;
       }
     });
     unawaited(_refreshModelStatus(lang));
@@ -873,11 +878,157 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _lines = _renumberContiguousLists(updated);
       _appendLineIndex = lineIdx;
       _selectedLineIndex = null;
+      final editedClusters =
+          ArabicHarakatHelper.splitIntoClusters(updated[lineIdx].plainText);
+      if (editedClusters.isEmpty) {
+        _cursorClusterIndex = 0;
+      } else if (recordAsLastConversion) {
+        // Place Word Harakat cursor on the first letter of the newly converted word
+        final int addedCount =
+            ArabicHarakatHelper.splitIntoClusters(normalized).length;
+        _cursorClusterIndex =
+            (editedClusters.length - addedCount).clamp(0, editedClusters.length - 1);
+      } else {
+        _cursorClusterIndex = editedClusters.length - 1;
+      }
       if (recordAsLastConversion) {
         _lastConversionTarget = convTarget;
       }
     });
     _scrollToActiveBottom();
+  }
+
+  String get _activeKeypadLineText {
+    if (_lines.isEmpty) return '';
+    final int idx =
+        (_selectedLineIndex ?? _appendLineIndex).clamp(0, _lines.length - 1);
+    return _lines[idx].plainText;
+  }
+
+  void _applyKeypadMutation(
+    ArabicWordEditResult Function(String spanText, int localClusterIdx) mutator,
+  ) {
+    if (_lines.isEmpty) return;
+    final int lineIdx =
+        (_selectedLineIndex ?? _appendLineIndex).clamp(0, _lines.length - 1);
+    final line = _lines[lineIdx];
+    final fullText = line.plainText;
+    final totalClusters = ArabicHarakatHelper.splitIntoClusters(fullText);
+    if (totalClusters.isEmpty) return;
+
+    final int targetGlobalCluster =
+        _cursorClusterIndex.clamp(0, totalClusters.length - 1);
+
+    // Locate owning span for targetGlobalCluster
+    int runningClusterOffset = 0;
+    int owningSpanIdx = line.spans.length - 1;
+    int localClusterIdx = 0;
+    for (int sIdx = 0; sIdx < line.spans.length; sIdx++) {
+      final spanClusters =
+          ArabicHarakatHelper.splitIntoClusters(line.spans[sIdx].text);
+      if (targetGlobalCluster < runningClusterOffset + spanClusters.length) {
+        owningSpanIdx = sIdx;
+        localClusterIdx = targetGlobalCluster - runningClusterOffset;
+        break;
+      }
+      runningClusterOffset += spanClusters.length;
+    }
+
+    if (owningSpanIdx < 0 || owningSpanIdx >= line.spans.length) return;
+    _pushUndoSnapshot();
+    final updatedSpans = List<_NotebookSpan>.from(line.spans);
+    final targetSpan = updatedSpans[owningSpanIdx];
+    final res = mutator(targetSpan.text, localClusterIdx);
+    if (res.text.isEmpty) {
+      updatedSpans.removeAt(owningSpanIdx);
+    } else {
+      updatedSpans[owningSpanIdx] = targetSpan.copyWith(text: res.text);
+    }
+
+    final updatedLines = List<_NotebookLine>.from(_lines);
+    updatedLines[lineIdx] = line.copyWith(spans: updatedSpans);
+    final int nextGlobalClusters =
+        ArabicHarakatHelper.splitIntoClusters(updatedLines[lineIdx].plainText)
+            .length;
+    final int nextCursor = nextGlobalClusters == 0
+        ? 0
+        : (runningClusterOffset + res.cursorClusterIndex)
+            .clamp(0, nextGlobalClusters - 1);
+
+    _bumpState(() {
+      _lines = updatedLines;
+      _cursorClusterIndex = nextCursor;
+      _lastCandidates = const [];
+      _lastConversionTarget = null;
+    });
+  }
+
+  void _onKeypadTapHarakat(String mark) {
+    if (_lines.isEmpty || _activeKeypadLineText.isEmpty) return;
+    _applyKeypadMutation(
+      (spanText, localIdx) =>
+          ArabicHarakatHelper.applyHarakatAtCluster(spanText, localIdx, mark),
+    );
+  }
+
+  void _onKeypadClearClusterHarakat() {
+    if (_lines.isEmpty || _activeKeypadLineText.isEmpty) return;
+    _applyKeypadMutation(
+      (spanText, localIdx) =>
+          ArabicHarakatHelper.clearHarakatAtCluster(spanText, localIdx),
+    );
+  }
+
+  void _onKeypadTapLetter(String letter) {
+    if (_lines.isEmpty || _activeKeypadLineText.isEmpty) {
+      _appendTextToNotebook(letter, _language, joinWithSpace: false);
+      return;
+    }
+    final int lineIdx =
+        (_selectedLineIndex ?? _appendLineIndex).clamp(0, _lines.length - 1);
+    final clusters =
+        ArabicHarakatHelper.splitIntoClusters(_lines[lineIdx].plainText);
+    // If cursor is on the very last letter, append cleanly after it
+    if (_cursorClusterIndex >= clusters.length - 1) {
+      _appendTextToNotebook(letter, _language, joinWithSpace: false);
+      return;
+    }
+    _applyKeypadMutation(
+      (spanText, localIdx) => ArabicHarakatHelper.insertBaseTextAtCluster(
+        spanText,
+        localIdx,
+        letter,
+      ),
+    );
+  }
+
+  void _onKeypadBackspace() {
+    if (_lines.isEmpty) return;
+    final int lineIdx =
+        (_selectedLineIndex ?? _appendLineIndex).clamp(0, _lines.length - 1);
+    if (_lines[lineIdx].isEmptyText) {
+      _backspaceActiveLine();
+      return;
+    }
+    final clusters =
+        ArabicHarakatHelper.splitIntoClusters(_lines[lineIdx].plainText);
+    if (_cursorClusterIndex >= clusters.length - 1) {
+      _backspaceActiveLine();
+      return;
+    }
+    _applyKeypadMutation(
+      (spanText, localIdx) =>
+          ArabicHarakatHelper.backspaceAtCluster(spanText, localIdx),
+    );
+  }
+
+  void _moveClusterCursor(int delta) {
+    final clusters = ArabicHarakatHelper.splitIntoClusters(_activeKeypadLineText);
+    if (clusters.isEmpty) return;
+    setState(() {
+      _cursorClusterIndex =
+          (_cursorClusterIndex + delta).clamp(0, clusters.length - 1);
+    });
   }
 
   void _backspaceActiveLine() {
@@ -904,6 +1055,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         _appendLineIndex =
             _lines.isEmpty ? 0 : (idx - 1).clamp(0, _lines.length - 1);
         _selectedLineIndex = null;
+        _cursorClusterIndex = _lines.isEmpty
+            ? 0
+            : math.max(
+                0,
+                ArabicHarakatHelper.splitIntoClusters(
+                      _lines[_appendLineIndex].plainText,
+                    ).length -
+                    1,
+              );
         _lastCandidates = const [];
         _lastConversionTarget = null;
       });
@@ -929,8 +1089,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     }
 
     updated[idx] = line.copyWith(spans: spans);
+    final nextClustersLen =
+        ArabicHarakatHelper.splitIntoClusters(updated[idx].plainText).length;
     _bumpState(() {
       _lines = updated;
+      _cursorClusterIndex = math.max(0, nextClustersLen - 1);
       _lastCandidates = const [];
       _lastConversionTarget = null;
     });
@@ -1035,12 +1198,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       if (_mode == _WhiteboardMode.eraser) {
         _deleteLineAt(tappedIdx);
       } else {
+        final clusters =
+            ArabicHarakatHelper.splitIntoClusters(_lines[tappedIdx].plainText);
         setState(() {
           if (_selectedLineIndex == tappedIdx) {
             _selectedLineIndex = null;
           } else {
             _selectedLineIndex = tappedIdx;
             _selectedFontSize = _lines[tappedIdx].displayFontSize;
+            _cursorClusterIndex = math.max(0, clusters.length - 1);
           }
         });
       }
@@ -1140,6 +1306,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               ),
             ]
           : active.inkPoints;
+      _pushUndoSnapshot();
       setState(() {
         _pendingHandwriting = [
           ..._pendingHandwriting,
@@ -1240,7 +1407,25 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
     if (!mounted) return;
 
+    final List<List<Offset>> rawOffsetStrokes =
+        strokesSnapshot.map((s) => s.offsets).toList();
+
     if (outcome.candidates.isEmpty) {
+      if (lang.isRtl) {
+        final String soloMark = ArabicHarakatHelper.attachHandwrittenHarakat(
+          recognizedText: '',
+          strokes: rawOffsetStrokes,
+        );
+        if (ArabicHarakatHelper.isCombiningString(soloMark)) {
+          _pushUndoSnapshot();
+          setState(() {
+            _isRecognizing = false;
+            _pendingHandwriting = const [];
+          });
+          _onKeypadTapHarakat(soloMark);
+          return;
+        }
+      }
       setState(() {
         _isRecognizing = false;
         _pendingHandwriting = const [];
@@ -1254,11 +1439,38 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       return;
     }
 
-    final bestMatch = outcome.candidates.first;
+    String bestMatch = outcome.candidates.first;
+    if (lang.isRtl) {
+      final enhanced = ArabicHarakatHelper.attachHandwrittenHarakat(
+        recognizedText: bestMatch,
+        strokes: rawOffsetStrokes,
+      );
+      if (ArabicHarakatHelper.isCombiningString(enhanced)) {
+        _pushUndoSnapshot();
+        setState(() {
+          _isRecognizing = false;
+          _pendingHandwriting = const [];
+        });
+        _onKeypadTapHarakat(enhanced);
+        return;
+      }
+      bestMatch = enhanced;
+    }
+
+    final mergedCandidates = <String>[
+      bestMatch,
+      for (final c in outcome.candidates)
+        if (c != bestMatch) c,
+    ];
+
+    _pushUndoSnapshot();
     setState(() {
       _isRecognizing = false;
       _pendingHandwriting = const [];
-      _lastCandidates = outcome.candidates;
+      _lastCandidates = mergedCandidates;
+      if (lang.isRtl) {
+        _showHarakatPad = true;
+      }
     });
 
     _appendTextToNotebook(
@@ -2354,8 +2566,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           _HeaderIconBtn(
             icon: Icons.undo_rounded,
             tooltip: t.undoLabel,
-            enabled: _undoStack.isNotEmpty || _pendingHandwriting.isNotEmpty,
+            enabled: _undoStack.isNotEmpty,
             onTap: _undo,
+          ),
+          const SizedBox(width: 4),
+          _HeaderIconBtn(
+            icon: Icons.redo_rounded,
+            tooltip: t.redoLabel,
+            enabled: _redoStack.isNotEmpty,
+            onTap: _redo,
           ),
           const SizedBox(width: 4),
           _HeaderIconBtn(
@@ -2468,15 +2687,23 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               selected: isBulletActive,
               onTap: () => _toggleListKind(_NotebookListKind.bullet),
             ),
-            const SizedBox(width: 4),
-            _HeaderActionChip(
-              icon: Icons.spellcheck_rounded,
-              label: 'َٰ',
-              tooltip: t.whiteboardHarakatPadLabel,
-              selected: _showHarakatPad,
-              onTap: () =>
-                  _bumpState(() => _showHarakatPad = !_showHarakatPad),
-            ),
+            if (_language.isRtl) ...[
+              const SizedBox(width: 4),
+              _HeaderActionChip(
+                icon: _language == WhiteboardLanguage.arabiMalayalam
+                    ? Icons.keyboard_alt_rounded
+                    : Icons.spellcheck_rounded,
+                label: _language == WhiteboardLanguage.arabiMalayalam
+                    ? 'پ چ'
+                    : 'َٰ',
+                tooltip: _language == WhiteboardLanguage.arabiMalayalam
+                    ? t.whiteboardArabiMalayalamPadLabel
+                    : t.whiteboardHarakatPadLabel,
+                selected: _showHarakatPad,
+                onTap: () =>
+                    _bumpState(() => _showHarakatPad = !_showHarakatPad),
+              ),
+            ],
             const _HeaderBarDivider(),
             _buildLanguagePill(
               t: t,
@@ -2526,8 +2753,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
             _HeaderIconBtn(
               icon: Icons.undo_rounded,
               tooltip: t.undoLabel,
-              enabled: _undoStack.isNotEmpty || _pendingHandwriting.isNotEmpty,
+              enabled: _undoStack.isNotEmpty,
               onTap: _undo,
+            ),
+            const SizedBox(width: 4),
+            _HeaderIconBtn(
+              icon: Icons.redo_rounded,
+              tooltip: t.redoLabel,
+              enabled: _redoStack.isNotEmpty,
+              onTap: _redo,
             ),
             const SizedBox(width: 4),
             _HeaderIconBtn(
@@ -2664,16 +2898,24 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                   accent: cs.primary,
                   onTap: () => _toggleListKind(_NotebookListKind.bullet),
                 ),
-                const SizedBox(width: 4),
-                _MobileBarChip(
-                  icon: Icons.spellcheck_rounded,
-                  label: 'َٰ',
-                  tooltip: t.whiteboardHarakatPadLabel,
-                  selected: _showHarakatPad,
-                  accent: cs.primary,
-                  onTap: () =>
-                      _bumpState(() => _showHarakatPad = !_showHarakatPad),
-                ),
+                if (_language.isRtl) ...[
+                  const SizedBox(width: 4),
+                  _MobileBarChip(
+                    icon: _language == WhiteboardLanguage.arabiMalayalam
+                        ? Icons.keyboard_alt_rounded
+                        : Icons.spellcheck_rounded,
+                    label: _language == WhiteboardLanguage.arabiMalayalam
+                        ? 'پ چ'
+                        : 'َٰ',
+                    tooltip: _language == WhiteboardLanguage.arabiMalayalam
+                        ? t.whiteboardArabiMalayalamPadLabel
+                        : t.whiteboardHarakatPadLabel,
+                    selected: _showHarakatPad,
+                    accent: cs.primary,
+                    onTap: () =>
+                        _bumpState(() => _showHarakatPad = !_showHarakatPad),
+                  ),
+                ],
               ],
             ),
           ),
@@ -2859,6 +3101,36 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                     activeModelStatus: activeModelStatus,
                     isNumberedActive: isNumberedActive,
                     isBulletActive: isBulletActive,
+                  ),
+                if (_showHarakatPad && _language.isRtl)
+                  WhiteboardHarakatKeypad(
+                    strings: t,
+                    language: _language,
+                    isExpanded: _keypadExpanded,
+                    isDarkUi: isDarkUi,
+                    activeLineText: _activeKeypadLineText,
+                    cursorClusterIndex: _cursorClusterIndex,
+                    onToggleExpand: () =>
+                        setState(() => _keypadExpanded = !_keypadExpanded),
+                    onSelectCluster: (idx) =>
+                        setState(() => _cursorClusterIndex = idx),
+                    onTapHarakat: _onKeypadTapHarakat,
+                    onTapLetter: _onKeypadTapLetter,
+                    onClearClusterHarakat: _onKeypadClearClusterHarakat,
+                    onMovePrevCluster: () => _moveClusterCursor(-1),
+                    onMoveNextCluster: () => _moveClusterCursor(1),
+                    onBackspace: _onKeypadBackspace,
+                    onClose: () => setState(() {
+                      _showHarakatPad = false;
+                      _keypadExpanded = false;
+                    }),
+                    arabicStyle: (sz, col) =>
+                        _textStyleFor(WhiteboardLanguage.arabic, sz, col),
+                    arabiMalayalamStyle: (sz, col) => _textStyleFor(
+                      WhiteboardLanguage.arabiMalayalam,
+                      sz,
+                      col,
+                    ),
                   ),
                 Expanded(
                   child: LayoutBuilder(
@@ -3098,172 +3370,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                             ),
                           ),
 
-                          // 3. Toggleable Harakat & Arabi-Malayalam Key Pad
-                          if (_showHarakatPad)
-                            Positioned(
-                              top: 8,
-                              left: 10,
-                              right: 64,
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 680),
-                                  child: Material(
-                                    color: isDarkUi
-                                        ? const Color(0xF2141A17)
-                                        : Colors.white.withValues(alpha: 0.96),
-                                    elevation: 6,
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Container(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        10,
-                                        6,
-                                        8,
-                                        8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: boardBorder),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.spellcheck_rounded,
-                                                size: 15,
-                                                color: cs.primary,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  t.whiteboardHarakatPadLabel,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: cs.onSurface,
-                                                  ),
-                                                ),
-                                              ),
-                                              InkWell(
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                onTap: _backspaceActiveLine,
-                                                child: Tooltip(
-                                                  message:
-                                                      t.whiteboardBackspaceLabel,
-                                                  child: Padding(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4,
-                                                    ),
-                                                    child: Icon(
-                                                      Icons.backspace_outlined,
-                                                      size: 16,
-                                                      color: cs.error,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              InkWell(
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                onTap: () => setState(
-                                                  () => _showHarakatPad = false,
-                                                ),
-                                                child: const Padding(
-                                                  padding: EdgeInsets.all(4),
-                                                  child: Icon(
-                                                    Icons.close_rounded,
-                                                    size: 17,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 5),
-                                          SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                              children: [
-                                                for (final mark
-                                                    in _harakatMarks)
-                                                  _KeypadGlyphButton(
-                                                    glyph: 'ـ$mark',
-                                                    fontStyle: _textStyleFor(
-                                                      WhiteboardLanguage.arabic,
-                                                      20,
-                                                      cs.onSurface,
-                                                    ),
-                                                    onTap: () =>
-                                                        _appendTextToNotebook(
-                                                      mark,
-                                                      _language.isRtl
-                                                          ? _language
-                                                          : WhiteboardLanguage
-                                                              .arabic,
-                                                      joinWithSpace: false,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 5),
-                                          SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                              children: [
-                                                for (final ch
-                                                    in _arabiMalayalamLetters)
-                                                  _KeypadGlyphButton(
-                                                    glyph: ch,
-                                                    fontStyle: _textStyleFor(
-                                                      WhiteboardLanguage
-                                                          .arabiMalayalam,
-                                                      19,
-                                                      cs.primary,
-                                                    ),
-                                                    onTap: () =>
-                                                        _appendTextToNotebook(
-                                                      ch,
-                                                      WhiteboardLanguage
-                                                          .arabiMalayalam,
-                                                      joinWithSpace: false,
-                                                    ),
-                                                  ),
-                                                _KeypadGlyphButton(
-                                                  glyph: '␣',
-                                                  fontStyle: TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: cs.onSurfaceVariant,
-                                                  ),
-                                                  onTap: () =>
-                                                      _appendTextToNotebook(
-                                                    ' ',
-                                                    _language,
-                                                    joinWithSpace: false,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                          // 4. Manual Convert Pill
+                          // 3. Manual Convert Pill
                           if (supportsRecognition &&
                               (_pendingHandwriting.isNotEmpty ||
                                   _isRecognizing))
@@ -3679,40 +3786,6 @@ class _SideScrollArrowButton extends StatelessWidget {
             width: 44,
             height: 44,
             child: Icon(icon, size: 26, color: fg),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _KeypadGlyphButton extends StatelessWidget {
-  final String glyph;
-  final TextStyle fontStyle;
-  final VoidCallback onTap;
-
-  const _KeypadGlyphButton({
-    required this.glyph,
-    required this.fontStyle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5),
-      child: Material(
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            child: Text(glyph, style: fontStyle),
           ),
         ),
       ),
