@@ -263,7 +263,7 @@ class ArabiMalayalamEngine {
     ArabiMalayalamKeyDef(label: 'ـٓ', value: '\u0653', isDiacritic: true),
   ];
 
-  static String emitConsonant(
+  static String _emitConsonant(
     String base,
     bool aspirated,
     bool shaddaMark,
@@ -333,7 +333,7 @@ class ArabiMalayalamEngine {
       // റ്റ (റ + ് + റ)
       if (ch == '\u0D31' && next1 == '\u0D4D' && next2 == '\u0D31') {
         final res = _consumeFollowingVowel(chars, i + 3);
-        out.write(emitConsonant('\u0694', false, true, res.vowel));
+        out.write(_emitConsonant('\u0694', false, true, res.vowel));
         i = res.nextIndex;
         continue;
       }
@@ -344,7 +344,7 @@ class ArabiMalayalamEngine {
           next2 == '\u0D31') {
         final res = _consumeFollowingVowel(chars, i + 3);
         out.write('\u0646\u0652');
-        out.write(emitConsonant('\u0694', false, false, res.vowel));
+        out.write(_emitConsonant('\u0694', false, false, res.vowel));
         i = res.nextIndex;
         continue;
       }
@@ -353,7 +353,7 @@ class ArabiMalayalamEngine {
       if (ch == '\u0D15' && next1 == '\u0D4D' && next2 == '\u0D37') {
         final res = _consumeFollowingVowel(chars, i + 3);
         out.write('\u06A9\u0652');
-        out.write(emitConsonant('\u06FA', false, false, res.vowel));
+        out.write(_emitConsonant('\u06FA', false, false, res.vowel));
         i = res.nextIndex;
         continue;
       }
@@ -365,14 +365,14 @@ class ArabiMalayalamEngine {
           final c2 = _getConsonantDef(next2, options);
           if (c2 != null && !c1.aspirated && c1.base == c2.base) {
             final res = _consumeFollowingVowel(chars, i + 3);
-            out.write(emitConsonant(c2.base, c2.aspirated, true, res.vowel));
+            out.write(_emitConsonant(c2.base, c2.aspirated, true, res.vowel));
             i = res.nextIndex;
             continue;
           }
         }
 
         final res = _consumeFollowingVowel(chars, i + 1);
-        out.write(emitConsonant(c1.base, c1.aspirated, false, res.vowel));
+        out.write(_emitConsonant(c1.base, c1.aspirated, false, res.vowel));
         i = res.nextIndex;
         continue;
       }

@@ -618,7 +618,7 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
   }
 
   Widget _buildLayer2ArabicGrid(ColorScheme cs) {
-    final letters = ArabiMalayalamEngine.layer2ArabicLetters;
+    const letters = ArabiMalayalamEngine.layer2ArabicLetters;
     final rows = <List<String>>[
       letters.sublist(0, 7),
       letters.sublist(7, 14),

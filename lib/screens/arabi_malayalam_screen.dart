@@ -657,7 +657,7 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
         color: cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: AppBranding.emerald.withValues(alpha: 0.35),
+          color: AppBranding.primaryEmerald.withValues(alpha: 0.35),
           width: 1.2,
         ),
       ),

@@ -194,7 +194,6 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
               children: [
                 _buildActionKey(
                   label: _arabicLayer ? 'عربي-مل' : 'عربي',
-                  cs: cs,
                   bgColor: cs.primary,
                   fgColor: Colors.white,
                   minWidth: 68,
@@ -214,7 +213,6 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
                   child: _buildActionKey(
                     label: 'Space',
                     icon: Icons.space_bar_rounded,
-                    cs: cs,
                     bgColor: widget.isDarkUi
                         ? const Color(0xFF1F2B25)
                         : Colors.white,
@@ -234,7 +232,6 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
                 const SizedBox(width: 4),
                 _buildActionKey(
                   icon: Icons.backspace_outlined,
-                  cs: cs,
                   bgColor: const Color(0xFFDC2626).withValues(alpha: 0.14),
                   fgColor: const Color(0xFFDC2626),
                   minWidth: 46,
@@ -243,7 +240,6 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
                 const SizedBox(width: 4),
                 _buildActionKey(
                   icon: Icons.keyboard_return_rounded,
-                  cs: cs,
                   bgColor: cs.primary.withValues(alpha: 0.14),
                   fgColor: cs.primary,
                   minWidth: 46,
@@ -282,7 +278,7 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
         onTap: onTap,
         child: Container(
           constraints: BoxConstraints(
-            minWidth: minWidth ?? 0,
+            minWidth: minWidth ?? 0.0,
             minHeight: height,
           ),
           height: height,
@@ -308,7 +304,6 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
   Widget _buildActionKey({
     String? label,
     IconData? icon,
-    required ColorScheme cs,
     required Color bgColor,
     required Color fgColor,
     required VoidCallback onTap,
@@ -322,7 +317,7 @@ class _ArabiMalayalamKeyboardState extends State<ArabiMalayalamKeyboard> {
         onTap: onTap,
         child: Container(
           constraints: BoxConstraints(
-            minWidth: minWidth ?? 0,
+            minWidth: minWidth ?? 0.0,
             minHeight: 42,
           ),
           height: 42,
