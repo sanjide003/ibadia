@@ -192,7 +192,14 @@ class _PendingStroke {
 }
 
 class WhiteboardScreen extends ConsumerStatefulWidget {
-  const WhiteboardScreen({super.key});
+  final String? initialText;
+  final WhiteboardLanguage? initialLanguage;
+
+  const WhiteboardScreen({
+    super.key,
+    this.initialText,
+    this.initialLanguage,
+  });
 
   @override
   ConsumerState<WhiteboardScreen> createState() => _WhiteboardScreenState();
@@ -268,15 +275,25 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final appLang = ref.read(settingsProvider).appLanguage;
-      final initialBoardLang = appLang == 'ml'
+      final defaultBoardLang = appLang == 'ml'
           ? WhiteboardLanguage.malayalam
           : (appLang == 'en'
               ? WhiteboardLanguage.english
               : WhiteboardLanguage.arabic);
+      final initialBoardLang = widget.initialLanguage ?? defaultBoardLang;
+      final seedText = (widget.initialText ?? '').trim();
       _bumpState(() {
         _language = initialBoardLang;
-        _showHarakatPad = false;
+        _showHarakatPad =
+            widget.initialLanguage != null && initialBoardLang.isRtl;
       });
+      if (seedText.isNotEmpty) {
+        _appendTextToNotebook(
+          seedText,
+          initialBoardLang,
+          joinWithSpace: false,
+        );
+      }
       unawaited(_refreshAllModelStatuses());
     });
   }
@@ -1991,14 +2008,14 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         );
       case WhiteboardLanguage.arabiMalayalam:
-        return GoogleFonts.notoSansArabic(
+        return GoogleFonts.notoNaskhArabic(
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
-          height: 1.50,
+          height: 1.65,
           color: color,
           decoration: TextDecoration.none,
         ).copyWith(
-          fontFamilyFallback: const ['Amiri', 'Noto Naskh Arabic'],
+          fontFamilyFallback: const ['Scheherazade New', 'Noto Sans Arabic'],
         );
       case WhiteboardLanguage.malayalam:
         return GoogleFonts.notoSansMalayalam(

@@ -68,6 +68,10 @@ html.dark {
   font-family: var(--font-malayalam), var(--font-jakarta), sans-serif;
 }
 
+.font-arabi-malayalam {
+  font-family: var(--font-noto-naskh), var(--font-scheherazade), var(--font-arabic), "Noto Naskh Arabic", "Scheherazade New", serif;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

@@ -1,0 +1,456 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  Eraser,
+  Keyboard,
+  Minus,
+  PenTool,
+  Plus,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
+import { ArabiMalayalamKeyboard } from '@/components/ArabiMalayalamKeyboard';
+import { useIbadia } from '@/context/IbadiaProvider';
+import {
+  backspaceAtCursor,
+  insertSmartDiacriticAtCursor,
+  insertTextAtCursor,
+} from '@/lib/arabiMalayalamEngine';
+
+type BoardLang = 'arabiMalayalam' | 'arabic' | 'malayalam' | 'english';
+
+interface DrawStroke {
+  points: Array<{ x: number; y: number }>;
+  color: string;
+  width: number;
+}
+
+const INK_COLORS = [
+  '#0f172a',
+  '#047857',
+  '#dc2626',
+  '#1d4ed8',
+  '#b45309',
+];
+
+export function WhiteboardView() {
+  const { t, whiteboardSeedText, consumeWhiteboardSeed, showToast } = useIbadia();
+
+  const [language, setLanguage] = useState<BoardLang>('arabiMalayalam');
+  const [boardText, setBoardText] = useState(() => whiteboardSeedText);
+  const [fontSize, setFontSize] = useState(34);
+  const [inkColor, setInkColor] = useState(INK_COLORS[0]);
+  const [drawEnabled, setDrawEnabled] = useState(false);
+  const [showKeyboard, setShowKeyboard] = useState(true);
+  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeStrokeRef = useRef<DrawStroke | null>(null);
+
+  useEffect(() => {
+    if (whiteboardSeedText) {
+      consumeWhiteboardSeed();
+    }
+  }, [whiteboardSeedText, consumeWhiteboardSeed]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const s of strokes) {
+      if (s.points.length < 2) continue;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = s.width;
+      ctx.beginPath();
+      ctx.moveTo(s.points[0].x, s.points[0].y);
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x, s.points[i].y);
+      }
+      ctx.stroke();
+    }
+  }, [strokes]);
+
+  const isRtl = language === 'arabiMalayalam' || language === 'arabic';
+
+  const getCursorPos = () => {
+    const el = textareaRef.current;
+    if (!el || typeof el.selectionStart !== 'number') return boardText.length;
+    return el.selectionEnd ?? el.selectionStart;
+  };
+
+  const commitEdit = (nextText: string, nextCursorPos: number) => {
+    setBoardText(nextText);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursorPos, nextCursorPos);
+      }
+    });
+  };
+
+  const handleKeyDiacritic = (mark: string) => {
+    const res = insertSmartDiacriticAtCursor(boardText, getCursorPos(), mark);
+    commitEdit(res.text, res.cursorPos);
+  };
+
+  const handleKeyText = (txt: string) => {
+    const res = insertTextAtCursor(boardText, getCursorPos(), txt);
+    commitEdit(res.text, res.cursorPos);
+  };
+
+  const handleBackspace = () => {
+    const res = backspaceAtCursor(boardText, getCursorPos());
+    commitEdit(res.text, res.cursorPos);
+  };
+
+  const pointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const scaleX = e.currentTarget.width / Math.max(1, rect.width);
+    const scaleY = e.currentTarget.height / Math.max(1, rect.height);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawEnabled) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const pt = pointerPos(e);
+    activeStrokeRef.current = {
+      points: [pt],
+      color: inkColor,
+      width: 4,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawEnabled || !activeStrokeRef.current) return;
+    const pt = pointerPos(e);
+    activeStrokeRef.current.points.push(pt);
+
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (ctx && activeStrokeRef.current.points.length >= 2) {
+      const pts = activeStrokeRef.current.points;
+      const a = pts[pts.length - 2];
+      const b = pts[pts.length - 1];
+      ctx.strokeStyle = activeStrokeRef.current.color;
+      ctx.lineWidth = activeStrokeRef.current.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (activeStrokeRef.current && activeStrokeRef.current.points.length > 1) {
+      const finished = activeStrokeRef.current;
+      setStrokes((prev) => [...prev, finished]);
+    }
+    activeStrokeRef.current = null;
+  };
+
+  const handleCopy = async () => {
+    if (!boardText.trim()) return;
+    try {
+      await navigator.clipboard.writeText(boardText);
+      setCopied(true);
+      showToast(t.arabiMalayalamCopied);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSavePng = async () => {
+    if (!boardText.trim() && strokes.length === 0) return;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      await document.fonts.ready;
+    }
+
+    const out = document.createElement('canvas');
+    out.width = 1080;
+    out.height = 680;
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out.width, out.height);
+
+    // Subtle ruled lines
+    ctx.strokeStyle = '#e5efe9';
+    ctx.lineWidth = 1.5;
+    for (let y = 84; y < out.height - 40; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(36, y);
+      ctx.lineTo(out.width - 36, y);
+      ctx.stroke();
+    }
+
+    if (boardText.trim()) {
+      ctx.fillStyle = inkColor;
+      const fontFamily =
+        language === 'arabiMalayalam'
+          ? '"Noto Naskh Arabic", "Scheherazade New", serif'
+          : language === 'arabic'
+          ? '"Amiri", "Noto Naskh Arabic", serif'
+          : '"Noto Sans Malayalam", system-ui, sans-serif';
+      ctx.font = `700 ${Math.round(fontSize * 1.4)}px ${fontFamily}`;
+      ctx.direction = isRtl ? 'rtl' : 'ltr';
+      ctx.textAlign = isRtl ? 'right' : 'left';
+      const lines = boardText.split('\n');
+      let y = 110;
+      for (const line of lines) {
+        ctx.fillText(line, isRtl ? out.width - 56 : 56, y);
+        y += Math.round(fontSize * 2.1);
+      }
+    }
+
+    if (canvasRef.current) {
+      ctx.drawImage(canvasRef.current, 0, 0, out.width, out.height);
+    }
+
+    out.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ibadia_whiteboard.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(t.arabiMalayalamPngReady);
+    }, 'image/png');
+  };
+
+  const fontClass =
+    language === 'arabiMalayalam'
+      ? 'font-arabi-malayalam'
+      : language === 'arabic'
+      ? 'font-arabic'
+      : language === 'malayalam'
+      ? 'font-malayalam'
+      : 'font-sans';
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 pb-28 space-y-3">
+      {/* Toolbar: Language Mode, Ink Colors, Draw Toggle & Export */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2.5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ['arabiMalayalam', 'عربي-مل'],
+              ['arabic', 'العربية'],
+              ['malayalam', 'മലയാളം'],
+              ['english', 'English'],
+            ] as Array<[BoardLang, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setLanguage(id);
+                if (id === 'arabiMalayalam') setShowKeyboard(true);
+              }}
+              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                language === id
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 px-1">
+            {INK_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setInkColor(c)}
+                style={{ backgroundColor: c }}
+                className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+                  inkColor === c
+                    ? 'border-emerald-500 scale-110'
+                    : 'border-white/70 dark:border-slate-700'
+                }`}
+                aria-label={`Select color ${c}`}
+              />
+            ))}
+          </div>
+
+          <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-1">
+            <button
+              type="button"
+              onClick={() => setFontSize((s) => Math.max(20, s - 4))}
+              className="w-8 h-8 flex items-center justify-center cursor-pointer"
+              aria-label="Smaller"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1.5 text-xs font-bold tabular-nums">
+              {fontSize}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFontSize((s) => Math.min(56, s + 4))}
+              className="w-8 h-8 flex items-center justify-center cursor-pointer"
+              aria-label="Larger"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDrawEnabled((v) => !v)}
+            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              drawEnabled
+                ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
+            }`}
+          >
+            <PenTool className="w-3.5 h-3.5" />
+            <span>{drawEnabled ? 'Draw ON' : 'Draw'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Interactive Ruled Board + Drawing Canvas */}
+      <div className="relative rounded-2xl border border-[var(--border-color)] bg-white dark:bg-[#111815] shadow-sm overflow-hidden min-h-[260px]">
+        <textarea
+          ref={textareaRef}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          rows={5}
+          value={boardText}
+          onChange={(e) => setBoardText(e.target.value)}
+          placeholder={
+            language === 'arabiMalayalam'
+              ? t.arabiMalayalamOutputHint
+              : t.whiteboardTitle
+          }
+          style={{ fontSize: `${fontSize}px`, color: inkColor }}
+          className={`w-full min-h-[260px] bg-transparent px-5 py-4 ${fontClass} font-bold leading-[1.85] ${
+            isRtl ? 'text-right' : 'text-left'
+          } focus:outline-none resize-y`}
+        />
+
+        <canvas
+          ref={canvasRef}
+          width={1080}
+          height={680}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className={`absolute inset-0 w-full h-full touch-none ${
+            drawEnabled ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
+          }`}
+        />
+      </div>
+
+      {/* Board Actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleCopy}
+          disabled={!boardText.trim()}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--emerald-primary)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
+        >
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          <span>{t.arabiMalayalamCopyBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleSavePng}
+          disabled={!boardText.trim() && strokes.length === 0}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <Download className="w-4 h-4" />
+          <span>{t.arabiMalayalamSavePng}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStrokes((prev) => prev.slice(0, -1))}
+          disabled={strokes.length === 0}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <Undo2 className="w-4 h-4" />
+          <span>Undo Stroke</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStrokes([])}
+          disabled={strokes.length === 0}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <Eraser className="w-4 h-4" />
+          <span>Clear Ink</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setBoardText('');
+            setStrokes([]);
+          }}
+          disabled={!boardText && strokes.length === 0}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 disabled:opacity-40 cursor-pointer"
+        >
+          <Trash2 className="w-4 h-4" />
+          <span>{t.arabiMalayalamClearBtn}</span>
+        </button>
+      </div>
+
+      {/* Synchronized Arabi-Malayalam Two-Layer Keyboard inside Whiteboard */}
+      {language === 'arabiMalayalam' && (
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--text-primary)]">
+              <Keyboard className="w-4 h-4 text-[var(--emerald-primary)]" />
+              <span>{t.arabiMalayalamKeyboardTitle}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowKeyboard((v) => !v)}
+              className="text-xs font-bold text-[var(--emerald-primary)] hover:underline cursor-pointer"
+            >
+              {showKeyboard
+                ? t.arabiMalayalamHideKeyboard
+                : t.arabiMalayalamShowKeyboard}
+            </button>
+          </div>
+
+          {showKeyboard && (
+            <ArabiMalayalamKeyboard
+              onTapDiacritic={handleKeyDiacritic}
+              onTapText={handleKeyText}
+              onBackspace={handleBackspace}
+              onSpace={() => handleKeyText(' ')}
+              onEnter={() => handleKeyText('\n')}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

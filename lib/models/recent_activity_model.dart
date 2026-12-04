@@ -12,6 +12,7 @@ enum RecentActivityType {
   bookmark,
   exportPdf,
   whiteboard,
+  arabiMalayalam,
   settings;
 
   static RecentActivityType fromRaw(dynamic raw) {
@@ -47,6 +48,9 @@ enum RecentActivityType {
         return RecentActivityType.exportPdf;
       case 'whiteboard':
         return RecentActivityType.whiteboard;
+      case 'arabiMalayalam':
+      case 'arabi_malayalam':
+        return RecentActivityType.arabiMalayalam;
       case 'settings':
         return RecentActivityType.settings;
       default:

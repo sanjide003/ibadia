@@ -20,6 +20,7 @@ import '../widgets/tv_mode_widgets.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'adhkar_tasbih_views.dart';
+import 'arabi_malayalam_screen.dart';
 import 'asmaul_husna_view.dart';
 import 'dashboard_view.dart';
 import 'export_screen.dart';
@@ -1638,6 +1639,8 @@ class _StandaloneFeatureScreenState
         return t.actionSalahGuide;
       case 'whiteboard':
         return t.whiteboardTitle;
+      case 'arabi_malayalam':
+        return t.arabiMalayalamTitle;
       default:
         return t.appTitle;
     }
@@ -1757,6 +1760,9 @@ class _StandaloneFeatureScreenState
         break;
       case 'whiteboard':
         body = const WhiteboardScreen();
+        break;
+      case 'arabi_malayalam':
+        body = const ArabiMalayalamScreen();
         break;
       default:
         body = const SizedBox.shrink();

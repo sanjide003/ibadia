@@ -9,12 +9,14 @@ import { QuranTabView } from '@/components/QuranTabView';
 import { SettingsTabView } from '@/components/SettingsTabView';
 import { SurahReaderScreen } from '@/components/SurahReaderScreen';
 import { AdhkarView } from '@/components/features/AdhkarView';
+import { ArabiMalayalamView } from '@/components/features/ArabiMalayalamView';
 import { AsmaulHusnaView } from '@/components/features/AsmaulHusnaView';
 import { ExportView } from '@/components/features/ExportView';
 import { HijriCalendarView } from '@/components/features/HijriCalendarView';
 import { PrayerTimesView } from '@/components/features/PrayerTimesView';
 import { TajweedGuideView } from '@/components/features/TajweedGuideView';
 import { TasbihView } from '@/components/features/TasbihView';
+import { WhiteboardView } from '@/components/features/WhiteboardView';
 import { useIbadia } from '@/context/IbadiaProvider';
 import { localizedBrandName } from '@/lib/apiConfig';
 import type { HomeFeatureView } from '@/types';
@@ -49,6 +51,10 @@ export function IbadiaShell() {
         return t.actionExport;
       case 'tajweed':
         return t.tajweedGuideTitle;
+      case 'arabiMalayalam':
+        return t.arabiMalayalamTitle;
+      case 'whiteboard':
+        return t.whiteboardTitle;
     }
   };
 
@@ -140,6 +146,16 @@ export function IbadiaShell() {
         {activeTab === 'home' && homeFeatureView === 'tajweed' && (
           <div className="pt-3">
             <TajweedGuideView />
+          </div>
+        )}
+        {activeTab === 'home' && homeFeatureView === 'arabiMalayalam' && (
+          <div className="pt-3">
+            <ArabiMalayalamView />
+          </div>
+        )}
+        {activeTab === 'home' && homeFeatureView === 'whiteboard' && (
+          <div className="pt-3">
+            <WhiteboardView />
           </div>
         )}
 

@@ -13,7 +13,9 @@ export type HomeFeatureView =
   | 'tasbih'
   | 'names99'
   | 'export'
-  | 'tajweed';
+  | 'tajweed'
+  | 'arabiMalayalam'
+  | 'whiteboard';
 
 export interface SurahSummary {
   number: number;
@@ -178,6 +180,8 @@ export type RecentActivityType =
   | 'autoSilent'
   | 'bookmark'
   | 'exportPdf'
+  | 'arabiMalayalam'
+  | 'whiteboard'
   | 'settings';
 
 export interface RecentActivityEntry {

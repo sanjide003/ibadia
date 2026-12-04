@@ -86,6 +86,9 @@ interface IbadiaContextValue {
   setQuranSubTab: (sub: QuranSubTab) => void;
   homeFeatureView: HomeFeatureView;
   openHomeFeature: (view: HomeFeatureView) => void;
+  whiteboardSeedText: string;
+  openWhiteboardWithText: (text: string) => void;
+  consumeWhiteboardSeed: () => string;
 
   readerTarget: ReaderLaunchTarget | null;
   openReader: (surahNumber: number, ayahNumber?: number, scrollOffset?: number) => void;
@@ -166,6 +169,7 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTabState] = useState<MainTab>('home');
   const [quranSubTab, setQuranSubTabState] = useState<QuranSubTab>('surah');
   const [homeFeatureView, setHomeFeatureView] = useState<HomeFeatureView>(null);
+  const [whiteboardSeedText, setWhiteboardSeedText] = useState('');
   const [readerTarget, setReaderTarget] = useState<ReaderLaunchTarget | null>(null);
 
   const [surahs, setSurahs] = useState<SurahSummary[]>([]);
@@ -512,6 +516,8 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
           names99: 'asmaulHusna',
           export: 'exportPdf',
           tajweed: 'tajweed',
+          arabiMalayalam: 'arabiMalayalam',
+          whiteboard: 'whiteboard',
         };
         const labelMap: Record<Exclude<HomeFeatureView, null>, [string, string, string]> = {
           prayer: ['Prayer Times & DND', 'നിസ്കാര സമയം & DND', 'أوقات الصلاة والصامت'],
@@ -521,6 +527,8 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
           names99: ['99 Names of Allah', 'അല്ലാഹുവിന്റെ 99 നാമങ്ങൾ', 'أسماء الله الحسنى'],
           export: ['Export PDF / PNG', 'എക്സ്പോർട്ട് PDF / PNG', 'تصدير القرآن'],
           tajweed: ['Tajweed Guide', 'തജ്‌വീദ് നിയമങ്ങൾ', 'أحكام التجويد'],
+          arabiMalayalam: ['Arabi-Malayalam', 'അറബി-മലയാളം', 'عربي مليالم'],
+          whiteboard: ['Whiteboard', 'വൈറ്റ്‌ബോർഡ്', 'السبورة'],
         };
         const [titleEn, titleMl, titleAr] = labelMap[view];
         recordActivity({
@@ -537,6 +545,20 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     },
     [recordActivity]
   );
+
+  const openWhiteboardWithText = useCallback(
+    (text: string) => {
+      setWhiteboardSeedText(text);
+      openHomeFeature('whiteboard');
+    },
+    [openHomeFeature]
+  );
+
+  const consumeWhiteboardSeed = useCallback(() => {
+    const val = whiteboardSeedText;
+    if (val) setWhiteboardSeedText('');
+    return val;
+  }, [whiteboardSeedText]);
 
   const openReader = useCallback(
     (surahNumber: number, ayahNumber?: number, scrollOffset?: number) => {
@@ -827,6 +849,9 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     setQuranSubTab,
     homeFeatureView,
     openHomeFeature,
+    whiteboardSeedText,
+    openWhiteboardWithText,
+    consumeWhiteboardSeed,
     readerTarget,
     openReader,
     closeReader,

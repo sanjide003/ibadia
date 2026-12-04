@@ -1033,6 +1033,101 @@ class AppStrings {
   String get whiteboardScrollUpLabel => _p('Scroll Up', 'മുകളിലേക്ക്', 'أعلى');
   String get whiteboardScrollDownLabel => _p('Scroll Down', 'താഴേക്ക്', 'أسفل');
   String get whiteboardBackspaceLabel => _p('Backspace', 'ബാക്ക്‌സ്പേസ്', 'مسح حرف');
+  String get whiteboardLayerArabicLabel => _p('Arabic [عربي]', 'അറബി [عربي]', 'عربي');
+  String get whiteboardLayerArabiMalLabel =>
+      _p('Arabi-Malayalam', 'അറബി-മലയാളം', 'عربي مليالم');
+
+  // Arabi-Malayalam Converter & Keyboard
+  String get actionArabiMalayalam => _p(
+        'Arabi-Malayalam',
+        'അറബി-മലയാളം',
+        'عربي مليالم',
+      );
+  String get arabiMalayalamSubtitle => _p(
+        'Malayalam ↔ Arabi-Malayalam & Keyboard',
+        'മലയാളം കൺവെർട്ടർ & കീബോർഡ്',
+        'محول ولوحة عربي مليالم',
+      );
+  String get arabiMalayalamTitle => _p(
+        'Arabi-Malayalam Converter',
+        'അറബി-മലയാളം കൺവെർട്ടർ',
+        'محول عربي مليالم',
+      );
+  String get arabiMalayalamInputLabel => _p(
+        'Malayalam Input',
+        'മലയാളം (ആദ്യം ഇവിടെ എഴുതുക)',
+        'النص بالمليالم',
+      );
+  String get arabiMalayalamInputHint => _p(
+        'Type Malayalam here (e.g. മലയാളം, ദുഃഖം, കേരളം)...',
+        'മലയാളം ഇവിടെ ടൈപ്പ് ചെയ്യുക (ഉദാ: മലയാളം, ദുഃഖം, കേരളം)...',
+        'اكتب بالمليالم هنا...',
+      );
+  String get arabiMalayalamOutputLabel => _p(
+        'Arabi-Malayalam Output (RTL)',
+        'അറബി-മലയാളം (RTL)',
+        'مخرج عربي مليالم',
+      );
+  String get arabiMalayalamOutputHint => _p(
+        'Arabi-Malayalam text appears here or type with keyboard below...',
+        'അറബി-മലയാളം ഇവിടെ കാണാം, അല്ലെങ്കിൽ താഴത്തെ കീബോർഡ് ഉപയോഗിച്ച് എഴുതുക...',
+        'يظهر النص هنا أو اكتب باستخدام لوحة المفاتيح أدناه...',
+      );
+  String get arabiMalayalamSmartHint => _p(
+        'Aspirated consonants (کھ، گھ، تھ، دھ، پھ، بھ...) automatically place harakat on the base letter.',
+        'മഹാപ്രാണ അക്ഷരങ്ങളിൽ (کھ، گھ، تھ، دھ، پھ، بھ...) ഹറക്കത്ത് അടിസ്ഥാന അക്ഷരത്തിൽ സ്വയം ചേരും.',
+        'في الحروف المركبة مع (ھ) توضع الحركة تلقائياً على الحرف الأساسي.',
+      );
+  String get arabiMalayalamCopied => _p(
+        'Arabi-Malayalam text copied',
+        'അറബി-മലയാളം കോപ്പി ചെയ്തു',
+        'تم نسخ النص',
+      );
+  String get arabiMalayalamPngReady => _p(
+        'Arabi-Malayalam PNG card ready',
+        'അറബി-മലയാളം PNG കാർഡ് തയ്യാറായി',
+        'بطاقة PNG جاهزة',
+      );
+  String get arabiMalayalamPngSaved => _p(
+        'Arabi-Malayalam PNG card saved',
+        'അറബി-മലയാളം PNG കാർഡ് സേവ് ചെയ്തു',
+        'تم حفظ بطاقة PNG',
+      );
+  String get arabiMalayalamDigitsToggle => _p(
+        'Arabic Digits (٠–٩)',
+        'അറബി അക്കങ്ങൾ (٠–٩)',
+        'أرقام عربية (٠–٩)',
+      );
+  String get arabiMalayalamFaToggle => _p(
+        'Loanword ഫ → ف',
+        'ഫ → ف (അറബി ശൈലി)',
+        'حرف ف للمقترض',
+      );
+  String get arabiMalayalamKeyboardTitle => _p(
+        'Arabi-Malayalam Keyboard',
+        'അറബി-മലയാളം കീബോർഡ്',
+        'لوحة مفاتيح عربي مليالم',
+      );
+  String get arabiMalayalamShowKeyboard => _p(
+        'Show Keyboard',
+        'കീബോർഡ് തുറക്കുക',
+        'إظهار اللوحة',
+      );
+  String get arabiMalayalamResync => _p(
+        'Re-sync',
+        'റീ-സിങ്ക്',
+        'مزامنة',
+      );
+  String get arabiMalayalamCopyBtn => _p(
+        'Copy Output',
+        'കോപ്പി',
+        'نسخ',
+      );
+  String get arabiMalayalamSendWhiteboard => _p(
+        'Whiteboard',
+        'വൈറ്റ്ബോർഡിലേക്ക്',
+        'إلى السبورة',
+      );
 
   // Ibadah Card & Ultra-HD Export
   String get exportCardTitle => _p(

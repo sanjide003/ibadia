@@ -235,6 +235,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       case RecentActivityType.whiteboard:
         widget.onOpenFeature('whiteboard');
         break;
+      case RecentActivityType.arabiMalayalam:
+        widget.onOpenFeature('arabi_malayalam');
+        break;
       case RecentActivityType.settings:
         widget.onNavigateTab(2);
         break;
@@ -269,6 +272,8 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         return Icons.ios_share_rounded;
       case RecentActivityType.whiteboard:
         return Icons.draw_rounded;
+      case RecentActivityType.arabiMalayalam:
+        return Icons.translate_rounded;
       case RecentActivityType.settings:
         return Icons.settings_rounded;
     }
@@ -1077,6 +1082,44 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             subtitleAr: 'الكتابة والرسم',
           );
           widget.onOpenFeature('whiteboard');
+        },
+      ),
+      _DashboardQuickAction(
+        id: 'arabi_malayalam',
+        icon: Icons.translate_rounded,
+        accent: const Color(0xFF047857),
+        titleEn: t.actionArabiMalayalam,
+        titleMl: t.actionArabiMalayalam,
+        titleAr: t.actionArabiMalayalam,
+        subtitleEn: t.arabiMalayalamSubtitle,
+        subtitleMl: t.arabiMalayalamSubtitle,
+        subtitleAr: t.arabiMalayalamSubtitle,
+        keywords: const [
+          'arabi malayalam',
+          'arabimalayalam',
+          'arabi-malayalam',
+          'malayalam',
+          'transliterate',
+          'converter',
+          'keyboard',
+          'അറബി മലയാളം',
+          'അറബിമലയാളം',
+          'കീബോർഡ്',
+          'കൺവെർട്ടർ',
+          'عربي مليالم',
+        ],
+        onTap: () {
+          _recordSimpleActivity(
+            id: 'tool:arabi_malayalam',
+            type: RecentActivityType.arabiMalayalam,
+            titleEn: 'Arabi-Malayalam',
+            titleMl: 'അറബി-മലയാളം',
+            titleAr: 'عربي مليالم',
+            subtitleEn: 'Converter & Keyboard',
+            subtitleMl: 'മലയാളം കൺവെർട്ടർ & കീബോർഡ്',
+            subtitleAr: 'محول ولوحة مفاتيح',
+          );
+          widget.onOpenFeature('arabi_malayalam');
         },
       ),
       _DashboardQuickAction(

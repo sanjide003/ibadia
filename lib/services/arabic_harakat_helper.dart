@@ -95,10 +95,25 @@ class ArabicHarakatHelper {
     return clusters;
   }
 
+  static const Set<String> aspiratedBaseLetters = {
+    '\u06A9', // ک
+    '\u06AF', // گ
+    '\u0686', // چ
+    '\u062C', // ج
+    '\u068A', // ڊ
+    '\u0697', // ڗ
+    '\u062A', // ت
+    '\u062F', // د
+    '\u067E', // پ
+    '\u0628', // ب
+  };
+
   /// Smart Harakat attachment onto a specific [clusterIndex].
   /// Keeps Shadda (`ّ`) compatible with any short vowel (`َ ِ ُ ً ٍ ٌ ْ ...`),
   /// replaces mutually exclusive vowel signs cleanly instead of stacking
   /// conflicting vowels, and toggles off if tapping the exact same mark.
+  /// If [clusterIndex] points to `ھ` (`\u06BE`) preceded by an aspirated base
+  /// consonant, redirects the mark onto the preceding base consonant.
   static ArabicWordEditResult applyHarakatAtCluster(
     String text,
     int clusterIndex,
@@ -109,7 +124,13 @@ class ArabicHarakatHelper {
       return ArabicWordEditResult(text: text, cursorClusterIndex: 0);
     }
     final int safeIdx = clusterIndex.clamp(0, clusters.length - 1);
-    final target = clusters[safeIdx];
+    int targetIdx = safeIdx;
+    if (clusters[safeIdx].baseText == '\u06BE' &&
+        safeIdx > 0 &&
+        aspiratedBaseLetters.contains(clusters[safeIdx - 1].baseText)) {
+      targetIdx = safeIdx - 1;
+    }
+    final target = clusters[targetIdx];
     if (!target.isArabicBase) {
       return ArabicWordEditResult(text: text, cursorClusterIndex: safeIdx);
     }
@@ -139,7 +160,7 @@ class ArabicHarakatHelper {
 
     final out = StringBuffer();
     for (int i = 0; i < clusters.length; i++) {
-      if (i == safeIdx) {
+      if (i == targetIdx) {
         out.write(target.baseText);
         out.write(nextMarks);
       } else {
@@ -161,9 +182,16 @@ class ArabicHarakatHelper {
       return ArabicWordEditResult(text: text, cursorClusterIndex: 0);
     }
     final int safeIdx = clusterIndex.clamp(0, clusters.length - 1);
+    int targetIdx = safeIdx;
+    if (clusters[safeIdx].baseText == '\u06BE' &&
+        clusters[safeIdx].marks.isEmpty &&
+        safeIdx > 0 &&
+        aspiratedBaseLetters.contains(clusters[safeIdx - 1].baseText)) {
+      targetIdx = safeIdx - 1;
+    }
     final out = StringBuffer();
     for (int i = 0; i < clusters.length; i++) {
-      if (i == safeIdx) {
+      if (i == targetIdx) {
         out.write(clusters[i].baseText);
       } else {
         out.write(clusters[i].combined);

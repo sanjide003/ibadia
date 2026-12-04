@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../services/arabi_malayalam_engine.dart';
 import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_types.dart';
 
 typedef _KeyDef = ({String label, String value, bool isCombining});
 
-class WhiteboardHarakatKeypad extends StatelessWidget {
+class WhiteboardHarakatKeypad extends StatefulWidget {
   final AppStrings strings;
   final WhiteboardLanguage language;
   final bool isExpanded;
@@ -84,6 +85,9 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
     'پ',
     'پھ',
     'چ',
+    'چھ',
+    'ج',
+    'جھ',
     'ڿ',
     'ڇ',
     'گ',
@@ -94,10 +98,15 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
     'ڊھ',
     'ڗ',
     'ڗھ',
+    'ت',
+    'تھ',
+    'د',
+    'دھ',
     'ڹ',
     'ڔ',
     'ۺ',
-    'ۻ',
+    'ض',
+    'ه',
     'ژ',
     'ے',
     'ڠ',
@@ -106,16 +115,53 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
     'ڤ',
   ];
 
-  // Exact 7 consonant rows from user screenshot (RTL order inside each row)
+  // Exact 7 Aksharamala consonant rows (RTL order inside each row)
   static const List<List<String>> _screenshotConsonantRows = [
     ['ک', 'کھ', 'گ', 'گھ', 'غ'],
-    ['چ', 'ج', 'جھ', 'ڿ', 'ڇ'],
+    ['چ', 'چھ', 'ج', 'جھ', 'ڿ'],
     ['ڊ', 'ڊھ', 'ڗ', 'ڗھ', 'ڹ'],
     ['ت', 'تھ', 'د', 'دھ', 'ن'],
     ['پ', 'پھ', 'ب', 'بھ', 'م'],
     ['ي', 'ڔ', 'ل', 'و', 'ش'],
-    ['ۺ', 'س', 'ھ', 'ۻ', 'ژ', 'ر'],
+    ['ۺ', 'س', 'ه', 'ض', 'ژ', 'ر'],
   ];
+
+  @override
+  State<WhiteboardHarakatKeypad> createState() =>
+      _WhiteboardHarakatKeypadState();
+}
+
+class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
+  bool _arabicLayer = false;
+
+  AppStrings get strings => widget.strings;
+  WhiteboardLanguage get language => widget.language;
+  bool get isExpanded => widget.isExpanded;
+  bool get isDarkUi => widget.isDarkUi;
+  String get activeLineText => widget.activeLineText;
+  int get cursorClusterIndex => widget.cursorClusterIndex;
+  VoidCallback get onToggleExpand => widget.onToggleExpand;
+  ValueChanged<int> get onSelectCluster => widget.onSelectCluster;
+  ValueChanged<String> get onTapHarakat => widget.onTapHarakat;
+  ValueChanged<String> get onTapLetter => widget.onTapLetter;
+  VoidCallback get onClearClusterHarakat => widget.onClearClusterHarakat;
+  VoidCallback get onMovePrevCluster => widget.onMovePrevCluster;
+  VoidCallback get onMoveNextCluster => widget.onMoveNextCluster;
+  VoidCallback get onBackspace => widget.onBackspace;
+  VoidCallback get onClose => widget.onClose;
+  TextStyle Function(double fontSize, Color color) get arabicStyle =>
+      widget.arabicStyle;
+  TextStyle Function(double fontSize, Color color) get arabiMalayalamStyle =>
+      widget.arabiMalayalamStyle;
+
+  static const List<_KeyDef> _arabicHarakatKeys =
+      WhiteboardHarakatKeypad._arabicHarakatKeys;
+  static const List<_KeyDef> _compactArabiMalHarakatKeys =
+      WhiteboardHarakatKeypad._compactArabiMalHarakatKeys;
+  static const List<String> _compactArabiMalExtraLetters =
+      WhiteboardHarakatKeypad._compactArabiMalExtraLetters;
+  static const List<List<String>> _screenshotConsonantRows =
+      WhiteboardHarakatKeypad._screenshotConsonantRows;
 
   static const List<String> _ponnaniExtendedExtrasRow = [
     'ڠ',
@@ -264,6 +310,32 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
                   const SizedBox(width: 2),
                   InkWell(
                     borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _arabicLayer = !_arabicLayer),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _arabicLayer
+                            ? AppBranding.accentGold.withValues(alpha: 0.22)
+                            : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _arabicLayer
+                              ? AppBranding.accentGold
+                              : cs.outlineVariant.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: Text(
+                        _arabicLayer ? 'عربي-مل' : 'عربي',
+                        style: arabiMalayalamStyle(11.5, cs.onSurface),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
                     onTap: onToggleExpand,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -330,19 +402,31 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
             // ARABI-MALAYALAM COMPACT MODE
             else if (!isExpanded) ...[
               _buildKeyRowScrollable(
-                _compactArabiMalHarakatKeys,
+                _arabicLayer
+                    ? [
+                        for (final m
+                            in ArabiMalayalamEngine.layer2TanweenAndMarks)
+                          (label: m.label, value: m.value, isCombining: true),
+                        ..._arabicHarakatKeys,
+                      ]
+                    : _compactArabiMalHarakatKeys,
                 arabiMalayalamStyle,
                 cs,
               ),
               const SizedBox(height: 4),
-              _buildArabiMalLettersScrollable(cs),
+              if (_arabicLayer)
+                _buildLayer2ArabicScrollable(cs)
+              else
+                _buildArabiMalLettersScrollable(cs),
             ]
-            // ARABI-MALAYALAM FULL EXPANDED SCREENSHOT GRID
+            // ARABI-MALAYALAM FULL EXPANDED GRID (Layer 1 or Layer 2)
             else
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 285),
                 child: SingleChildScrollView(
-                  child: _buildFullArabiMalayalamGrid(cs),
+                  child: _arabicLayer
+                      ? _buildLayer2ArabicGrid(cs)
+                      : _buildFullArabiMalayalamGrid(cs),
                 ),
               ),
           ],
@@ -502,6 +586,100 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildLayer2ArabicScrollable(ColorScheme cs) {
+    final items = <String>[
+      ...ArabiMalayalamEngine.layer2ArabicLetters,
+      ...ArabiMalayalamEngine.arabicIndicDigits,
+    ];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final ch in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                child: _buildTactileKey(
+                  label: ch,
+                  style: arabiMalayalamStyle(18, cs.primary),
+                  onTap: () => onTapLetter(ch),
+                  cs: cs,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayer2ArabicGrid(ColorScheme cs) {
+    final letters = ArabiMalayalamEngine.layer2ArabicLetters;
+    final rows = <List<String>>[
+      letters.sublist(0, 7),
+      letters.sublist(7, 14),
+      letters.sublist(14),
+    ];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              for (int i = 0;
+                  i < ArabiMalayalamEngine.layer2TanweenAndMarks.length;
+                  i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                _expandedKey(
+                  ArabiMalayalamEngine.layer2TanweenAndMarks[i].label,
+                  arabiMalayalamStyle(19, cs.primary),
+                  () => onTapHarakat(
+                    ArabiMalayalamEngine.layer2TanweenAndMarks[i].value,
+                  ),
+                  cs,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (final row in rows) ...[
+            Row(
+              children: [
+                for (int c = 0; c < row.length; c++) ...[
+                  if (c > 0) const SizedBox(width: 3),
+                  _expandedKey(
+                    row[c],
+                    arabiMalayalamStyle(18, cs.onSurface),
+                    () => onTapLetter(row[c]),
+                    cs,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 3),
+          ],
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              for (int i = 0;
+                  i < ArabiMalayalamEngine.arabicIndicDigits.length;
+                  i++) ...[
+                if (i > 0) const SizedBox(width: 3),
+                _expandedKey(
+                  ArabiMalayalamEngine.arabicIndicDigits[i],
+                  arabiMalayalamStyle(16, cs.onSurface),
+                  () => onTapLetter(ArabiMalayalamEngine.arabicIndicDigits[i]),
+                  cs,
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }

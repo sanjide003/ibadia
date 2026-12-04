@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import {
   Amiri,
+  Noto_Naskh_Arabic,
   Noto_Sans_Arabic,
   Noto_Sans_Malayalam,
   Plus_Jakarta_Sans,
+  Scheherazade_New,
 } from 'next/font/google';
 import { IbadiaProvider } from '@/context/IbadiaProvider';
 import './globals.css';
@@ -32,6 +34,20 @@ const notoArabic = Noto_Sans_Arabic({
   weight: ['400', '600', '700'],
   subsets: ['arabic'],
   variable: '--font-arabic',
+  display: 'swap',
+});
+
+const notoNaskhArabic = Noto_Naskh_Arabic({
+  weight: ['400', '600', '700'],
+  subsets: ['arabic'],
+  variable: '--font-noto-naskh',
+  display: 'swap',
+});
+
+const scheherazadeNew = Scheherazade_New({
+  weight: ['400', '700'],
+  subsets: ['arabic'],
+  variable: '--font-scheherazade',
   display: 'swap',
 });
 
@@ -73,7 +89,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${amiri.variable} ${notoMalayalam.variable} ${notoArabic.variable}`}
+      className={`${jakarta.variable} ${amiri.variable} ${notoMalayalam.variable} ${notoArabic.variable} ${notoNaskhArabic.variable} ${scheherazadeNew.variable}`}
       suppressHydrationWarning
     >
       <body className="antialiased">
