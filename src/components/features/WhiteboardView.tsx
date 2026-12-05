@@ -9,10 +9,12 @@ import {
   Eraser,
   GripHorizontal,
   Keyboard,
+  Loader2,
   Maximize2,
   Minimize2,
   Minus,
   PenTool,
+  PencilLine,
   Plus,
   Trash2,
   Undo2,
@@ -25,11 +27,22 @@ import {
   insertSmartDiacriticAtCursor,
   insertTextAtCursor,
 } from '@/lib/arabiMalayalamEngine';
+import {
+  attachHandwrittenHarakat,
+  isCombiningArabicString,
+} from '@/lib/arabicHarakatHelper';
 
 type BoardLang = 'arabiMalayalam' | 'arabic' | 'malayalam' | 'english';
+type ToolMode = 'type' | 'draw' | 'handwrite';
+
+interface StrokePointTimed {
+  x: number;
+  y: number;
+  t: number;
+}
 
 interface DrawStroke {
-  points: Array<{ x: number; y: number }>;
+  points: StrokePointTimed[];
   color: string;
   width: number;
 }
@@ -42,6 +55,39 @@ const INK_COLORS = [
   '#b45309',
 ];
 
+function drawStrokeOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  s: DrawStroke,
+  alpha = 1
+) {
+  if (s.points.length === 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const first = s.points[0];
+  const last = s.points[s.points.length - 1];
+  const span = Math.hypot(last.x - first.x, last.y - first.y);
+  if (s.points.length === 1 || (s.points.length <= 2 && span < 2.5)) {
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(first.x, first.y, Math.max(2.6, s.width * 0.65), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  for (let i = 1; i < s.points.length; i++) {
+    ctx.lineTo(s.points[i].x, s.points[i].y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function WhiteboardView() {
   const { t, whiteboardSeedText, consumeWhiteboardSeed, showToast } = useIbadia();
 
@@ -49,13 +95,20 @@ export function WhiteboardView() {
   const [boardText, setBoardText] = useState(() => whiteboardSeedText);
   const [fontSize, setFontSize] = useState(34);
   const [inkColor, setInkColor] = useState(INK_COLORS[0]);
-  const [drawEnabled, setDrawEnabled] = useState(false);
+  const [toolMode, setToolMode] = useState<ToolMode>('type');
   const [showKeyboard, setShowKeyboard] = useState(true);
   const [kbMinimized, setKbMinimized] = useState(false);
   const [kbSize, setKbSize] = useState<'S' | 'M' | 'L'>('M');
   const [kbWidthOverride, setKbWidthOverride] = useState<number | null>(null);
   const [kbPos, setKbPos] = useState<{ x: number; y: number } | null>(null);
   const [strokes, setStrokes] = useState<DrawStroke[]>([]);
+  const [pendingStrokes, setPendingStrokes] = useState<DrawStroke[]>([]);
+  const [isRecognizing, setIsRecognizing] = useState(false);
+  const [candidates, setCandidates] = useState<string[]>([]);
+  const [lastInsertRange, setLastInsertRange] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
@@ -85,20 +138,13 @@ export function WhiteboardView() {
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
     for (const s of strokes) {
-      if (s.points.length < 2) continue;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width;
-      ctx.beginPath();
-      ctx.moveTo(s.points[0].x, s.points[0].y);
-      for (let i = 1; i < s.points.length; i++) {
-        ctx.lineTo(s.points[i].x, s.points[i].y);
-      }
-      ctx.stroke();
+      drawStrokeOnCanvas(ctx, s, 1);
     }
-  }, [strokes]);
+    for (const p of pendingStrokes) {
+      drawStrokeOnCanvas(ctx, p, 0.78);
+    }
+  }, [strokes, pendingStrokes]);
 
   const isRtl = language === 'arabiMalayalam' || language === 'arabic';
 
@@ -134,29 +180,39 @@ export function WhiteboardView() {
     commitEdit(res.text, res.cursorPos);
   };
 
-  const pointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const pointerPos = (e: React.PointerEvent<HTMLCanvasElement>): StrokePointTimed => {
     const rect = e.currentTarget.getBoundingClientRect();
     const scaleX = e.currentTarget.width / Math.max(1, rect.width);
     const scaleY = e.currentTarget.height / Math.max(1, rect.height);
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top) * scaleY,
+      t: Date.now(),
     };
   };
 
+  const isCanvasActive = toolMode === 'draw' || toolMode === 'handwrite';
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawEnabled) return;
+    if (!isCanvasActive) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = pointerPos(e);
-    activeStrokeRef.current = {
+    const stroke: DrawStroke = {
       points: [pt],
-      color: inkColor,
-      width: 4,
+      color: toolMode === 'handwrite' ? '#047857' : inkColor,
+      width: toolMode === 'handwrite' ? 4.4 : 4,
     };
+    activeStrokeRef.current = stroke;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (ctx) {
+      drawStrokeOnCanvas(ctx, stroke, toolMode === 'handwrite' ? 0.85 : 1);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawEnabled || !activeStrokeRef.current) return;
+    if (!isCanvasActive || !activeStrokeRef.current) return;
     const pt = pointerPos(e);
     activeStrokeRef.current.points.push(pt);
 
@@ -177,11 +233,146 @@ export function WhiteboardView() {
   };
 
   const handlePointerUp = () => {
-    if (activeStrokeRef.current && activeStrokeRef.current.points.length > 1) {
-      const finished = activeStrokeRef.current;
-      setStrokes((prev) => [...prev, finished]);
-    }
+    const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    if (!finished || finished.points.length === 0) return;
+
+    const pts = finished.points;
+    const isSingleDot =
+      pts.length === 1 ||
+      Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) < 2.2;
+    const normalized: DrawStroke = isSingleDot
+      ? {
+          ...finished,
+          points: [
+            pts[0],
+            { x: pts[0].x + 1.5, y: pts[0].y + 0.3, t: pts[0].t + 15 },
+          ],
+        }
+      : finished;
+
+    if (toolMode === 'handwrite') {
+      setPendingStrokes((prev) => [...prev, normalized]);
+    } else {
+      setStrokes((prev) => [...prev, normalized]);
+    }
+  };
+
+  const handleConvertHandwriting = async () => {
+    if (pendingStrokes.length === 0 || isRecognizing) return;
+    setIsRecognizing(true);
+    try {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = 0;
+      let maxY = 0;
+      for (const s of pendingStrokes) {
+        for (const p of s.points) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+      }
+      if (!Number.isFinite(minX)) minX = 0;
+      if (!Number.isFinite(minY)) minY = 0;
+
+      const offsetX = Math.max(0, minX - 24);
+      const offsetY = Math.max(0, minY - 24);
+      const boxW = Math.max(240, maxX - offsetX + 48);
+      const boxH = Math.max(180, maxY - offsetY + 48);
+
+      const apiLang =
+        language === 'malayalam' ? 'ml' : language === 'english' ? 'en' : 'ar';
+
+      const res = await fetch('/api/handwriting', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: apiLang,
+          writingWidth: boxW,
+          writingHeight: boxH,
+          strokes: pendingStrokes.map((s) =>
+            s.points.map((p) => ({
+              x: p.x - offsetX,
+              y: p.y - offsetY,
+              t: p.t,
+            }))
+          ),
+        }),
+      });
+
+      const data = (await res.json()) as { candidates?: string[] };
+      const rawCandidates = Array.isArray(data?.candidates) ? data.candidates : [];
+      const rawOffsetStrokes = pendingStrokes.map((s) =>
+        s.points.map((p) => ({ x: p.x, y: p.y }))
+      );
+
+      if (rawCandidates.length === 0) {
+        if (isRtl) {
+          const soloMark = attachHandwrittenHarakat({
+            recognizedText: '',
+            strokes: rawOffsetStrokes,
+            enableArabiMalayalamNuqta: language === 'arabiMalayalam',
+          });
+          if (isCombiningArabicString(soloMark)) {
+            handleKeyDiacritic(soloMark);
+            setPendingStrokes([]);
+            return;
+          }
+        }
+        setPendingStrokes([]);
+        showToast('No matching text recognized');
+        return;
+      }
+
+      let bestMatch = rawCandidates[0];
+      if (isRtl) {
+        const enhanced = attachHandwrittenHarakat({
+          recognizedText: bestMatch,
+          strokes: rawOffsetStrokes,
+          enableArabiMalayalamNuqta: language === 'arabiMalayalam',
+        });
+        if (isCombiningArabicString(enhanced)) {
+          handleKeyDiacritic(enhanced);
+          setPendingStrokes([]);
+          return;
+        }
+        bestMatch = enhanced;
+      }
+
+      const mergedCandidates = [
+        bestMatch,
+        ...rawCandidates.filter((c) => c !== bestMatch),
+      ];
+      setCandidates(mergedCandidates);
+
+      const cursor = getCursorPos();
+      const before = boardText.slice(0, cursor);
+      const after = boardText.slice(cursor);
+      const needsSpace = before.length > 0 && !/[\s\n]$/.test(before);
+      const insertion = `${needsSpace ? ' ' : ''}${bestMatch}`;
+      const nextText = `${before}${insertion}${after}`;
+      const startIdx = before.length + (needsSpace ? 1 : 0);
+      const endIdx = startIdx + bestMatch.length;
+      setLastInsertRange({ start: startIdx, end: endIdx });
+      commitEdit(nextText, endIdx);
+      setPendingStrokes([]);
+    } catch {
+      showToast('No matching text recognized');
+    } finally {
+      setIsRecognizing(false);
+    }
+  };
+
+  const handlePickCandidate = (candidate: string) => {
+    if (!lastInsertRange) return;
+    const { start, end } = lastInsertRange;
+    if (start < 0 || end > boardText.length || start > end) return;
+    const nextText = `${boardText.slice(0, start)}${candidate}${boardText.slice(end)}`;
+    const nextEnd = start + candidate.length;
+    setLastInsertRange({ start, end: nextEnd });
+    commitEdit(nextText, nextEnd);
   };
 
   const presetWidthPx = kbSize === 'S' ? 350 : kbSize === 'L' ? 580 : 460;
@@ -286,7 +477,7 @@ export function WhiteboardView() {
       ctx.fillStyle = inkColor;
       const fontFamily =
         language === 'arabiMalayalam'
-          ? '"Amiri", "Noto Naskh Arabic", "Scheherazade New", serif'
+          ? '"Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
           : language === 'arabic'
           ? '"Amiri", "Noto Naskh Arabic", serif'
           : '"Noto Sans Malayalam", system-ui, sans-serif';
@@ -402,18 +593,80 @@ export function WhiteboardView() {
 
           <button
             type="button"
-            onClick={() => setDrawEnabled((v) => !v)}
+            onClick={() =>
+              setToolMode((m) => (m === 'handwrite' ? 'type' : 'handwrite'))
+            }
             className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              drawEnabled
+              toolMode === 'handwrite'
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
+            }`}
+          >
+            <PencilLine className="w-3.5 h-3.5" />
+            <span>Handwrite</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode((m) => (m === 'draw' ? 'type' : 'draw'))}
+            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+              toolMode === 'draw'
                 ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
             }`}
           >
             <PenTool className="w-3.5 h-3.5" />
-            <span>{drawEnabled ? 'Draw ON' : 'Draw'}</span>
+            <span>{toolMode === 'draw' ? 'Draw ON' : 'Draw'}</span>
           </button>
+
+          {pendingStrokes.length > 0 && (
+            <button
+              type="button"
+              onClick={handleConvertHandwriting}
+              disabled={isRecognizing}
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-60"
+            >
+              {isRecognizing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Check className="w-3.5 h-3.5" />
+              )}
+              <span>Convert</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Candidate Suggestions Strip After Handwriting Conversion */}
+      {candidates.length > 0 && lastInsertRange && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5">
+          {candidates.map((cand) => (
+            <button
+              key={cand}
+              type="button"
+              onClick={() => handlePickCandidate(cand)}
+              className={`min-h-[34px] rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-2.5 py-1 text-sm font-bold text-[var(--text-primary)] cursor-pointer ${
+                isRtl
+                  ? language === 'arabiMalayalam'
+                    ? 'font-arabi-malayalam'
+                    : 'font-arabic'
+                  : 'font-sans'
+              }`}
+              dir={isRtl ? 'rtl' : 'ltr'}
+            >
+              {cand}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setCandidates([])}
+            className="ml-auto w-7 h-7 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+            aria-label="Close candidates"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Interactive Ruled Board + Drawing Canvas + Floating Arabi-Malayalam Keyboard */}
       <div
@@ -446,7 +699,7 @@ export function WhiteboardView() {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={`absolute inset-0 w-full h-full touch-none ${
-            drawEnabled ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
+            isCanvasActive ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
           }`}
         />
 
@@ -614,8 +867,14 @@ export function WhiteboardView() {
 
         <button
           type="button"
-          onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-          disabled={strokes.length === 0}
+          onClick={() => {
+            if (pendingStrokes.length > 0) {
+              setPendingStrokes((prev) => prev.slice(0, -1));
+            } else {
+              setStrokes((prev) => prev.slice(0, -1));
+            }
+          }}
+          disabled={strokes.length === 0 && pendingStrokes.length === 0}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
         >
           <Undo2 className="w-4 h-4" />
@@ -624,8 +883,11 @@ export function WhiteboardView() {
 
         <button
           type="button"
-          onClick={() => setStrokes([])}
-          disabled={strokes.length === 0}
+          onClick={() => {
+            setStrokes([]);
+            setPendingStrokes([]);
+          }}
+          disabled={strokes.length === 0 && pendingStrokes.length === 0}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
         >
           <Eraser className="w-4 h-4" />
@@ -637,8 +899,11 @@ export function WhiteboardView() {
           onClick={() => {
             setBoardText('');
             setStrokes([]);
+            setPendingStrokes([]);
+            setCandidates([]);
+            setLastInsertRange(null);
           }}
-          disabled={!boardText && strokes.length === 0}
+          disabled={!boardText && strokes.length === 0 && pendingStrokes.length === 0}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 disabled:opacity-40 cursor-pointer"
         >
           <Trash2 className="w-4 h-4" />

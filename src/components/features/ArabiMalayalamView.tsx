@@ -393,13 +393,16 @@ export function ArabiMalayalamView() {
       return lines;
     };
 
-    const computedAmiri = getComputedStyle(document.documentElement)
-      .getPropertyValue('--font-amiri')
+    const computedScheherazade = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-scheherazade')
       .trim();
     const computedNaskh = getComputedStyle(document.documentElement)
       .getPropertyValue('--font-noto-naskh')
       .trim();
-    const amFont = `700 54px ${computedAmiri || '"Amiri"'}, ${computedNaskh || '"Noto Naskh Arabic"'}, "Scheherazade New", serif`;
+    const computedAmiri = getComputedStyle(document.documentElement)
+      .getPropertyValue('--font-amiri')
+      .trim();
+    const amFont = `700 54px ${computedScheherazade || '"Scheherazade New"'}, ${computedNaskh || '"Noto Naskh Arabic"'}, ${computedAmiri || '"Amiri"'}, serif`;
     const mlFont = '500 30px "Noto Sans Malayalam", system-ui, sans-serif';
 
     const amLines = wrapLines(am, amFont, maxW);

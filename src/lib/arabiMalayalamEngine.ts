@@ -37,7 +37,7 @@ export const AM_DIACRITICS = {
   KASRA: '\u0650',
   DAMMA: '\u064F',
   SHORT_E: '\u065A',
-  SHORT_O: '\u0657',
+  SHORT_O: '\u065B',
   SUKUN: '\u0652',
   SHADDA: '\u0651',
 } as const;
@@ -394,8 +394,8 @@ const INDEPENDENT_VOWELS: Record<string, string> = {
   '\u0D0E': '\u0627\u065A', // എ -> اٚ
   '\u0D0F': '\u0627\u065A\u064A', // ഏ -> اٚي (no sukun)
   '\u0D10': '\u0627\u064E\u064A\u0652', // ഐ -> اَيْ (diphthong keeps sukun)
-  '\u0D12': '\u0627\u0657', // ഒ -> اٗ
-  '\u0D13': '\u0627\u0657\u0648', // ഓ -> اٗو (no sukun)
+  '\u0D12': '\u0627\u065B', // ഒ -> اٛ
+  '\u0D13': '\u0627\u065B\u0648', // ഓ -> اٛو (no sukun)
   '\u0D14': '\u0627\u064E\u0648\u0652', // ഔ -> اَوْ (diphthong keeps sukun)
 };
 
@@ -425,8 +425,8 @@ const DEPENDENT_VOWELS: Record<string, VowelParts> = {
   '\u0D46': { diacritic: '\u065A', extension: '' }, // െ
   '\u0D47': { diacritic: '\u065A', extension: '\u064A' }, // േ (no sukun)
   '\u0D48': { diacritic: '\u064E', extension: '\u064A\u0652' }, // ൈ (diphthong)
-  '\u0D4A': { diacritic: '\u0657', extension: '' }, // ൊ
-  '\u0D4B': { diacritic: '\u0657', extension: '\u0648' }, // ോ (no sukun)
+  '\u0D4A': { diacritic: '\u065B', extension: '' }, // ൊ
+  '\u0D4B': { diacritic: '\u065B', extension: '\u0648' }, // ോ (no sukun)
   '\u0D57': { diacritic: '\u064E', extension: '\u0648\u0652' }, // ൗ (diphthong)
   '\u0D4C': { diacritic: '\u064E', extension: '\u0648\u0652' }, // ൌ (diphthong)
   '\u0D4D': VIRAMA_VOWEL, // ്
@@ -711,7 +711,7 @@ export const STUDIO_KEYBOARD_ROWS: KeyboardKeyDef[][] = [
     { label: 'ـِ', value: '\u0650', hint: 'ഇ', isDiacritic: true },
     { label: 'ـُ', value: '\u064F', hint: 'ഉ', isDiacritic: true },
     { label: 'ـٚ', value: '\u065A', hint: 'എ', isDiacritic: true },
-    { label: 'ـٗ', value: '\u0657', hint: 'ഒ', isDiacritic: true },
+    { label: 'ـٛ', value: '\u065B', hint: 'ഒ', isDiacritic: true },
     { label: 'ـْ', value: '\u0652', hint: '്', isDiacritic: true },
     { label: 'ـّ', value: '\u0651', hint: 'ഇരട്ട', isDiacritic: true },
     { label: 'ا', value: 'ا', hint: 'ആ' },
@@ -849,7 +849,7 @@ export const LAYER1_DIACRITIC_BAR: KeyboardKeyDef[] = [
   { label: 'ـِ', value: '\u0650', isDiacritic: true },
   { label: 'ـُ', value: '\u064F', isDiacritic: true },
   { label: 'ـٚ', value: '\u065A', isDiacritic: true },
-  { label: 'ـٗ', value: '\u0657', isDiacritic: true },
+  { label: 'ـٛ', value: '\u065B', isDiacritic: true },
   { label: 'ـْ', value: '\u0652', isDiacritic: true },
   { label: 'ـّ', value: '\u0651', isDiacritic: true },
   { label: 'ا', value: 'ا' },
@@ -1114,8 +1114,8 @@ const SUGGESTION_DICTIONARY: Array<{
   { manglish: 'kuttikal', malayalam: 'കുട്ടികൾ', arabi: 'کُڊِّکَضْ' },
   { manglish: 'pusthakam', malayalam: 'പുസ്തകം', arabi: 'پُسْتَکَمْ' },
   { manglish: 'vidyalayam', malayalam: 'വിദ്യാലയം', arabi: 'وِدْيَالَيَمْ' },
-  { manglish: 'sukhamaano', malayalam: 'സുഖമാണോ', arabi: 'سُکَھمَاڹٗو' },
-  { manglish: 'santhosham', malayalam: 'സന്തോഷം', arabi: 'سَنْتٗوۺَمْ' },
+  { manglish: 'sukhamaano', malayalam: 'സുഖമാണോ', arabi: 'سُکَھمَاڹٛو' },
+  { manglish: 'santhosham', malayalam: 'സന്തോഷം', arabi: 'سَنْتٛوۺَمْ' },
   { manglish: 'nanni', malayalam: 'നന്ദി', arabi: 'نَنْدِ' },
   { manglish: 'padikkam', malayalam: 'പഠിക്കാം', arabi: 'پَڊِھکَّامْ' },
   { manglish: 'ezhutham', malayalam: 'എഴുതാം', arabi: 'اٚژُتَامْ' },
@@ -1129,7 +1129,7 @@ const SUGGESTION_DICTIONARY: Array<{
   { manglish: 'njangal', malayalam: 'ഞങ്ങൾ', arabi: 'ڿَغَّضْ' },
   { manglish: 'ningal', malayalam: 'നിങ്ങൾ', arabi: 'نِغَّضْ' },
   { manglish: 'varoo', malayalam: 'വരൂ', arabi: 'وَڔُو' },
-  { manglish: 'pokam', malayalam: 'പോകാം', arabi: 'پٗوکَامْ' },
+  { manglish: 'pokam', malayalam: 'പോകാം', arabi: 'پٛوکَامْ' },
   { manglish: 'jeevitham', malayalam: 'ജീവിതം', arabi: 'جِيوِتَمْ' },
   { manglish: 'peru', malayalam: 'പേര്', arabi: 'پٚيڔْ' },
 ];

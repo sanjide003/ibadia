@@ -250,6 +250,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   _PendingStroke? _activePendingStroke;
   bool _isRecognizing = false;
 
+  int? _activePointerId;
+  Offset? _pointerDownPos;
+  double _pointerMaxTravelSq = 0.0;
+  int? _pointerTapLineCandidateIdx;
+
   List<_NotebookLine> _lines = const [];
   // Tracks where sequential handwriting / text / Enter / Tab continues.
   int _appendLineIndex = 0;
@@ -1201,56 +1206,76 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     );
   }
 
-  void _handleCanvasTapUp(
-    TapUpDetails d,
-    List<_MeasuredLineLayout> layouts,
-  ) {
-    final pos = d.localPosition;
-    int? hitIdx;
+  int? _findHitLineIndex(
+    Offset pos,
+    List<_MeasuredLineLayout> layouts, {
+    double inflate = 0.0,
+    bool requireNonEmptyText = false,
+  }) {
     for (int i = layouts.length - 1; i >= 0; i--) {
-      if (layouts[i].tightRect.inflate(8.0).contains(pos)) {
-        hitIdx = layouts[i].index;
-        break;
+      final layout = layouts[i];
+      if (requireNonEmptyText &&
+          _lines[layout.index].plainText.trim().isEmpty) {
+        continue;
+      }
+      final rect =
+          inflate > 0 ? layout.tightRect.inflate(inflate) : layout.tightRect;
+      if (rect.contains(pos)) {
+        return layout.index;
       }
     }
-
-    if (hitIdx != null) {
-      final int tappedIdx = hitIdx;
-      if (_mode == _WhiteboardMode.eraser) {
-        _deleteLineAt(tappedIdx);
-      } else {
-        final clusters =
-            ArabicHarakatHelper.splitIntoClusters(_lines[tappedIdx].plainText);
-        setState(() {
-          if (_selectedLineIndex == tappedIdx) {
-            _selectedLineIndex = null;
-          } else {
-            _selectedLineIndex = tappedIdx;
-            _selectedFontSize = _lines[tappedIdx].displayFontSize;
-            _cursorClusterIndex = math.max(0, clusters.length - 1);
-          }
-        });
-      }
-      return;
-    }
-
-    if (_mode == _WhiteboardMode.eraser) {
-      _eraseNear(pos);
-    } else if (_selectedLineIndex != null) {
-      setState(() => _selectedLineIndex = null);
-    }
+    return null;
   }
 
-  void _onPanStart(DragStartDetails d) {
-    final pos = d.localPosition;
+  void _toggleLineSelectionAt(int tappedIdx) {
+    final clusters =
+        ArabicHarakatHelper.splitIntoClusters(_lines[tappedIdx].plainText);
+    setState(() {
+      if (_selectedLineIndex == tappedIdx) {
+        _selectedLineIndex = null;
+      } else {
+        _selectedLineIndex = tappedIdx;
+        _selectedFontSize = _lines[tappedIdx].displayFontSize;
+        _cursorClusterIndex = math.max(0, clusters.length - 1);
+      }
+    });
+  }
+
+  void _onCanvasPointerDown(
+    PointerDownEvent e,
+    List<_MeasuredLineLayout> layouts,
+  ) {
+    if (_activePointerId != null) return;
+    final pos = e.localPosition;
+    _activePointerId = e.pointer;
+    _pointerDownPos = pos;
+    _pointerMaxTravelSq = 0.0;
+    _pointerTapLineCandidateIdx = null;
 
     if (_mode == _WhiteboardMode.eraser) {
+      _pointerTapLineCandidateIdx =
+          _findHitLineIndex(pos, layouts, inflate: 8.0);
       _eraseNear(pos);
       return;
     }
 
     if (_mode == _WhiteboardMode.handwriteToText &&
         _inkBridge.isRecognitionSupported) {
+      // Only treat as a potential line-selection tap when not in the middle of
+      // adding strokes/dots to an active handwritten word.
+      if (_pendingHandwriting.isEmpty) {
+        final hitIdx = _findHitLineIndex(
+          pos,
+          layouts,
+          inflate: 0.0,
+          requireNonEmptyText: true,
+        );
+        if (hitIdx != null) {
+          _pointerTapLineCandidateIdx = hitIdx;
+          return;
+        }
+      }
+
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       setState(() {
         _selectedLineIndex = null;
@@ -1272,8 +1297,16 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     });
   }
 
-  void _onPanUpdate(DragUpdateDetails d) {
-    final pos = d.localPosition;
+  void _onCanvasPointerMove(PointerMoveEvent e) {
+    if (_activePointerId != e.pointer) return;
+    final pos = e.localPosition;
+    final down = _pointerDownPos;
+    if (down != null) {
+      final distSq = (pos - down).distanceSquared;
+      if (distSq > _pointerMaxTravelSq) {
+        _pointerMaxTravelSq = distSq;
+      }
+    }
 
     if (_mode == _WhiteboardMode.eraser) {
       _eraseNear(pos);
@@ -1282,6 +1315,27 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
     if (_mode == _WhiteboardMode.handwriteToText &&
         _inkBridge.isRecognitionSupported) {
+      // If pointer started on an existing line's bounding box and dragged > 6px,
+      // promote it to a handwriting stroke starting from downPos.
+      if (_activePendingStroke == null &&
+          _pointerTapLineCandidateIdx != null &&
+          _pointerMaxTravelSq >= 36.0 &&
+          down != null) {
+        _pointerTapLineCandidateIdx = null;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        setState(() {
+          _selectedLineIndex = null;
+          _activePendingStroke = _PendingStroke(
+            offsets: [down, pos],
+            inkPoints: [
+              InkPoint(down.dx, down.dy, math.max(0, nowMs - 16)),
+              InkPoint(pos.dx, pos.dy, nowMs),
+            ],
+          );
+        });
+        return;
+      }
+
       final active = _activePendingStroke;
       if (active == null) return;
       if (active.offsets.isNotEmpty &&
@@ -1301,7 +1355,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     final active = _activeStroke;
     if (active == null) return;
     if (active.points.isNotEmpty &&
-        (active.points.last - pos).distanceSquared < 2.25) {
+        (active.points.last - pos).distanceSquared < 2.0) {
       return;
     }
     setState(() {
@@ -1309,20 +1363,59 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     });
   }
 
-  void _onPanEnd() {
+  void _onCanvasPointerUpOrCancel(
+    int pointer, {
+    required bool cancelled,
+  }) {
+    if (_activePointerId != pointer) return;
+    final int? tapLineIdx = _pointerTapLineCandidateIdx;
+    final double maxTravelSq = _pointerMaxTravelSq;
+
+    _activePointerId = null;
+    _pointerDownPos = null;
+    _pointerMaxTravelSq = 0.0;
+    _pointerTapLineCandidateIdx = null;
+
+    if (cancelled) {
+      if (_activePendingStroke != null || _activeStroke != null) {
+        setState(() {
+          _activePendingStroke = null;
+          _activeStroke = null;
+        });
+      }
+      return;
+    }
+
+    if (_mode == _WhiteboardMode.eraser) {
+      if (tapLineIdx != null && maxTravelSq < 36.0) {
+        _deleteLineAt(tapLineIdx);
+      }
+      return;
+    }
+
+    if (tapLineIdx != null &&
+        maxTravelSq < 36.0 &&
+        _activePendingStroke == null &&
+        _mode == _WhiteboardMode.handwriteToText) {
+      _toggleLineSelectionAt(tapLineIdx);
+      return;
+    }
+
     if (_mode == _WhiteboardMode.handwriteToText &&
         _inkBridge.isRecognitionSupported) {
       final active = _activePendingStroke;
       if (active == null) return;
-      final offsets = active.offsets.length == 1
-          ? [active.offsets.first, active.offsets.first + const Offset(1.5, 0.5)]
+      final bool isSingleDot = active.offsets.length == 1 ||
+          (active.offsets.first - active.offsets.last).distanceSquared < 4.0;
+      final offsets = isSingleDot
+          ? [active.offsets.first, active.offsets.first + const Offset(1.5, 0.3)]
           : active.offsets;
-      final points = active.inkPoints.length == 1
+      final points = isSingleDot
           ? [
               active.inkPoints.first,
               InkPoint(
                 active.inkPoints.first.x + 1.5,
-                active.inkPoints.first.y + 0.5,
+                active.inkPoints.first.y + 0.3,
                 active.inkPoints.first.t + 15,
               ),
             ]
@@ -1342,7 +1435,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     if (active == null) return;
     _pushUndoSnapshot();
     final finalPoints = active.points.length == 1
-        ? [active.points.first, active.points.first + const Offset(0.5, 0.5)]
+        ? [active.points.first]
         : active.points;
     setState(() {
       _strokes = [..._strokes, active.copyWith(points: finalPoints)];
@@ -1436,6 +1529,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         final String soloMark = ArabicHarakatHelper.attachHandwrittenHarakat(
           recognizedText: '',
           strokes: rawOffsetStrokes,
+          enableArabiMalayalamNuqta:
+              lang == WhiteboardLanguage.arabiMalayalam,
         );
         if (ArabicHarakatHelper.isCombiningString(soloMark)) {
           _pushUndoSnapshot();
@@ -1465,6 +1560,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       final enhanced = ArabicHarakatHelper.attachHandwrittenHarakat(
         recognizedText: bestMatch,
         strokes: rawOffsetStrokes,
+        enableArabiMalayalamNuqta:
+            lang == WhiteboardLanguage.arabiMalayalam,
       );
       if (ArabicHarakatHelper.isCombiningString(enhanced)) {
         _pushUndoSnapshot();
@@ -2012,16 +2109,16 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         );
       case WhiteboardLanguage.arabiMalayalam:
-        return GoogleFonts.amiri(
+        return GoogleFonts.scheherazadeNew(
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
-          height: 1.65,
+          height: 1.82,
           color: color,
           decoration: TextDecoration.none,
         ).copyWith(
           fontFamilyFallback: const [
             'Noto Naskh Arabic',
-            'Scheherazade New',
+            'Amiri',
             'Noto Sans Arabic',
           ],
         );
@@ -3253,16 +3350,23 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                                     ),
                                   ),
 
-                                  // Unified Canvas Tap (Line Selection) + Drag (Draw/Handwrite Over Any Text)
+                                  // Unified Canvas Pointer (Single-Tap Nuqta Dots + Drag Strokes + Line Tap Selection)
                                   Positioned.fill(
-                                    child: GestureDetector(
+                                    child: Listener(
                                       behavior: HitTestBehavior.translucent,
-                                      onTapUp: (d) =>
-                                          _handleCanvasTapUp(d, layouts),
-                                      onPanStart: _onPanStart,
-                                      onPanUpdate: _onPanUpdate,
-                                      onPanEnd: (_) => _onPanEnd(),
-                                      onPanCancel: _onPanEnd,
+                                      onPointerDown: (e) =>
+                                          _onCanvasPointerDown(e, layouts),
+                                      onPointerMove: _onCanvasPointerMove,
+                                      onPointerUp: (e) =>
+                                          _onCanvasPointerUpOrCancel(
+                                        e.pointer,
+                                        cancelled: false,
+                                      ),
+                                      onPointerCancel: (e) =>
+                                          _onCanvasPointerUpOrCancel(
+                                        e.pointer,
+                                        cancelled: true,
+                                      ),
                                       child: CustomPaint(
                                         painter: _WhiteboardStrokesPainter(
                                           strokes: _strokes,
@@ -4174,6 +4278,20 @@ class _WhiteboardStrokesPainter extends CustomPainter {
     double width,
   ) {
     if (points.isEmpty) return;
+    if (points.length == 1 ||
+        (points.length == 2 && (points.first - points.last).distance < 2.2)) {
+      final dotPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+      canvas.drawCircle(
+        points.first,
+        math.max(2.2, width * 0.62),
+        dotPaint,
+      );
+      return;
+    }
+
     final paint = Paint()
       ..color = color
       ..strokeWidth = width
@@ -4183,16 +4301,12 @@ class _WhiteboardStrokesPainter extends CustomPainter {
       ..isAntiAlias = true;
 
     final path = Path()..moveTo(points.first.dx, points.first.dy);
-    if (points.length == 1) {
-      path.lineTo(points.first.dx + 0.5, points.first.dy + 0.5);
-    } else {
-      for (int i = 1; i < points.length - 1; i++) {
-        final midX = (points[i].dx + points[i + 1].dx) / 2;
-        final midY = (points[i].dy + points[i + 1].dy) / 2;
-        path.quadraticBezierTo(points[i].dx, points[i].dy, midX, midY);
-      }
-      path.lineTo(points.last.dx, points.last.dy);
+    for (int i = 1; i < points.length - 1; i++) {
+      final midX = (points[i].dx + points[i + 1].dx) / 2;
+      final midY = (points[i].dy + points[i + 1].dy) / 2;
+      path.quadraticBezierTo(points[i].dx, points[i].dy, midX, midY);
     }
+    path.lineTo(points.last.dx, points.last.dy);
     canvas.drawPath(path, paint);
   }
 

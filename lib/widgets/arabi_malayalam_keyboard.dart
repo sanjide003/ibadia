@@ -4,8 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/arabi_malayalam_engine.dart';
 
 /// 7-row (10 keys/row RTL) Arabi-Malayalam phonetic keyboard + LTR ?123 layer.
-/// Every Arabic glyph uses GoogleFonts.amiri with Noto Naskh Arabic fallback so
-/// Shadda+Kasra and extended Arabi-Malayalam Ponnani characters render crisply.
+/// Every Arabic glyph prioritizes Scheherazade New with Noto Naskh Arabic & Amiri
+/// fallbacks so Shadda + E/O ticks (\u065A / \u065B) and extended Ponnani glyphs
+/// stack cleanly without collision.
 class ArabiKeyboard extends StatefulWidget {
   final ValueChanged<String> onKey;
   final VoidCallback onBackspace;
@@ -42,13 +43,17 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
     Color color, {
     FontWeight weight = FontWeight.w700,
   }) {
-    return GoogleFonts.amiri(
+    return GoogleFonts.scheherazadeNew(
       fontSize: fontSize,
       fontWeight: weight,
-      height: 1.22,
+      height: 1.38,
       color: color,
     ).copyWith(
-      fontFamilyFallback: const ['Noto Naskh Arabic'],
+      fontFamilyFallback: const [
+        'Noto Naskh Arabic',
+        'Amiri',
+        'Noto Sans Arabic',
+      ],
     );
   }
 

@@ -139,15 +139,19 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
     double fontSize,
     Color color, {
     FontWeight weight = FontWeight.w700,
-    double height = 1.5,
+    double height = 1.82,
   }) {
-    return GoogleFonts.amiri(
+    return GoogleFonts.scheherazadeNew(
       fontSize: fontSize,
       fontWeight: weight,
       height: height,
       color: color,
     ).copyWith(
-      fontFamilyFallback: const ['Noto Naskh Arabic'],
+      fontFamilyFallback: const [
+        'Noto Naskh Arabic',
+        'Amiri',
+        'Noto Sans Arabic',
+      ],
     );
   }
 

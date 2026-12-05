@@ -38,7 +38,12 @@ void main() {
       expect(ArabiMalayalamEngine.malayalamToArabi('ഈ'), '\u0627\u0650\u064A');
       expect(ArabiMalayalamEngine.malayalamToArabi('ഊ'), '\u0627\u064F\u0648');
       expect(ArabiMalayalamEngine.malayalamToArabi('ഏ'), '\u0627\u065A\u064A');
-      expect(ArabiMalayalamEngine.malayalamToArabi('ഓ'), '\u0627\u0657\u0648');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഒ'), '\u0627\u065B');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഓ'), '\u0627\u065B\u0648');
+      expect(ArabiMalayalamEngine.malayalamToArabi('കൊ'), '\u06A9\u065B');
+      expect(ArabiMalayalamEngine.malayalamToArabi('കോ'), '\u06A9\u065B\u0648');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ക്കെ'), '\u06A9\u0651\u065A');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ക്കൊ'), '\u06A9\u0651\u065B');
       // Diphthongs keep sukun
       expect(ArabiMalayalamEngine.malayalamToArabi('ഐ'), '\u0627\u064E\u064A\u0652');
       expect(ArabiMalayalamEngine.malayalamToArabi('ഔ'), '\u0627\u064E\u0648\u0652');
@@ -94,6 +99,13 @@ void main() {
         ArabiMalayalamEngine.kasra,
       );
       expect(r3.text, '\u062F\u0651\u0650\u06BE'); // دِّھ
+
+      final r4 = ArabiMalayalamEngine.insertSmartDiacriticAtCursor(
+        r2.text,
+        r2.cursorOffset,
+        ArabiMalayalamEngine.shortO,
+      );
+      expect(r4.text, '\u062F\u0651\u065B\u06BE');
     });
 
     test('Whiteboard ArabicHarakatHelper redirects mark from ھ to base', () {
@@ -106,6 +118,26 @@ void main() {
         ArabicHarakatHelper.fatha,
       );
       expect(edited.text, '\u062F\u064F\u0647\u0652\u06A9\u064E\u06BE');
+    });
+
+    test('ArabicHarakatHelper preserves nuqta dots and V/inverted-V harakat', () {
+      // Base `ب` + 3 single-tap dots below + inverted-V tick (`ٛ`) above
+      final strokes = <List<Offset>>[
+        // Main Beh body stroke
+        [const Offset(40, 100), const Offset(80, 130), const Offset(130, 130), const Offset(140, 100)],
+        // 3 compact dots below
+        [const Offset(80, 152)],
+        [const Offset(94, 152)],
+        [const Offset(87, 162)],
+        // Inverted-V tick above (`ٛ`)
+        [const Offset(76, 76), const Offset(88, 62), const Offset(100, 76)],
+      ];
+      final res = ArabicHarakatHelper.attachHandwrittenHarakat(
+        recognizedText: '\u0628',
+        strokes: strokes,
+        enableArabiMalayalamNuqta: true,
+      );
+      expect(res, '\u067E\u065B'); // پٛ
     });
 
     test('optional Arabic-Indic digits and loanword Fa toggles', () {

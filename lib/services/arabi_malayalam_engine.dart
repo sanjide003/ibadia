@@ -362,7 +362,7 @@ class ArabiMalayalamEngine {
   static const String kasra = '\u0650';
   static const String damma = '\u064F';
   static const String shortE = '\u065A';
-  static const String shortO = '\u0657';
+  static const String shortO = '\u065B';
   static const String sukun = '\u0652';
   static const String shadda = '\u0651';
 
@@ -440,8 +440,8 @@ class ArabiMalayalamEngine {
     '\u0D0E': '\u0627\u065A', // എ -> اٚ
     '\u0D0F': '\u0627\u065A\u064A', // ഏ -> اٚي (no sukun)
     '\u0D10': '\u0627\u064E\u064A\u0652', // ഐ -> اَيْ (diphthong keeps sukun)
-    '\u0D12': '\u0627\u0657', // ഒ -> اٗ
-    '\u0D13': '\u0627\u0657\u0648', // ഓ -> اٗو (no sukun)
+    '\u0D12': '\u0627\u065B', // ഒ -> اٛ
+    '\u0D13': '\u0627\u065B\u0648', // ഓ -> اٛو (no sukun)
     '\u0D14': '\u0627\u064E\u0648\u0652', // ഔ -> اَوْ (diphthong keeps sukun)
   };
 
@@ -471,8 +471,8 @@ class ArabiMalayalamEngine {
     '\u0D46': _VowelParts(diacritic: '\u065A', extension: ''), // െ
     '\u0D47': _VowelParts(diacritic: '\u065A', extension: '\u064A'), // േ (no sukun)
     '\u0D48': _VowelParts(diacritic: '\u064E', extension: '\u064A\u0652'), // ൈ
-    '\u0D4A': _VowelParts(diacritic: '\u0657', extension: ''), // ൊ
-    '\u0D4B': _VowelParts(diacritic: '\u0657', extension: '\u0648'), // ോ (no sukun)
+    '\u0D4A': _VowelParts(diacritic: '\u065B', extension: ''), // ൊ
+    '\u0D4B': _VowelParts(diacritic: '\u065B', extension: '\u0648'), // ോ (no sukun)
     '\u0D57': _VowelParts(diacritic: '\u064E', extension: '\u0648\u0652'), // ൗ
     '\u0D4C': _VowelParts(diacritic: '\u064E', extension: '\u0648\u0652'), // ൌ
     '\u0D4D': _viramaVowel, // ്
@@ -545,7 +545,7 @@ class ArabiMalayalamEngine {
       ArabiMalayalamKeyDef(label: 'ـِ', value: '\u0650', hint: 'ഇ', isDiacritic: true),
       ArabiMalayalamKeyDef(label: 'ـُ', value: '\u064F', hint: 'ഉ', isDiacritic: true),
       ArabiMalayalamKeyDef(label: 'ـٚ', value: '\u065A', hint: 'എ', isDiacritic: true),
-      ArabiMalayalamKeyDef(label: 'ـٗ', value: '\u0657', hint: 'ഒ', isDiacritic: true),
+      ArabiMalayalamKeyDef(label: 'ـٛ', value: '\u065B', hint: 'ഒ', isDiacritic: true),
       ArabiMalayalamKeyDef(label: 'ـْ', value: '\u0652', hint: '്', isDiacritic: true),
       ArabiMalayalamKeyDef(label: 'ـّ', value: '\u0651', hint: 'ഇരട്ട', isDiacritic: true),
       ArabiMalayalamKeyDef(label: 'ا', value: 'ا', hint: 'ആ'),
@@ -683,7 +683,7 @@ class ArabiMalayalamEngine {
     ArabiMalayalamKeyDef(label: 'ـِ', value: '\u0650', isDiacritic: true),
     ArabiMalayalamKeyDef(label: 'ـُ', value: '\u064F', isDiacritic: true),
     ArabiMalayalamKeyDef(label: 'ـٚ', value: '\u065A', isDiacritic: true),
-    ArabiMalayalamKeyDef(label: 'ـٗ', value: '\u0657', isDiacritic: true),
+    ArabiMalayalamKeyDef(label: 'ـٛ', value: '\u065B', isDiacritic: true),
     ArabiMalayalamKeyDef(label: 'ـْ', value: '\u0652', isDiacritic: true),
     ArabiMalayalamKeyDef(label: 'ـّ', value: '\u0651', isDiacritic: true),
     ArabiMalayalamKeyDef(label: 'ا', value: 'ا'),
@@ -1167,8 +1167,8 @@ class SuggestionEngine {
     (manglish: 'kuttikal', malayalam: 'കുട്ടികൾ', arabi: 'کُڊِّکَضْ'),
     (manglish: 'pusthakam', malayalam: 'പുസ്തകം', arabi: 'پُسْتَکَمْ'),
     (manglish: 'vidyalayam', malayalam: 'വിദ്യാലയം', arabi: 'وِدْيَالَيَمْ'),
-    (manglish: 'sukhamaano', malayalam: 'സുഖമാണോ', arabi: 'سُکَھمَاڹٗو'),
-    (manglish: 'santhosham', malayalam: 'സന്തോഷം', arabi: 'سَنْتٗوۺَمْ'),
+    (manglish: 'sukhamaano', malayalam: 'സുഖമാണോ', arabi: 'سُکَھمَاڹٛو'),
+    (manglish: 'santhosham', malayalam: 'സന്തോഷം', arabi: 'سَنْتٛوۺَمْ'),
     (manglish: 'nanni', malayalam: 'നന്ദി', arabi: 'نَنْدِ'),
     (manglish: 'padikkam', malayalam: 'പഠിക്കാം', arabi: 'پَڊِھکَّامْ'),
     (manglish: 'ezhutham', malayalam: 'എഴുതാം', arabi: 'اٚژُتَامْ'),
@@ -1182,7 +1182,7 @@ class SuggestionEngine {
     (manglish: 'njangal', malayalam: 'ഞങ്ങൾ', arabi: 'ڿَغَّضْ'),
     (manglish: 'ningal', malayalam: 'നിങ്ങൾ', arabi: 'نِغَّضْ'),
     (manglish: 'varoo', malayalam: 'വരൂ', arabi: 'وَڔُو'),
-    (manglish: 'pokam', malayalam: 'പോകാം', arabi: 'پٗوکَامْ'),
+    (manglish: 'pokam', malayalam: 'പോകാം', arabi: 'پٛوکَامْ'),
     (manglish: 'jeevitham', malayalam: 'ജീവിതം', arabi: 'جِيوِتَمْ'),
     (manglish: 'peru', malayalam: 'പേര്', arabi: 'پٚيڔْ'),
   ];
