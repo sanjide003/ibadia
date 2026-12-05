@@ -206,7 +206,7 @@ export function WhiteboardView() {
       ctx.fillStyle = inkColor;
       const fontFamily =
         language === 'arabiMalayalam'
-          ? '"Noto Naskh Arabic", "Scheherazade New", serif'
+          ? '"Amiri", "Noto Naskh Arabic", "Scheherazade New", serif'
           : language === 'arabic'
           ? '"Amiri", "Noto Naskh Arabic", serif'
           : '"Noto Sans Malayalam", system-ui, sans-serif';

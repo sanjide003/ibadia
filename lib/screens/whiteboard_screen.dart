@@ -2008,14 +2008,18 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         );
       case WhiteboardLanguage.arabiMalayalam:
-        return GoogleFonts.notoNaskhArabic(
+        return GoogleFonts.amiri(
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
           height: 1.65,
           color: color,
           decoration: TextDecoration.none,
         ).copyWith(
-          fontFamilyFallback: const ['Scheherazade New', 'Noto Sans Arabic'],
+          fontFamilyFallback: const [
+            'Noto Naskh Arabic',
+            'Scheherazade New',
+            'Noto Sans Arabic',
+          ],
         );
       case WhiteboardLanguage.malayalam:
         return GoogleFonts.notoSansMalayalam(

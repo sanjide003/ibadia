@@ -69,7 +69,7 @@ html.dark {
 }
 
 .font-arabi-malayalam {
-  font-family: var(--font-noto-naskh), var(--font-scheherazade), var(--font-arabic), "Noto Naskh Arabic", "Scheherazade New", serif;
+  font-family: var(--font-amiri), var(--font-noto-naskh), var(--font-scheherazade), var(--font-arabic), "Amiri", "Noto Naskh Arabic", "Scheherazade New", serif;
 }
 
 .tabular-nums {

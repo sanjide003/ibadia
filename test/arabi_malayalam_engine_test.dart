@@ -10,16 +10,19 @@ void main() {
         ('അറബിമലയാളം', '\u0627\u064E\u0631\u064E\u0628\u0650\u0645\u064E\u0644\u064E\u064A\u064E\u0627\u0636\u064E\u0645\u0652'),
         ('അമ്മ', '\u0627\u064E\u0645\u0651\u064E'),
         ('പള്ളി', '\u067E\u064E\u0636\u0651\u0650'),
-        ('കേരളം', '\u06A9\u065A\u064A\u0652\u0694\u064E\u0636\u064E\u0645\u0652'),
+        // Long vowel േ drops sukun on ي
+        ('കേരളം', '\u06A9\u065A\u064A\u0694\u064E\u0636\u064E\u0645\u0652'),
         ('എന്റെ', '\u0627\u065A\u0646\u0652\u0694\u065A'),
         ('അക്ഷരം', '\u0627\u064E\u06A9\u0652\u06FA\u064E\u0694\u064E\u0645\u0652'),
-        ('വീട്', '\u0648\u0650\u064A\u0652\u068A\u0652'),
+        // Long vowel ീ drops sukun on ي
+        ('വീട്', '\u0648\u0650\u064A\u068A\u0652'),
         ('ദുഃഖം', '\u062F\u064F\u0647\u0652\u06A9\u064E\u06BE\u0645\u0652'),
         ('ഭക്തി', '\u0628\u064E\u06BE\u06A9\u0652\u062A\u0650'),
         ('ഫലം', '\u067E\u064E\u06BE\u0644\u064E\u0645\u0652'),
         ('ഖാദിം', '\u06A9\u064E\u06BE\u0627\u062F\u0650\u0645\u0652'),
         ('ബുദ്ധി', '\u0628\u064F\u062F\u0651\u0650\u06BE'),
-        ('കൂട്ടുകാർ', '\u06A9\u064F\u0648\u0652\u068A\u0651\u064F\u06A9\u064E\u0627\u0694\u0652'),
+        // Long vowel ൂ drops sukun on و
+        ('കൂട്ടുകാർ', '\u06A9\u064F\u0648\u068A\u0651\u064F\u06A9\u064E\u0627\u0694\u0652'),
       ];
 
       for (final (ml, expected) in cases) {
@@ -31,10 +34,49 @@ void main() {
       }
     });
 
+    test('long vowels vs diphthongs sukun rules', () {
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഈ'), '\u0627\u0650\u064A');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഊ'), '\u0627\u064F\u0648');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഏ'), '\u0627\u065A\u064A');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഓ'), '\u0627\u0657\u0648');
+      // Diphthongs keep sukun
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഐ'), '\u0627\u064E\u064A\u0652');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ഔ'), '\u0627\u064E\u0648\u0652');
+      expect(ArabiMalayalamEngine.malayalamToArabi('കൈ'), '\u06A9\u064E\u064A\u0652');
+      expect(ArabiMalayalamEngine.malayalamToArabi('കൗ'), '\u06A9\u064E\u0648\u0652');
+    });
+
+    test('Islamic Arabic word overrides and Samvruthokaram', () {
+      expect(ArabiMalayalamEngine.malayalamToArabi('അസ്സലാമു'), 'السَّلَامُ');
+      expect(ArabiMalayalamEngine.malayalamToArabi('അലൈക്കും'), 'عَلَيْكُمْ');
+      expect(ArabiMalayalamEngine.malayalamToArabi('ബിസ്മില്ലാഹ്'), 'بِسْمِ اللّٰهِ');
+      expect(ArabiMalayalamEngine.malayalamToArabi('അതു്'), '\u0627\u064E\u062A\u064F');
+      expect(ArabiMalayalamEngine.malayalamToArabi('എന്താണ്;'), '\u0627\u065A\u0646\u0652\u062A\u064E\u0627\u06B9\u0652\u061B');
+    });
+
+    test('ManglishEngine converts common words and doubles', () {
+      expect(ManglishEngine.toMalayalam('malayalam'), 'മലയാളം');
+      expect(ManglishEngine.toMalayalam('assalamu alaikum'), 'അസ്സലാമു അലൈക്കും');
+      expect(ManglishEngine.toMalayalam('keralam'), 'കേരളം');
+      expect(ManglishEngine.toMalayalam('ambalam'), 'അമ്പലം');
+    });
+
+    test('SuggestionEngine produces starters, live word, and next word chips', () {
+      final starters = SuggestionEngine.suggest(inputText: '', modeIndex: 0);
+      expect(starters, isNotEmpty);
+
+      final live = SuggestionEngine.suggest(inputText: 'ker', modeIndex: 0);
+      expect(live.first.isLiveWord, isTrue);
+
+      final nextWord = SuggestionEngine.suggest(inputText: 'assalamu ', modeIndex: 0);
+      expect(nextWord.any((e) => e.manglish == 'alaikum'), isTrue);
+    });
+
     test('smart aspirated consonant keyboard insertion attaches diacritic to base', () {
       const kha = '\u06A9\u06BE'; // کھ
-      final r1 = ArabiMalayalamEngine.insertSmartDiacriticAtCursor(
+      final r1 = ArabiMalayalamEngine.smartInsert(
         kha,
+        kha.length,
         kha.length,
         ArabiMalayalamEngine.fatha,
       );
