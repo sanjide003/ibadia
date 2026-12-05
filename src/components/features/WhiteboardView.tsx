@@ -4,14 +4,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  Delete,
   Download,
   Eraser,
+  GripHorizontal,
   Keyboard,
+  Maximize2,
+  Minimize2,
   Minus,
   PenTool,
   Plus,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
 import { ArabiMalayalamKeyboard } from '@/components/ArabiMalayalamKeyboard';
 import { useIbadia } from '@/context/IbadiaProvider';
@@ -46,9 +51,23 @@ export function WhiteboardView() {
   const [inkColor, setInkColor] = useState(INK_COLORS[0]);
   const [drawEnabled, setDrawEnabled] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(true);
+  const [kbMinimized, setKbMinimized] = useState(false);
+  const [kbSize, setKbSize] = useState<'S' | 'M' | 'L'>('M');
+  const [kbWidthOverride, setKbWidthOverride] = useState<number | null>(null);
+  const [kbPos, setKbPos] = useState<{ x: number; y: number } | null>(null);
   const [strokes, setStrokes] = useState<DrawStroke[]>([]);
   const [copied, setCopied] = useState(false);
 
+  const boardContainerRef = useRef<HTMLDivElement | null>(null);
+  const floatingKbRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    mode: 'move' | 'resize';
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+  } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<DrawStroke | null>(null);
@@ -165,6 +184,67 @@ export function WhiteboardView() {
     activeStrokeRef.current = null;
   };
 
+  const presetWidthPx = kbSize === 'S' ? 350 : kbSize === 'L' ? 580 : 460;
+
+  const startKbDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    mode: 'move' | 'resize'
+  ) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const board = boardContainerRef.current;
+    const kb = floatingKbRef.current;
+    if (!board || !kb) return;
+    const boardRect = board.getBoundingClientRect();
+    const kbRect = kb.getBoundingClientRect();
+    dragStateRef.current = {
+      mode,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: kbRect.left - boardRect.left,
+      origY: kbRect.top - boardRect.top,
+      origW: kbRect.width,
+    };
+  };
+
+  const moveKbDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const st = dragStateRef.current;
+    const board = boardContainerRef.current;
+    const kb = floatingKbRef.current;
+    if (!st || !board || !kb) return;
+    const boardW = board.clientWidth;
+    const boardH = board.clientHeight;
+    const margin = 8;
+
+    if (st.mode === 'move') {
+      const kbW = kb.offsetWidth;
+      const kbH = kb.offsetHeight;
+      const maxX = Math.max(margin, boardW - kbW - margin);
+      const maxY = Math.max(margin, boardH - kbH - margin);
+      const nextX = Math.max(
+        margin,
+        Math.min(maxX, st.origX + (e.clientX - st.startClientX))
+      );
+      const nextY = Math.max(
+        margin,
+        Math.min(maxY, st.origY + (e.clientY - st.startClientY))
+      );
+      setKbPos({ x: nextX, y: nextY });
+    } else {
+      const minW = Math.min(316, boardW - margin * 2);
+      const maxW = Math.max(minW, boardW - margin * 2);
+      const nextW = Math.max(
+        minW,
+        Math.min(maxW, st.origW + (e.clientX - st.startClientX))
+      );
+      setKbWidthOverride(nextW);
+    }
+  };
+
+  const endKbDrag = () => {
+    dragStateRef.current = null;
+  };
+
   const handleCopy = async () => {
     if (!boardText.trim()) return;
     try {
@@ -264,7 +344,10 @@ export function WhiteboardView() {
               type="button"
               onClick={() => {
                 setLanguage(id);
-                if (id === 'arabiMalayalam') setShowKeyboard(true);
+                if (id === 'arabiMalayalam') {
+                  setShowKeyboard(true);
+                  setKbMinimized(false);
+                }
               }}
               className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
                 language === id
@@ -332,12 +415,15 @@ export function WhiteboardView() {
         </div>
       </div>
 
-      {/* Interactive Ruled Board + Drawing Canvas */}
-      <div className="relative rounded-2xl border border-[var(--border-color)] bg-white dark:bg-[#111815] shadow-sm overflow-hidden min-h-[260px]">
+      {/* Interactive Ruled Board + Drawing Canvas + Floating Arabi-Malayalam Keyboard */}
+      <div
+        ref={boardContainerRef}
+        className="relative rounded-2xl border border-[var(--border-color)] bg-white dark:bg-[#111815] shadow-sm overflow-hidden min-h-[440px] sm:min-h-[500px]"
+      >
         <textarea
           ref={textareaRef}
           dir={isRtl ? 'rtl' : 'ltr'}
-          rows={5}
+          rows={8}
           value={boardText}
           onChange={(e) => setBoardText(e.target.value)}
           placeholder={
@@ -346,7 +432,7 @@ export function WhiteboardView() {
               : t.whiteboardTitle
           }
           style={{ fontSize: `${fontSize}px`, color: inkColor }}
-          className={`w-full min-h-[260px] bg-transparent px-5 py-4 ${fontClass} font-bold leading-[1.85] ${
+          className={`w-full min-h-[440px] sm:min-h-[500px] bg-transparent px-5 py-4 ${fontClass} font-bold leading-[1.85] ${
             isRtl ? 'text-right' : 'text-left'
           } focus:outline-none resize-y`}
         />
@@ -363,6 +449,145 @@ export function WhiteboardView() {
             drawEnabled ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
           }`}
         />
+
+        {/* Floating Movable / Resizable / Minimizable Arabi-Malayalam Keyboard Overlay */}
+        {language === 'arabiMalayalam' && showKeyboard && (
+          <div
+            ref={floatingKbRef}
+            style={
+              kbPos
+                ? {
+                    left: `${kbPos.x}px`,
+                    top: `${kbPos.y}px`,
+                    width: kbMinimized
+                      ? '226px'
+                      : `${kbWidthOverride ?? presetWidthPx}px`,
+                    maxWidth: 'calc(100% - 16px)',
+                  }
+                : {
+                    left: '50%',
+                    bottom: '10px',
+                    transform: 'translateX(-50%)',
+                    width: kbMinimized
+                      ? '226px'
+                      : `${kbWidthOverride ?? presetWidthPx}px`,
+                    maxWidth: 'calc(100% - 16px)',
+                  }
+            }
+            className="absolute z-20 rounded-2xl border border-amber-500/45 bg-[var(--bg-elevated)]/95 backdrop-blur-md shadow-xl overflow-hidden max-h-[calc(100%-16px)] flex flex-col"
+          >
+            {/* Draggable Header Bar */}
+            <div className="flex items-center justify-between gap-1.5 border-b border-[var(--border-color)] bg-emerald-600/10 px-2 py-1">
+              <div
+                onPointerDown={(e) => startKbDrag(e, 'move')}
+                onPointerMove={moveKbDrag}
+                onPointerUp={endKbDrag}
+                onPointerCancel={endKbDrag}
+                className="flex-1 min-w-0 flex items-center gap-1.5 cursor-grab active:cursor-grabbing select-none touch-none py-0.5"
+                title="Drag to move keyboard"
+              >
+                <GripHorizontal className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                <span className="font-arabi-malayalam text-sm font-bold text-[var(--emerald-primary)] shrink-0">
+                  عربي-مل
+                </span>
+                {!kbMinimized && (
+                  <span className="text-[10px] font-bold text-[var(--text-muted)] truncate">
+                    Drag
+                  </span>
+                )}
+              </div>
+
+              {!kbMinimized && (
+                <>
+                  <div className="flex items-center gap-0.5">
+                    {(['S', 'M', 'L'] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => {
+                          setKbSize(sz);
+                          setKbWidthOverride(null);
+                        }}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer transition ${
+                          kbSize === sz && kbWidthOverride === null
+                            ? 'bg-[var(--emerald-primary)] text-white'
+                            : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleBackspace}
+                    title="Backspace"
+                    aria-label="Backspace"
+                    className="w-7 h-7 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 flex items-center justify-center text-rose-700 dark:text-rose-300 cursor-pointer"
+                  >
+                    <Delete className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setKbMinimized((v) => !v)}
+                title={kbMinimized ? 'Expand keyboard' : 'Minimize keyboard'}
+                aria-label={kbMinimized ? 'Expand keyboard' : 'Minimize keyboard'}
+                className="w-7 h-7 rounded-lg hover:bg-[var(--bg-card)] flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
+              >
+                {kbMinimized ? (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowKeyboard(false);
+                  setKbMinimized(false);
+                }}
+                title={t.arabiMalayalamHideKeyboard}
+                aria-label={t.arabiMalayalamHideKeyboard}
+                className="w-7 h-7 rounded-lg hover:bg-[var(--bg-card)] flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {!kbMinimized && (
+              <div className="overflow-y-auto p-1.5 space-y-1">
+                <ArabiMalayalamKeyboard
+                  compact={kbSize !== 'L'}
+                  hideHeader
+                  onTapDiacritic={handleKeyDiacritic}
+                  onTapText={handleKeyText}
+                  onBackspace={handleBackspace}
+                  onSpace={() => handleKeyText(' ')}
+                  onEnter={() => handleKeyText('\n')}
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => startKbDrag(e, 'resize')}
+                    onPointerMove={moveKbDrag}
+                    onPointerUp={endKbDrag}
+                    onPointerCancel={endKbDrag}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-ew-resize select-none touch-none"
+                    title="Drag to resize width"
+                  >
+                    <span>Resize</span>
+                    <Maximize2 className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Board Actions */}
@@ -419,38 +644,29 @@ export function WhiteboardView() {
           <Trash2 className="w-4 h-4" />
           <span>{t.arabiMalayalamClearBtn}</span>
         </button>
-      </div>
 
-      {/* Synchronized Arabi-Malayalam Two-Layer Keyboard inside Whiteboard */}
-      {language === 'arabiMalayalam' && (
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-extrabold text-[var(--text-primary)]">
-              <Keyboard className="w-4 h-4 text-[var(--emerald-primary)]" />
-              <span>{t.arabiMalayalamKeyboardTitle}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowKeyboard((v) => !v)}
-              className="text-xs font-bold text-[var(--emerald-primary)] hover:underline cursor-pointer"
-            >
+        {language === 'arabiMalayalam' && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowKeyboard((v) => !v);
+              setKbMinimized(false);
+            }}
+            className={`min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer ${
+              showKeyboard
+                ? 'border-emerald-600/45 bg-emerald-500/12 text-[var(--emerald-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+            }`}
+          >
+            <Keyboard className="w-4 h-4" />
+            <span>
               {showKeyboard
                 ? t.arabiMalayalamHideKeyboard
                 : t.arabiMalayalamShowKeyboard}
-            </button>
-          </div>
-
-          {showKeyboard && (
-            <ArabiMalayalamKeyboard
-              onTapDiacritic={handleKeyDiacritic}
-              onTapText={handleKeyText}
-              onBackspace={handleBackspace}
-              onSpace={() => handleKeyText(' ')}
-              onEnter={() => handleKeyText('\n')}
-            />
-          )}
-        </div>
-      )}
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

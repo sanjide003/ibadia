@@ -24,10 +24,7 @@ class ArabiMalayalamScreen extends ConsumerStatefulWidget {
 class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
   final TextEditingController _studioCtrl = TextEditingController();
 
-  bool _useArabicIndicDigits = true;
-  bool _useArabicFa = false;
   bool _isExportingPng = false;
-  double _outputFontSize = 24.0;
   String _currentOutput = '';
 
   @override
@@ -182,6 +179,7 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final t = ref.watch(stringsProvider);
+    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSepia = settings.themeMode == 'sepia';
     final Color cardBg = isDark
@@ -204,65 +202,53 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 2),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  FilterChip(
-                    selected: _useArabicIndicDigits,
-                    label: Text(t.arabiMalayalamDigitsToggle),
-                    onSelected: (v) =>
-                        setState(() => _useArabicIndicDigits = v),
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    selected: _useArabicFa,
-                    label: Text(t.arabiMalayalamFaToggle),
-                    onSelected: (v) => setState(() => _useArabicFa = v),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: cardBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Smaller',
-                          onPressed: _outputFontSize > 18
-                              ? () => setState(() => _outputFontSize -= 2)
-                              : null,
-                          icon: const Icon(Icons.remove_rounded, size: 17),
-                        ),
-                        Text(
-                          '${_outputFontSize.toInt()}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Larger',
-                          onPressed: _outputFontSize < 44
-                              ? () => setState(() => _outputFontSize += 2)
-                              : null,
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _CompactTopActionIcon(
+                  icon: Icons.draw_rounded,
+                  tooltip: t.arabiMalayalamSendWhiteboard,
+                  enabled: hasOutput,
+                  highlighted: true,
+                  cardBg: cardBg,
+                  cardBorder: cardBorder,
+                  cs: cs,
+                  onTap: _sendToWhiteboard,
+                ),
+                const SizedBox(width: 6),
+                _CompactTopActionIcon(
+                  icon: Icons.image_rounded,
+                  tooltip: t.whiteboardSavePng,
+                  enabled: hasOutput && !_isExportingPng,
+                  cardBg: cardBg,
+                  cardBorder: cardBorder,
+                  cs: cs,
+                  onTap: () => _exportPng(t, share: false),
+                ),
+                const SizedBox(width: 6),
+                _CompactTopActionIcon(
+                  icon: Icons.share_rounded,
+                  tooltip: t.whiteboardSharePng,
+                  enabled: hasOutput && !_isExportingPng,
+                  cardBg: cardBg,
+                  cardBorder: cardBorder,
+                  cs: cs,
+                  onTap: () => _exportPng(t, share: true),
+                ),
+                const SizedBox(width: 6),
+                _CompactTopActionIcon(
+                  icon: Icons.ios_share_rounded,
+                  tooltip: t.share,
+                  enabled: hasOutput,
+                  cardBg: cardBg,
+                  cardBorder: cardBorder,
+                  cs: cs,
+                  onTap: () => _shareText(t),
+                ),
+              ],
             ),
           ),
-
           Expanded(
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -270,61 +256,78 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
               ),
               child: ArabiMalayalamStudioTab(
                 externalController: _studioCtrl,
-                useFa: _useArabicFa,
-                arabicDigits: _useArabicIndicDigits,
-                outputFontSize: _outputFontSize,
+                useFa: false,
+                arabicDigits: true,
+                outputFontSize: 24.0,
                 onTextChanged: (value) {
-                  if (_currentOutput.isEmpty != value.isEmpty ||
-                      _currentOutput != value) {
-                    setState(() => _currentOutput = value);
+                  final bool hadOutput = _currentOutput.trim().isNotEmpty;
+                  final bool nowHasOutput = value.trim().isNotEmpty;
+                  _currentOutput = value;
+                  if (hadOutput != nowHasOutput) {
+                    setState(() {});
                   }
                 },
               ),
             ),
           ),
-
-          Container(
-            padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 10),
-            decoration: BoxDecoration(
-              color: cardBg,
-              border: Border(top: BorderSide(color: cardBorder)),
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: hasOutput ? _sendToWhiteboard : null,
-                    icon: const Icon(Icons.draw_rounded, size: 17),
-                    label: Text(t.arabiMalayalamSendWhiteboard),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: hasOutput && !_isExportingPng
-                        ? () => _exportPng(t, share: false)
-                        : null,
-                    icon: const Icon(Icons.image_rounded, size: 17),
-                    label: Text(t.whiteboardSavePng),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: hasOutput && !_isExportingPng
-                        ? () => _exportPng(t, share: true)
-                        : null,
-                    icon: const Icon(Icons.share_rounded, size: 17),
-                    label: Text(t.whiteboardSharePng),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: hasOutput ? () => _shareText(t) : null,
-                    icon: const Icon(Icons.ios_share_rounded, size: 17),
-                    label: Text(t.share),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+class _CompactTopActionIcon extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final bool highlighted;
+  final Color cardBg;
+  final Color cardBorder;
+  final ColorScheme cs;
+  final VoidCallback onTap;
+
+  const _CompactTopActionIcon({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    this.highlighted = false,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.cs,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg = highlighted && enabled
+        ? cs.primary.withValues(alpha: 0.14)
+        : cardBg;
+    final Color border = highlighted && enabled
+        ? cs.primary.withValues(alpha: 0.45)
+        : cardBorder;
+    final Color fg = enabled
+        ? (highlighted ? cs.primary : cs.onSurface)
+        : cs.onSurfaceVariant.withValues(alpha: 0.35);
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: enabled ? onTap : null,
+          child: Container(
+            width: 38,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border),
+            ),
+            child: Icon(icon, size: 18, color: fg),
+          ),
+        ),
       ),
     );
   }

@@ -17,9 +17,7 @@ import {
   Image as ImageIcon,
   Keyboard as KeyboardIcon,
   Languages,
-  Minus,
   PenTool,
-  Plus,
   Share2,
   Sparkles,
   Target,
@@ -36,6 +34,10 @@ import {
 } from '@/lib/arabiMalayalamEngine';
 
 type StudioMode = 0 | 1 | 2; // 0: Manglish, 1: Malayalam, 2: Keyboard
+
+const USE_ARABIC_INDIC_DIGITS = true;
+const USE_ARABIC_FA = false;
+const OUTPUT_FONT_SIZE = 26;
 
 function joinSplitDraft(
   before: string,
@@ -78,9 +80,6 @@ export function ArabiMalayalamView() {
   const [activeConvertedInsert, setActiveConvertedInsert] = useState('');
   const [showTypingGuide, setShowTypingGuide] = useState(false);
 
-  const [useArabicIndicDigits, setUseArabicIndicDigits] = useState(true);
-  const [useArabicFa, setUseArabicFa] = useState(false);
-  const [outputFontSize, setOutputFontSize] = useState(26);
   const [copied, setCopied] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
 
@@ -97,8 +96,6 @@ export function ArabiMalayalamView() {
       if (el && modeIndex === 2) {
         el.focus();
         el.setSelectionRange(clamped, clamped);
-      } else if (el) {
-        el.setSelectionRange(clamped, clamped);
       }
     });
   };
@@ -106,14 +103,12 @@ export function ArabiMalayalamView() {
   const applyManglish = (
     value: string,
     beforeAnchor = anchorBefore,
-    afterAnchor = anchorAfter,
-    fa = useArabicFa,
-    digits = useArabicIndicDigits
+    afterAnchor = anchorAfter
   ) => {
     const ml = manglishToMalayalam(value);
     const arabi = transliterateMalayalamToArabiMalayalam(ml, {
-      useArabicFa: fa,
-      useArabicIndicDigits: digits,
+      useArabicFa: USE_ARABIC_FA,
+      useArabicIndicDigits: USE_ARABIC_INDIC_DIGITS,
     });
     const joined = joinSplitDraft(beforeAnchor, arabi, afterAnchor);
     setManglishInput(value);
@@ -125,51 +120,17 @@ export function ArabiMalayalamView() {
   const applyMalayalam = (
     value: string,
     beforeAnchor = anchorBefore,
-    afterAnchor = anchorAfter,
-    fa = useArabicFa,
-    digits = useArabicIndicDigits
+    afterAnchor = anchorAfter
   ) => {
     const arabi = transliterateMalayalamToArabiMalayalam(value, {
-      useArabicFa: fa,
-      useArabicIndicDigits: digits,
+      useArabicFa: USE_ARABIC_FA,
+      useArabicIndicDigits: USE_ARABIC_INDIC_DIGITS,
     });
     const joined = joinSplitDraft(beforeAnchor, arabi, afterAnchor);
     setMalayalamInput(value);
     setMalayalamPreview('');
     setActiveConvertedInsert(arabi);
     setOutputWithCaret(joined.text, joined.caret);
-  };
-
-  const handleToggleDigits = () => {
-    const next = !useArabicIndicDigits;
-    setUseArabicIndicDigits(next);
-    if (modeIndex === 0 && manglishInput) {
-      applyManglish(manglishInput, anchorBefore, anchorAfter, useArabicFa, next);
-    } else if (modeIndex === 1 && malayalamInput) {
-      applyMalayalam(malayalamInput, anchorBefore, anchorAfter, useArabicFa, next);
-    }
-  };
-
-  const handleToggleFa = () => {
-    const next = !useArabicFa;
-    setUseArabicFa(next);
-    if (modeIndex === 0 && manglishInput) {
-      applyManglish(
-        manglishInput,
-        anchorBefore,
-        anchorAfter,
-        next,
-        useArabicIndicDigits
-      );
-    } else if (modeIndex === 1 && malayalamInput) {
-      applyMalayalam(
-        malayalamInput,
-        anchorBefore,
-        anchorAfter,
-        next,
-        useArabicIndicDigits
-      );
-    }
   };
 
   const handleOutputClickOrSelect = () => {
@@ -232,19 +193,10 @@ export function ArabiMalayalamView() {
     return getSuggestions({
       inputText: basis,
       modeIndex,
-      useArabicFa,
-      useArabicIndicDigits,
+      useArabicFa: USE_ARABIC_FA,
+      useArabicIndicDigits: USE_ARABIC_INDIC_DIGITS,
     });
-  }, [
-    modeIndex,
-    manglishInput,
-    malayalamInput,
-    anchorBefore,
-    arabiText,
-    caretPos,
-    useArabicFa,
-    useArabicIndicDigits,
-  ]);
+  }, [modeIndex, manglishInput, malayalamInput, anchorBefore, arabiText, caretPos]);
 
   const handleSelectSuggestion = (item: SuggestionItem) => {
     if (modeIndex === 0) {
@@ -576,99 +528,51 @@ export function ArabiMalayalamView() {
 
   return (
     <div className="mx-auto max-w-6xl px-3 sm:px-4 pb-28 space-y-3">
-      {/* Top Options, Font Stepper & Ibadia Export Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleToggleDigits}
-            className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-              useArabicIndicDigits
-                ? 'border-emerald-600 bg-emerald-600/12 text-[var(--emerald-primary)]'
-                : 'border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-            }`}
-          >
-            {t.arabiMalayalamDigitsToggle}
-          </button>
+      {/* Top Compact Icon-Only Export Actions */}
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          disabled={!hasOutput}
+          onClick={() => openWhiteboardWithText(arabiText)}
+          title={t.arabiMalayalamSendWhiteboard}
+          aria-label={t.arabiMalayalamSendWhiteboard}
+          className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-emerald-600/35 bg-emerald-500/12 text-[var(--emerald-primary)] hover:bg-emerald-500/20 disabled:opacity-35 cursor-pointer transition"
+        >
+          <PenTool className="w-4 h-4" />
+        </button>
 
-          <button
-            type="button"
-            onClick={handleToggleFa}
-            className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-              useArabicFa
-                ? 'border-emerald-600 bg-emerald-600/12 text-[var(--emerald-primary)]'
-                : 'border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-            }`}
-          >
-            {t.arabiMalayalamFaToggle}
-          </button>
+        <button
+          type="button"
+          disabled={!hasOutput || exportingPng}
+          onClick={() => handleExportPng(false)}
+          title={t.arabiMalayalamSavePng}
+          aria-label={t.arabiMalayalamSavePng}
+          className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-35 cursor-pointer transition"
+        >
+          <Download className="w-4 h-4" />
+        </button>
 
-          <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-1 py-0.5">
-            <button
-              type="button"
-              onClick={() => setOutputFontSize((s) => Math.max(18, s - 2))}
-              disabled={outputFontSize <= 18}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 hover:bg-[var(--bg-card)] cursor-pointer"
-              aria-label="Decrease font size"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-            <span className="px-2 text-xs font-extrabold tabular-nums">
-              {outputFontSize}px
-            </span>
-            <button
-              type="button"
-              onClick={() => setOutputFontSize((s) => Math.min(44, s + 2))}
-              disabled={outputFontSize >= 44}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-primary)] disabled:opacity-35 hover:bg-[var(--bg-card)] cursor-pointer"
-              aria-label="Increase font size"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          disabled={!hasOutput || exportingPng}
+          onClick={() => handleExportPng(true)}
+          title={t.arabiMalayalamSharePng}
+          aria-label={t.arabiMalayalamSharePng}
+          className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-35 cursor-pointer transition"
+        >
+          <ImageIcon className="w-4 h-4" />
+        </button>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!hasOutput}
-            onClick={() => openWhiteboardWithText(arabiText)}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-[var(--emerald-primary)] hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            <span>{t.arabiMalayalamSendWhiteboard}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasOutput || exportingPng}
-            onClick={() => handleExportPng(false)}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t.arabiMalayalamSavePng}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasOutput || exportingPng}
-            onClick={() => handleExportPng(true)}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 cursor-pointer"
-          >
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>{t.arabiMalayalamSharePng}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!hasOutput}
-            onClick={handleShareText}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>{t.arabiMalayalamShareText}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!hasOutput}
+          onClick={handleShareText}
+          title={t.arabiMalayalamShareText}
+          aria-label={t.arabiMalayalamShareText}
+          className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] disabled:opacity-35 cursor-pointer transition"
+        >
+          <Share2 className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Studio Responsive Grid: Wide (5:7 Split) / Compact (Stacked) */}
@@ -723,7 +627,7 @@ export function ArabiMalayalamView() {
                 }
               }}
               placeholder="അറബി-മലയാളം ഇവിടെ കാണാം..."
-              style={{ fontSize: `${outputFontSize}px` }}
+              style={{ fontSize: `${OUTPUT_FONT_SIZE}px` }}
               className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2.5 font-arabi-malayalam font-bold leading-[1.5] text-right text-[var(--text-primary)] placeholder:text-base placeholder:font-sans placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-600/30 resize-y"
             />
 
@@ -754,13 +658,13 @@ export function ArabiMalayalamView() {
               </div>
             )}
 
-            {/* Cursor Indicator & 4-Way RTL Arrow Navigation Bar */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px] font-bold text-[var(--text-muted)] tabular-nums">
+            {/* Cursor Indicator & Centered 4-Way RTL Arrow Navigation Bar */}
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-0.5">
+              <span className="text-[11px] font-bold text-[var(--text-muted)] tabular-nums truncate">
                 Cursor {caretPos}/{arabiText.length}
               </span>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 justify-self-center">
                 <button
                   type="button"
                   onClick={() => moveCursor(1, 0)}
@@ -794,6 +698,8 @@ export function ArabiMalayalamView() {
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
+
+              <div />
             </div>
           </section>
 

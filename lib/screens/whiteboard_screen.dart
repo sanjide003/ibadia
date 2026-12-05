@@ -237,7 +237,10 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   bool _darkBoard = false;
   bool _showGrid = true;
   bool _showHarakatPad = false;
-  bool _keypadExpanded = false;
+  Offset? _floatingKbOffset;
+  int _floatingKbSizeLevel = 1; // 0 = S, 1 = M, 2 = L
+  double _floatingKbWidthDelta = 0.0;
+  bool _floatingKbMinimized = false;
   int _cursorClusterIndex = 0;
 
   List<_BoardStroke> _strokes = const [];
@@ -614,11 +617,12 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _lastConversionTarget = null;
       if (lang == WhiteboardLanguage.arabiMalayalam) {
         _showHarakatPad = true;
+        _floatingKbMinimized = false;
       } else if (lang == WhiteboardLanguage.arabic) {
-        _keypadExpanded = false;
+        _floatingKbMinimized = false;
       } else {
         _showHarakatPad = false;
-        _keypadExpanded = false;
+        _floatingKbMinimized = false;
       }
     });
     unawaited(_refreshModelStatus(lang));
@@ -3123,16 +3127,13 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                     isNumberedActive: isNumberedActive,
                     isBulletActive: isBulletActive,
                   ),
-                if (_showHarakatPad && _language.isRtl)
+                if (_showHarakatPad && _language == WhiteboardLanguage.arabic)
                   WhiteboardHarakatKeypad(
                     strings: t,
                     language: _language,
-                    isExpanded: _keypadExpanded,
                     isDarkUi: isDarkUi,
                     activeLineText: _activeKeypadLineText,
                     cursorClusterIndex: _cursorClusterIndex,
-                    onToggleExpand: () =>
-                        setState(() => _keypadExpanded = !_keypadExpanded),
                     onSelectCluster: (idx) =>
                         setState(() => _cursorClusterIndex = idx),
                     onTapHarakat: _onKeypadTapHarakat,
@@ -3143,15 +3144,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                     onBackspace: _onKeypadBackspace,
                     onClose: () => setState(() {
                       _showHarakatPad = false;
-                      _keypadExpanded = false;
                     }),
                     arabicStyle: (sz, col) =>
                         _textStyleFor(WhiteboardLanguage.arabic, sz, col),
-                    arabiMalayalamStyle: (sz, col) => _textStyleFor(
-                      WhiteboardLanguage.arabiMalayalam,
-                      sz,
-                      col,
-                    ),
                   ),
                 Expanded(
                   child: LayoutBuilder(
@@ -3550,6 +3545,52 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                                     ),
                                   ),
                                 ),
+                              ),
+                            ),
+
+                          // 6. Floating Movable/Resizable/Minimizable Arabi-Malayalam Keyboard
+                          if (_showHarakatPad &&
+                              _language == WhiteboardLanguage.arabiMalayalam)
+                            WhiteboardArabiMalayalamFloatingKeyboard(
+                              strings: t,
+                              isDarkUi: isDarkUi,
+                              activeLineText: _activeKeypadLineText,
+                              cursorClusterIndex: _cursorClusterIndex,
+                              boardSize: _viewportSize,
+                              offset: _floatingKbOffset,
+                              sizeLevel: _floatingKbSizeLevel,
+                              customWidthDelta: _floatingKbWidthDelta,
+                              isMinimized: _floatingKbMinimized,
+                              onOffsetChanged: (next) =>
+                                  setState(() => _floatingKbOffset = next),
+                              onSizeLevelChanged: (lvl) => setState(() {
+                                _floatingKbSizeLevel = lvl;
+                                _floatingKbWidthDelta = 0.0;
+                              }),
+                              onWidthDeltaChanged: (delta) =>
+                                  setState(() => _floatingKbWidthDelta = delta),
+                              onToggleMinimize: () => setState(
+                                () => _floatingKbMinimized =
+                                    !_floatingKbMinimized,
+                              ),
+                              onSelectCluster: (idx) =>
+                                  setState(() => _cursorClusterIndex = idx),
+                              onTapHarakat: _onKeypadTapHarakat,
+                              onTapLetter: _onKeypadTapLetter,
+                              onClearClusterHarakat:
+                                  _onKeypadClearClusterHarakat,
+                              onMovePrevCluster: () => _moveClusterCursor(-1),
+                              onMoveNextCluster: () => _moveClusterCursor(1),
+                              onBackspace: _onKeypadBackspace,
+                              onEnter: _pressEnter,
+                              onClose: () => setState(() {
+                                _showHarakatPad = false;
+                                _floatingKbMinimized = false;
+                              }),
+                              arabiMalayalamStyle: (sz, col) => _textStyleFor(
+                                WhiteboardLanguage.arabiMalayalam,
+                                sz,
+                                col,
                               ),
                             ),
                         ],

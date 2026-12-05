@@ -49,6 +49,9 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
 
   final ScrollController _outputScrollCtrl = ScrollController();
   final GlobalKey _outputKey = GlobalKey();
+  final GlobalKey _outputFieldKey = GlobalKey();
+  final GlobalKey _manglishFieldKey = GlobalKey();
+  final GlobalKey _mlFieldKey = GlobalKey();
 
   late final AnimationController _caretAnim;
 
@@ -598,13 +601,17 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
                 children: [
                   Expanded(
                     flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        outputCard,
-                        const SizedBox(height: 10),
-                        suggestionsBar,
-                      ],
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.manual,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          outputCard,
+                          const SizedBox(height: 10),
+                          suggestionsBar,
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -615,7 +622,13 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
                       children: [
                         modeSegment,
                         const SizedBox(height: 10),
-                        Expanded(child: activePanel),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.manual,
+                            child: activePanel,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -623,34 +636,20 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
               );
             }
 
-            if (constraints.maxHeight < 480) {
-              return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    outputCard,
-                    const SizedBox(height: 8),
-                    suggestionsBar,
-                    const SizedBox(height: 8),
-                    modeSegment,
-                    const SizedBox(height: 8),
-                    activePanel,
-                  ],
-                ),
-              );
-            }
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                outputCard,
-                const SizedBox(height: 8),
-                suggestionsBar,
-                const SizedBox(height: 8),
-                modeSegment,
-                const SizedBox(height: 8),
-                Expanded(child: activePanel),
-              ],
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  outputCard,
+                  const SizedBox(height: 8),
+                  suggestionsBar,
+                  const SizedBox(height: 8),
+                  modeSegment,
+                  const SizedBox(height: 8),
+                  activePanel,
+                ],
+              ),
             );
           },
         ),
@@ -746,6 +745,7 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
                 Directionality(
                   textDirection: TextDirection.rtl,
                   child: TextField(
+                    key: _outputFieldKey,
                     controller: _outputCtrl,
                     focusNode: _arabiFocusNode,
                     scrollController: _outputScrollCtrl,
@@ -815,47 +815,56 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(
-                'Cursor $pos/${text.length}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Expanded(
+                child: Text(
+                  'Cursor $pos/${text.length}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              const Spacer(),
-              _buildArrowButton(
-                icon: Icons.arrow_back_rounded,
-                tooltip: 'Forward (RTL ←)',
-                cs: cs,
-                isDark: isDark,
-                onTap: () => _moveCursor(1, 0),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildArrowButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Forward (RTL ←)',
+                    cs: cs,
+                    isDark: isDark,
+                    onTap: () => _moveCursor(1, 0),
+                  ),
+                  const SizedBox(width: 4),
+                  _buildArrowButton(
+                    icon: Icons.arrow_upward_rounded,
+                    tooltip: 'Previous line',
+                    cs: cs,
+                    isDark: isDark,
+                    onTap: () => _moveCursor(0, -1),
+                  ),
+                  const SizedBox(width: 4),
+                  _buildArrowButton(
+                    icon: Icons.arrow_downward_rounded,
+                    tooltip: 'Next line',
+                    cs: cs,
+                    isDark: isDark,
+                    onTap: () => _moveCursor(0, 1),
+                  ),
+                  const SizedBox(width: 4),
+                  _buildArrowButton(
+                    icon: Icons.arrow_forward_rounded,
+                    tooltip: 'Back (RTL →)',
+                    cs: cs,
+                    isDark: isDark,
+                    onTap: () => _moveCursor(-1, 0),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              _buildArrowButton(
-                icon: Icons.arrow_upward_rounded,
-                tooltip: 'Previous line',
-                cs: cs,
-                isDark: isDark,
-                onTap: () => _moveCursor(0, -1),
-              ),
-              const SizedBox(width: 4),
-              _buildArrowButton(
-                icon: Icons.arrow_downward_rounded,
-                tooltip: 'Next line',
-                cs: cs,
-                isDark: isDark,
-                onTap: () => _moveCursor(0, 1),
-              ),
-              const SizedBox(width: 4),
-              _buildArrowButton(
-                icon: Icons.arrow_forward_rounded,
-                tooltip: 'Back (RTL →)',
-                cs: cs,
-                isDark: isDark,
-                onTap: () => _moveCursor(-1, 0),
-              ),
+              const Expanded(child: SizedBox()),
             ],
           ),
         ],
@@ -1097,14 +1106,12 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
     if (_tabIndex == 1) {
       return _buildMalayalamPanel(cs, isDark);
     }
-    return SingleChildScrollView(
-      child: ArabiKeyboard(
-        isDarkUi: isDark,
-        onKey: _handleKeyboardKey,
-        onBackspace: _handleKeyboardBackspace,
-        onSpace: () => _handleKeyboardKey(' '),
-        onReturn: () => _handleKeyboardKey('\n'),
-      ),
+    return ArabiKeyboard(
+      isDarkUi: isDark,
+      onKey: _handleKeyboardKey,
+      onBackspace: _handleKeyboardBackspace,
+      onSpace: () => _handleKeyboardKey(' '),
+      onReturn: () => _handleKeyboardKey('\n'),
     );
   }
 
@@ -1114,42 +1121,43 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
         ? cs.outlineVariant.withValues(alpha: 0.45)
         : const Color(0xFFDDE8E1);
 
-    return SingleChildScrollView(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _manglishCtrl,
-              focusNode: _manglishFocus,
-              minLines: 2,
-              maxLines: 5,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(fontSize: 15.5, color: cs.onSurface, height: 1.45),
-              decoration: InputDecoration(
-                hintText: 'Type Manglish (e.g. assalamu alaikum, ente keralam)...',
-                hintStyle: TextStyle(
-                  fontSize: 13.5,
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: border),
-                ),
-                contentPadding: const EdgeInsets.all(12),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: _manglishFieldKey,
+            controller: _manglishCtrl,
+            focusNode: _manglishFocus,
+            minLines: 2,
+            maxLines: 5,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(fontSize: 15.5, color: cs.onSurface, height: 1.45),
+            decoration: InputDecoration(
+              hintText: 'Type Manglish (e.g. assalamu alaikum, ente keralam)...',
+              hintStyle: TextStyle(
+                fontSize: 13.5,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.7),
               ),
-              onChanged: _handleManglishChanged,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: border),
+              ),
+              contentPadding: const EdgeInsets.all(12),
             ),
+            onChanged: _handleManglishChanged,
+          ),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
@@ -1268,7 +1276,6 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -1278,53 +1285,53 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
         ? cs.outlineVariant.withValues(alpha: 0.45)
         : const Color(0xFFDDE8E1);
 
-    return SingleChildScrollView(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Direct Malayalam Input',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: cs.primary,
-              ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Direct Malayalam Input',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: cs.primary,
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _mlCtrl,
-              focusNode: _mlFocus,
-              minLines: 4,
-              maxLines: 8,
-              textDirection: TextDirection.ltr,
-              style: _mlStyle(16, cs.onSurface),
-              decoration: InputDecoration(
-                hintText: 'മലയാളം നേരിട്ട് ടൈപ്പ് ചെയ്യുകയോ പേസ്റ്റ് ചെയ്യുകയോ ചെയ്യുക...',
-                hintStyle: _mlStyle(
-                  14,
-                  cs.onSurfaceVariant.withValues(alpha: 0.65),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: border),
-                ),
-                contentPadding: const EdgeInsets.all(12),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: _mlFieldKey,
+            controller: _mlCtrl,
+            focusNode: _mlFocus,
+            minLines: 4,
+            maxLines: 8,
+            textDirection: TextDirection.ltr,
+            style: _mlStyle(16, cs.onSurface),
+            decoration: InputDecoration(
+              hintText: 'മലയാളം നേരിട്ട് ടൈപ്പ് ചെയ്യുകയോ പേസ്റ്റ് ചെയ്യുകയോ ചെയ്യുക...',
+              hintStyle: _mlStyle(
+                14,
+                cs.onSurfaceVariant.withValues(alpha: 0.65),
               ),
-              onChanged: _handleMalayalamChanged,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: border),
+              ),
+              contentPadding: const EdgeInsets.all(12),
             ),
-          ],
-        ),
+            onChanged: _handleMalayalamChanged,
+          ),
+        ],
       ),
     );
   }

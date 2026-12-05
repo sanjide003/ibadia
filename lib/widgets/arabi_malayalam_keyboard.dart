@@ -12,6 +12,10 @@ class ArabiKeyboard extends StatefulWidget {
   final VoidCallback onSpace;
   final VoidCallback onReturn;
   final bool? isDarkUi;
+  final double keyHeight;
+  final double glyphFontSize;
+  final double hintFontSize;
+  final bool showHeader;
 
   const ArabiKeyboard({
     super.key,
@@ -20,6 +24,10 @@ class ArabiKeyboard extends StatefulWidget {
     required this.onSpace,
     required this.onReturn,
     this.isDarkUi,
+    this.keyHeight = 45.0,
+    this.glyphFontSize = 19.0,
+    this.hintFontSize = 9.5,
+    this.showHeader = true,
   });
 
   @override
@@ -46,7 +54,7 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
 
   TextStyle _hintStyle(Color color) {
     return GoogleFonts.notoSansMalayalam(
-      fontSize: 9.5,
+      fontSize: widget.hintFontSize,
       fontWeight: FontWeight.w600,
       height: 1.1,
       color: color,
@@ -70,47 +78,57 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
         ? ArabiMalayalamEngine.numericSymbolRows
         : ArabiMalayalamEngine.studioKeyboardRows;
 
+    final double utilityHeight =
+        widget.keyHeight < 38 ? 36.0 : 44.0;
+    final double rowGap = widget.keyHeight < 38 ? 3.0 : 4.0;
+
     return Container(
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: panelBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: panelBorder, width: 1),
-      ),
-      padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+      decoration: widget.showHeader
+          ? BoxDecoration(
+              color: panelBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: panelBorder, width: 1),
+            )
+          : null,
+      padding: widget.showHeader
+          ? const EdgeInsets.fromLTRB(6, 8, 6, 8)
+          : const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  _symbolsLayer ? '١٢٣ / Symbols' : 'عربي-مل · 70 Keys',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                    letterSpacing: 0.2,
+          if (widget.showHeader) ...[
+            Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    _symbolsLayer ? '١٢٣ / Symbols' : 'عربي-مل · 70 Keys',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                      letterSpacing: 0.2,
+                    ),
                   ),
                 ),
-              ),
-              const Spacer(),
-              _buildUtilityKey(
-                icon: Icons.backspace_outlined,
-                label: 'Backspace',
-                tooltip: 'Backspace',
-                bgColor: cs.error.withValues(alpha: isDark ? 0.18 : 0.10),
-                fgColor: cs.error,
-                borderColor: cs.error.withValues(alpha: 0.25),
-                height: 36,
-                horizontalPadding: 12,
-                onTap: widget.onBackspace,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
+                const Spacer(),
+                _buildUtilityKey(
+                  icon: Icons.backspace_outlined,
+                  label: 'Backspace',
+                  tooltip: 'Backspace',
+                  bgColor: cs.error.withValues(alpha: isDark ? 0.18 : 0.10),
+                  fgColor: cs.error,
+                  borderColor: cs.error.withValues(alpha: 0.25),
+                  height: 36,
+                  horizontalPadding: 12,
+                  onTap: widget.onBackspace,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
           Directionality(
             textDirection: _symbolsLayer ? TextDirection.ltr : TextDirection.rtl,
             child: Column(
@@ -120,7 +138,7 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                   Row(
                     children: [
                       for (int c = 0; c < rows[r].length; c++) ...[
-                        if (c > 0) const SizedBox(width: 3),
+                        if (c > 0) const SizedBox(width: 2.5),
                         Expanded(
                           child: _buildKeycap(
                             keyDef: rows[r][c],
@@ -132,12 +150,12 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                       ],
                     ],
                   ),
-                  if (r < rows.length - 1) const SizedBox(height: 4),
+                  if (r < rows.length - 1) SizedBox(height: rowGap),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 7),
+          SizedBox(height: widget.keyHeight < 38 ? 5 : 7),
           Directionality(
             textDirection: TextDirection.ltr,
             child: Row(
@@ -150,8 +168,9 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                       : (isDark ? cs.surfaceContainerHighest : Colors.white),
                   fgColor: _symbolsLayer ? cs.onPrimary : cs.primary,
                   borderColor: _symbolsLayer ? cs.primary : panelBorder,
-                  minWidth: 56,
-                  height: 44,
+                  minWidth: widget.keyHeight < 38 ? 46 : 56,
+                  height: utilityHeight,
+                  horizontalPadding: widget.keyHeight < 38 ? 6 : 10,
                   onTap: () => setState(() => _symbolsLayer = !_symbolsLayer),
                 ),
                 const SizedBox(width: 4),
@@ -159,6 +178,8 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                   label: '،',
                   cs: cs,
                   isDark: isDark,
+                  height: utilityHeight,
+                  width: widget.keyHeight < 38 ? 32 : 40,
                   onTap: () => widget.onKey('،'),
                 ),
                 const SizedBox(width: 4),
@@ -170,7 +191,8 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                     bgColor: isDark ? cs.surfaceContainerHigh : Colors.white,
                     fgColor: cs.onSurface,
                     borderColor: panelBorder,
-                    height: 44,
+                    height: utilityHeight,
+                    horizontalPadding: 6,
                     onTap: widget.onSpace,
                   ),
                 ),
@@ -179,6 +201,8 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                   label: '.',
                   cs: cs,
                   isDark: isDark,
+                  height: utilityHeight,
+                  width: widget.keyHeight < 38 ? 32 : 40,
                   onTap: () => widget.onKey('.'),
                 ),
                 const SizedBox(width: 4),
@@ -186,18 +210,21 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                   label: '؟',
                   cs: cs,
                   isDark: isDark,
+                  height: utilityHeight,
+                  width: widget.keyHeight < 38 ? 32 : 40,
                   onTap: () => widget.onKey('؟'),
                 ),
                 const SizedBox(width: 4),
                 _buildUtilityKey(
                   icon: Icons.keyboard_return_rounded,
-                  label: 'Return',
+                  label: widget.keyHeight < 38 ? null : 'Return',
                   tooltip: 'New Line',
                   bgColor: cs.primary,
                   fgColor: cs.onPrimary,
                   borderColor: cs.primary,
-                  minWidth: 72,
-                  height: 44,
+                  minWidth: widget.keyHeight < 38 ? 42 : 72,
+                  height: utilityHeight,
+                  horizontalPadding: widget.keyHeight < 38 ? 8 : 10,
                   onTap: widget.onReturn,
                 ),
               ],
@@ -230,15 +257,15 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
 
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(8),
         onTap: () => widget.onKey(keyDef.value),
         child: Container(
-          height: 45,
-          padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 2),
+          height: widget.keyHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1.5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: border, width: 0.9),
           ),
           child: Column(
@@ -252,7 +279,7 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                     keyDef.label,
                     textDirection:
                         isSymbolLayer ? TextDirection.ltr : TextDirection.rtl,
-                    style: _arabicKeyStyle(19, fg),
+                    style: _arabicKeyStyle(widget.glyphFontSize, fg),
                   ),
                 ),
               ),
@@ -276,6 +303,8 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
     required String label,
     required ColorScheme cs,
     required bool isDark,
+    required double height,
+    required double width,
     required VoidCallback onTap,
   }) {
     final Color bg = isDark ? cs.surfaceContainerHigh : Colors.white;
@@ -290,8 +319,8 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          width: 40,
-          height: 44,
+          width: width,
+          height: height,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
@@ -299,7 +328,7 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
           ),
           child: Text(
             label,
-            style: _arabicKeyStyle(18, cs.onSurface),
+            style: _arabicKeyStyle(height < 38 ? 16 : 18, cs.onSurface),
           ),
         ),
       ),

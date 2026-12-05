@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/config/app_branding.dart';
@@ -5,17 +7,18 @@ import '../core/l10n/app_strings.dart';
 import '../services/arabi_malayalam_engine.dart';
 import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_types.dart';
+import 'arabi_malayalam_keyboard.dart';
 
-typedef _KeyDef = ({String label, String value, bool isCombining});
+typedef _KeyDef = ({String label, String value});
 
-class WhiteboardHarakatKeypad extends StatefulWidget {
+/// Compact top-docked Harakat editor strip used exclusively for pure Arabic
+/// mode on the Whiteboard.
+class WhiteboardHarakatKeypad extends StatelessWidget {
   final AppStrings strings;
   final WhiteboardLanguage language;
-  final bool isExpanded;
   final bool isDarkUi;
   final String activeLineText;
   final int cursorClusterIndex;
-  final VoidCallback onToggleExpand;
   final ValueChanged<int> onSelectCluster;
   final ValueChanged<String> onTapHarakat;
   final ValueChanged<String> onTapLetter;
@@ -25,17 +28,14 @@ class WhiteboardHarakatKeypad extends StatefulWidget {
   final VoidCallback onBackspace;
   final VoidCallback onClose;
   final TextStyle Function(double fontSize, Color color) arabicStyle;
-  final TextStyle Function(double fontSize, Color color) arabiMalayalamStyle;
 
   const WhiteboardHarakatKeypad({
     super.key,
     required this.strings,
     required this.language,
-    required this.isExpanded,
     required this.isDarkUi,
     required this.activeLineText,
     required this.cursorClusterIndex,
-    required this.onToggleExpand,
     required this.onSelectCluster,
     required this.onTapHarakat,
     required this.onTapLetter,
@@ -45,192 +45,34 @@ class WhiteboardHarakatKeypad extends StatefulWidget {
     required this.onBackspace,
     required this.onClose,
     required this.arabicStyle,
-    required this.arabiMalayalamStyle,
   });
 
   static const List<_KeyDef> _arabicHarakatKeys = [
-    (label: 'ـَ', value: ArabicHarakatHelper.fatha, isCombining: true),
-    (label: 'ـِ', value: ArabicHarakatHelper.kasra, isCombining: true),
-    (label: 'ـُ', value: ArabicHarakatHelper.damma, isCombining: true),
-    (label: 'ـْ', value: ArabicHarakatHelper.sukun, isCombining: true),
-    (label: 'ـّ', value: ArabicHarakatHelper.shadda, isCombining: true),
-    (label: 'ـً', value: ArabicHarakatHelper.fathatan, isCombining: true),
-    (label: 'ـٍ', value: ArabicHarakatHelper.kasratan, isCombining: true),
-    (label: 'ـٌ', value: ArabicHarakatHelper.dammatan, isCombining: true),
-    (label: 'ـۡ', value: ArabicHarakatHelper.quranSukun, isCombining: true),
-    (label: 'ـٰ', value: ArabicHarakatHelper.superscriptAlif, isCombining: true),
-    (label: 'ـٓ', value: ArabicHarakatHelper.maddah, isCombining: true),
-    (label: 'ـٔ', value: ArabicHarakatHelper.hamzaAbove, isCombining: true),
-    (label: 'ـٕ', value: ArabicHarakatHelper.hamzaBelow, isCombining: true),
-  ];
-
-  static const List<_KeyDef> _compactArabiMalHarakatKeys = [
-    ..._arabicHarakatKeys,
-    (label: 'ـٚ', value: ArabicHarakatHelper.smallVAbove, isCombining: true),
-    (
-      label: 'ـٛ',
-      value: ArabicHarakatHelper.invertedSmallVAbove,
-      isCombining: true,
-    ),
-    (label: 'ـٗ', value: ArabicHarakatHelper.invertedDamma, isCombining: true),
-    (label: 'ـ٘', value: ArabicHarakatHelper.noonGhunnaMark, isCombining: true),
-    (
-      label: 'ـࣣ',
-      value: ArabicHarakatHelper.subscriptAlifArabiMal,
-      isCombining: true,
-    ),
-  ];
-
-  static const List<String> _compactArabiMalExtraLetters = [
-    'پ',
-    'پھ',
-    'چ',
-    'چھ',
-    'ج',
-    'جھ',
-    'ڿ',
-    'ڇ',
-    'گ',
-    'گھ',
-    'ک',
-    'کھ',
-    'ڊ',
-    'ڊھ',
-    'ڗ',
-    'ڗھ',
-    'ت',
-    'تھ',
-    'د',
-    'دھ',
-    'ڹ',
-    'ڔ',
-    'ۺ',
-    'ض',
-    'ه',
-    'ژ',
-    'ے',
-    'ڠ',
-    'ۼ',
-    'ࢦ',
-    'ڤ',
-  ];
-
-  // Exact 7 Aksharamala consonant rows (RTL order inside each row)
-  static const List<List<String>> _screenshotConsonantRows = [
-    ['ک', 'کھ', 'گ', 'گھ', 'غ'],
-    ['چ', 'چھ', 'ج', 'جھ', 'ڿ'],
-    ['ڊ', 'ڊھ', 'ڗ', 'ڗھ', 'ڹ'],
-    ['ت', 'تھ', 'د', 'دھ', 'ن'],
-    ['پ', 'پھ', 'ب', 'بھ', 'م'],
-    ['ي', 'ڔ', 'ل', 'و', 'ش'],
-    ['ۺ', 'س', 'ه', 'ض', 'ژ', 'ر'],
-  ];
-
-  @override
-  State<WhiteboardHarakatKeypad> createState() =>
-      _WhiteboardHarakatKeypadState();
-}
-
-class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
-  bool _arabicLayer = false;
-
-  AppStrings get strings => widget.strings;
-  WhiteboardLanguage get language => widget.language;
-  bool get isExpanded => widget.isExpanded;
-  bool get isDarkUi => widget.isDarkUi;
-  String get activeLineText => widget.activeLineText;
-  int get cursorClusterIndex => widget.cursorClusterIndex;
-  VoidCallback get onToggleExpand => widget.onToggleExpand;
-  ValueChanged<int> get onSelectCluster => widget.onSelectCluster;
-  ValueChanged<String> get onTapHarakat => widget.onTapHarakat;
-  ValueChanged<String> get onTapLetter => widget.onTapLetter;
-  VoidCallback get onClearClusterHarakat => widget.onClearClusterHarakat;
-  VoidCallback get onMovePrevCluster => widget.onMovePrevCluster;
-  VoidCallback get onMoveNextCluster => widget.onMoveNextCluster;
-  VoidCallback get onBackspace => widget.onBackspace;
-  VoidCallback get onClose => widget.onClose;
-  TextStyle Function(double fontSize, Color color) get arabicStyle =>
-      widget.arabicStyle;
-  TextStyle Function(double fontSize, Color color) get arabiMalayalamStyle =>
-      widget.arabiMalayalamStyle;
-
-  static const List<_KeyDef> _arabicHarakatKeys =
-      WhiteboardHarakatKeypad._arabicHarakatKeys;
-  static const List<_KeyDef> _compactArabiMalHarakatKeys =
-      WhiteboardHarakatKeypad._compactArabiMalHarakatKeys;
-  static const List<String> _compactArabiMalExtraLetters =
-      WhiteboardHarakatKeypad._compactArabiMalExtraLetters;
-  static const List<List<String>> _screenshotConsonantRows =
-      WhiteboardHarakatKeypad._screenshotConsonantRows;
-
-  static const List<String> _ponnaniExtendedExtrasRow = [
-    'ڠ',
-    'ۼ',
-    'ࢦ',
-    'ڤ',
-    'ء',
-    'ـ٘',
-    'ـࣣ',
-  ];
-
-  static const List<_KeyDef> _leftSideColumnMarks = [
-    (
-      label: '◌ٛ',
-      value: ArabicHarakatHelper.invertedSmallVAbove,
-      isCombining: true,
-    ),
-    (
-      label: '◌ٗ',
-      value: ArabicHarakatHelper.invertedDamma,
-      isCombining: true,
-    ),
-    (
-      label: '◌ٰ',
-      value: ArabicHarakatHelper.superscriptAlif,
-      isCombining: true,
-    ),
-    (label: '◌ٓ', value: ArabicHarakatHelper.maddah, isCombining: true),
-    (label: '◌ٚ', value: ArabicHarakatHelper.smallVAbove, isCombining: true),
-    (label: '-', value: '-', isCombining: false),
-    (label: 'ے', value: 'ے', isCombining: false),
-  ];
-
-  // Bottom row (RTL order): ك ، ؟ . ٠ ١ ٢ ٣ ٤ ٥ ٦ ٧ ٨ ٩
-  static const List<String> _bottomPunctAndDigits = [
-    'ك',
-    '،',
-    '؟',
-    '.',
-    '٠',
-    '١',
-    '٢',
-    '٣',
-    '٤',
-    '٥',
-    '٦',
-    '٧',
-    '٨',
-    '٩',
+    (label: 'ـَ', value: ArabicHarakatHelper.fatha),
+    (label: 'ـِ', value: ArabicHarakatHelper.kasra),
+    (label: 'ـُ', value: ArabicHarakatHelper.damma),
+    (label: 'ـْ', value: ArabicHarakatHelper.sukun),
+    (label: 'ـّ', value: ArabicHarakatHelper.shadda),
+    (label: 'ـً', value: ArabicHarakatHelper.fathatan),
+    (label: 'ـٍ', value: ArabicHarakatHelper.kasratan),
+    (label: 'ـٌ', value: ArabicHarakatHelper.dammatan),
+    (label: 'ـۡ', value: ArabicHarakatHelper.quranSukun),
+    (label: 'ـٰ', value: ArabicHarakatHelper.superscriptAlif),
+    (label: 'ـٓ', value: ArabicHarakatHelper.maddah),
+    (label: 'ـٔ', value: ArabicHarakatHelper.hamzaAbove),
+    (label: 'ـٕ', value: ArabicHarakatHelper.hamzaBelow),
   ];
 
   @override
   Widget build(BuildContext context) {
-    // Strictly hidden for Malayalam and English
-    if (!language.isRtl) {
+    if (language != WhiteboardLanguage.arabic) {
       return const SizedBox.shrink();
     }
 
     final cs = Theme.of(context).colorScheme;
-    final bool isArabiMalayalam =
-        language == WhiteboardLanguage.arabiMalayalam;
-    final Color panelBg = isDarkUi
-        ? const Color(0xFF151C19)
-        : (isArabiMalayalam
-            ? const Color(0xFFFFF5DF)
-            : const Color(0xFFF6FBF8));
-    final Color borderColor = isArabiMalayalam
-        ? const Color(0xFFD9B26F).withValues(alpha: isDarkUi ? 0.45 : 0.72)
-        : cs.outlineVariant.withValues(alpha: 0.65);
+    final Color panelBg =
+        isDarkUi ? const Color(0xFF151C19) : const Color(0xFFF6FBF8);
+    final Color borderColor = cs.outlineVariant.withValues(alpha: 0.65);
 
     final clusters = ArabicHarakatHelper.splitIntoClusters(activeLineText);
     final int safeCursor = clusters.isEmpty
@@ -249,22 +91,13 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Panel Top Control Row
             Row(
               children: [
-                Icon(
-                  isArabiMalayalam
-                      ? Icons.keyboard_alt_rounded
-                      : Icons.spellcheck_rounded,
-                  size: 15,
-                  color: cs.primary,
-                ),
+                Icon(Icons.spellcheck_rounded, size: 15, color: cs.primary),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    isArabiMalayalam
-                        ? strings.whiteboardArabiMalayalamPadLabel
-                        : strings.whiteboardHarakatPadLabel,
+                    strings.whiteboardHarakatPadLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -306,75 +139,6 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
                   color: const Color(0xFFDC2626),
                   onTap: onBackspace,
                 ),
-                if (isArabiMalayalam) ...[
-                  const SizedBox(width: 2),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() => _arabicLayer = !_arabicLayer),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _arabicLayer
-                            ? AppBranding.accentGold.withValues(alpha: 0.22)
-                            : cs.surfaceContainerHighest.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _arabicLayer
-                              ? AppBranding.accentGold
-                              : cs.outlineVariant.withValues(alpha: 0.65),
-                        ),
-                      ),
-                      child: Text(
-                        _arabicLayer ? 'عربي-مل' : 'عربي',
-                        style: arabiMalayalamStyle(11.5, cs.onSurface),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: onToggleExpand,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: cs.primary.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            isExpanded
-                                ? strings.whiteboardCollapsePadLabel
-                                : strings.whiteboardExpandPadLabel,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: cs.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            isExpanded
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 15,
-                            color: cs.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
                 _MiniToolButton(
                   icon: Icons.close_rounded,
                   tooltip: strings.closeLabel,
@@ -383,66 +147,580 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
                 ),
               ],
             ),
-
-            // Interactive RTL Word Harakat Letter-Cursor Editor
             if (clusters.isNotEmpty) ...[
               const SizedBox(height: 4),
-              _buildWordClusterStrip(clusters, safeCursor, cs),
-            ],
-
-            const SizedBox(height: 5),
-
-            // ARABIC-ONLY MODE: Pure Harakat Strip (NO Arabi-Malayalam letters!)
-            if (!isArabiMalayalam)
-              _buildKeyRowScrollable(
-                _arabicHarakatKeys,
-                arabicStyle,
-                cs,
-              )
-            // ARABI-MALAYALAM COMPACT MODE
-            else if (!isExpanded) ...[
-              _buildKeyRowScrollable(
-                _arabicLayer
-                    ? [
-                        for (final m
-                            in ArabiMalayalamEngine.layer2TanweenAndMarks)
-                          (label: m.label, value: m.value, isCombining: true),
-                        ..._arabicHarakatKeys,
-                      ]
-                    : _compactArabiMalHarakatKeys,
-                arabiMalayalamStyle,
-                cs,
+              _WordClusterStrip(
+                clusters: clusters,
+                safeCursor: safeCursor,
+                isDarkUi: isDarkUi,
+                hint: strings.whiteboardWordHarakatHint,
+                glyphStyle: arabicStyle,
+                onSelectCluster: onSelectCluster,
               ),
-              const SizedBox(height: 4),
-              if (_arabicLayer)
-                _buildLayer2ArabicScrollable(cs)
-              else
-                _buildArabiMalLettersScrollable(cs),
-            ]
-            // ARABI-MALAYALAM FULL EXPANDED GRID (Layer 1 or Layer 2)
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 285),
-                child: SingleChildScrollView(
-                  child: _arabicLayer
-                      ? _buildLayer2ArabicGrid(cs)
-                      : _buildFullArabiMalayalamGrid(cs),
+            ],
+            const SizedBox(height: 5),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final k in _arabicHarakatKeys)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                        child: _TactileKey(
+                          label: k.label,
+                          isDarkUi: isDarkUi,
+                          style: arabicStyle(20, cs.onSurface),
+                          onTap: () => onTapHarakat(k.value),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+            ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildWordClusterStrip(
-    List<ArabicGraphemeCluster> clusters,
-    int safeCursor,
-    ColorScheme cs,
-  ) {
-    final bool isArabiMal = language == WhiteboardLanguage.arabiMalayalam;
+/// Movable, resizable, minimizable floating genuine Arabi-Malayalam keyboard
+/// (7 rows × 10 keys/row RTL + ?123 4×10 LTR) for the Whiteboard canvas.
+class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
+  final AppStrings strings;
+  final bool isDarkUi;
+  final String activeLineText;
+  final int cursorClusterIndex;
+  final Size boardSize;
+  final Offset? offset;
+  final int sizeLevel; // 0 = S, 1 = M, 2 = L
+  final double customWidthDelta;
+  final bool isMinimized;
+  final ValueChanged<Offset> onOffsetChanged;
+  final ValueChanged<int> onSizeLevelChanged;
+  final ValueChanged<double> onWidthDeltaChanged;
+  final VoidCallback onToggleMinimize;
+  final ValueChanged<int> onSelectCluster;
+  final ValueChanged<String> onTapHarakat;
+  final ValueChanged<String> onTapLetter;
+  final VoidCallback onClearClusterHarakat;
+  final VoidCallback onMovePrevCluster;
+  final VoidCallback onMoveNextCluster;
+  final VoidCallback onBackspace;
+  final VoidCallback onEnter;
+  final VoidCallback onClose;
+  final TextStyle Function(double fontSize, Color color) arabiMalayalamStyle;
+
+  const WhiteboardArabiMalayalamFloatingKeyboard({
+    super.key,
+    required this.strings,
+    required this.isDarkUi,
+    required this.activeLineText,
+    required this.cursorClusterIndex,
+    required this.boardSize,
+    required this.offset,
+    required this.sizeLevel,
+    required this.customWidthDelta,
+    required this.isMinimized,
+    required this.onOffsetChanged,
+    required this.onSizeLevelChanged,
+    required this.onWidthDeltaChanged,
+    required this.onToggleMinimize,
+    required this.onSelectCluster,
+    required this.onTapHarakat,
+    required this.onTapLetter,
+    required this.onClearClusterHarakat,
+    required this.onMovePrevCluster,
+    required this.onMoveNextCluster,
+    required this.onBackspace,
+    required this.onEnter,
+    required this.onClose,
+    required this.arabiMalayalamStyle,
+  });
+
+  double _presetWidth() {
+    switch (sizeLevel) {
+      case 0:
+        return 350.0;
+      case 2:
+        return 580.0;
+      case 1:
+      default:
+        return 450.0;
+    }
+  }
+
+  double _presetKeyHeight() {
+    switch (sizeLevel) {
+      case 0:
+        return 29.0;
+      case 2:
+        return 40.0;
+      case 1:
+      default:
+        return 34.0;
+    }
+  }
+
+  double _presetGlyphSize() {
+    switch (sizeLevel) {
+      case 0:
+        return 14.5;
+      case 2:
+        return 19.0;
+      case 1:
+      default:
+        return 16.5;
+    }
+  }
+
+  double _presetHintSize() {
+    switch (sizeLevel) {
+      case 0:
+        return 7.5;
+      case 2:
+        return 9.5;
+      case 1:
+      default:
+        return 8.5;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final double boardW = math.max(320.0, boardSize.width);
+    final double boardH = math.max(220.0, boardSize.height);
+    const double margin = 8.0;
+
+    final Color panelBg =
+        isDarkUi ? const Color(0xF0151C19) : const Color(0xF7FFFFFF);
+    final Color borderColor =
+        const Color(0xFFD9B26F).withValues(alpha: isDarkUi ? 0.52 : 0.85);
+
+    if (isMinimized) {
+      final double pillW = math.min(238.0, boardW - margin * 2);
+      const double pillH = 44.0;
+      final double maxX = math.max(margin, boardW - pillW - margin);
+      final double maxY = math.max(margin, boardH - pillH - margin);
+      final Offset pos = Offset(
+        (offset?.dx ?? (boardW - pillW - 14.0)).clamp(margin, maxX),
+        (offset?.dy ?? (boardH - pillH - 14.0)).clamp(margin, maxY),
+      );
+
+      return Positioned(
+        left: pos.dx,
+        top: pos.dy,
+        width: pillW,
+        height: pillH,
+        child: Material(
+          color: panelBg,
+          elevation: 8,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor, width: 1.2),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (d) {
+                      onOffsetChanged(
+                        Offset(
+                          (pos.dx + d.delta.dx).clamp(margin, maxX),
+                          (pos.dy + d.delta.dy).clamp(margin, maxY),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 17,
+                            color: cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'عربي-مل',
+                            style: arabiMalayalamStyle(14.5, cs.primary),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Keyboard',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                _MiniToolButton(
+                  icon: Icons.open_in_full_rounded,
+                  tooltip: strings.whiteboardExpandPadLabel,
+                  color: cs.primary,
+                  onTap: onToggleMinimize,
+                ),
+                _MiniToolButton(
+                  icon: Icons.close_rounded,
+                  tooltip: strings.closeLabel,
+                  color: cs.onSurfaceVariant,
+                  onTap: onClose,
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final clusters = ArabicHarakatHelper.splitIntoClusters(activeLineText);
+    final int safeCursor = clusters.isEmpty
+        ? 0
+        : cursorClusterIndex.clamp(0, clusters.length - 1);
+
+    final double minPanelW = math.min(316.0, boardW - margin * 2);
+    final double maxPanelW = math.max(minPanelW, boardW - margin * 2);
+    final double panelW =
+        (_presetWidth() + customWidthDelta).clamp(minPanelW, maxPanelW);
+
+    final double keyHeight = _presetKeyHeight();
+    final double glyphSize = _presetGlyphSize();
+    final double hintSize = _presetHintSize();
+
+    final double maxPanelH = math.max(170.0, boardH - margin * 2);
+    final double estContentH = (clusters.isNotEmpty ? 92.0 : 48.0) +
+        (keyHeight * 7.0) +
+        (keyHeight < 38 ? 64.0 : 76.0);
+    final double estPanelH = math.min(maxPanelH, estContentH);
+
+    final double maxX = math.max(margin, boardW - panelW - margin);
+    final double maxY = math.max(margin, boardH - estPanelH - margin);
+    final Offset pos = Offset(
+      (offset?.dx ?? ((boardW - panelW) / 2)).clamp(margin, maxX),
+      (offset?.dy ?? (boardH - estPanelH - 10.0)).clamp(margin, maxY),
+    );
+
+    return Positioned(
+      left: pos.dx,
+      top: pos.dy,
+      width: panelW,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxPanelH),
+        child: Material(
+          color: panelBg,
+          elevation: 10,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor, width: 1.25),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Draggable Header Bar (Move + S/M/L + Minimize + Close)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: isDarkUi ? 0.16 : 0.08),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(15),
+                    ),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: borderColor.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanUpdate: (d) {
+                            onOffsetChanged(
+                              Offset(
+                                (pos.dx + d.delta.dx).clamp(margin, maxX),
+                                (pos.dy + d.delta.dy).clamp(margin, maxY),
+                              ),
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.drag_indicator_rounded,
+                                size: 17,
+                                color: cs.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'عربي-مل',
+                                style: arabiMalayalamStyle(14, cs.primary),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  'Drag',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      for (final (lvl, label) in const [
+                        (0, 'S'),
+                        (1, 'M'),
+                        (2, 'L'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () => onSizeLevelChanged(lvl),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: sizeLevel == lvl
+                                    ? cs.primary
+                                    : cs.surfaceContainerHighest
+                                        .withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: sizeLevel == lvl
+                                      ? cs.onPrimary
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 2),
+                      _MiniToolButton(
+                        icon: Icons.minimize_rounded,
+                        tooltip: strings.whiteboardCollapsePadLabel,
+                        color: cs.onSurface,
+                        onTap: onToggleMinimize,
+                      ),
+                      _MiniToolButton(
+                        icon: Icons.close_rounded,
+                        tooltip: strings.closeLabel,
+                        color: cs.onSurfaceVariant,
+                        onTap: onClose,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Scrollable Body inside maxHeight bound
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(5, 4, 5, 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Cluster tools + Backspace (always accessible)
+                        Row(
+                          children: [
+                            if (clusters.isNotEmpty) ...[
+                              _MiniToolButton(
+                                icon: Icons.chevron_left_rounded,
+                                tooltip: '<',
+                                color: cs.onSurface,
+                                onTap: onMoveNextCluster,
+                              ),
+                              _MiniToolButton(
+                                icon: Icons.chevron_right_rounded,
+                                tooltip: '>',
+                                color: cs.onSurface,
+                                onTap: onMovePrevCluster,
+                              ),
+                              _MiniToolButton(
+                                icon: Icons.format_clear_rounded,
+                                tooltip: strings.whiteboardClearHarakatLabel,
+                                color: cs.primary,
+                                onTap: onClearClusterHarakat,
+                              ),
+                              Expanded(
+                                child: _WordClusterStrip(
+                                  clusters: clusters,
+                                  safeCursor: safeCursor,
+                                  isDarkUi: isDarkUi,
+                                  hint: strings.whiteboardWordHarakatHint,
+                                  glyphStyle: arabiMalayalamStyle,
+                                  onSelectCluster: onSelectCluster,
+                                ),
+                              ),
+                            ] else
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: Text(
+                                    '10-key genuine Arabi-Malayalam · ?123',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: onBackspace,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.error.withValues(
+                                    alpha: isDarkUi ? 0.22 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: cs.error.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.backspace_outlined,
+                                  size: 16,
+                                  color: cs.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+
+                        // Exact 7-row x 10-keys/row RTL + ?123 4x10 LTR Keyboard
+                        ArabiKeyboard(
+                          isDarkUi: isDarkUi,
+                          keyHeight: keyHeight,
+                          glyphFontSize: glyphSize,
+                          hintFontSize: hintSize,
+                          showHeader: false,
+                          onKey: (value) {
+                            if (ArabiMalayalamEngine.isCombiningString(value)) {
+                              onTapHarakat(value);
+                            } else {
+                              onTapLetter(value);
+                            }
+                          },
+                          onBackspace: onBackspace,
+                          onSpace: () => onTapLetter(' '),
+                          onReturn: onEnter,
+                        ),
+
+                        // Bottom Corner Drag-Resize Handle
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onPanUpdate: (d) {
+                              final double nextDelta =
+                                  (panelW + d.delta.dx - _presetWidth())
+                                      .clamp(
+                                        minPanelW - _presetWidth(),
+                                        maxPanelW - _presetWidth(),
+                                      );
+                              onWidthDeltaChanged(nextDelta);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 2, 2, 0),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Resize',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.onSurfaceVariant
+                                          .withValues(alpha: 0.75),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.open_in_full_rounded,
+                                    size: 12,
+                                    color: cs.onSurfaceVariant
+                                        .withValues(alpha: 0.8),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WordClusterStrip extends StatelessWidget {
+  final List<ArabicGraphemeCluster> clusters;
+  final int safeCursor;
+  final bool isDarkUi;
+  final String hint;
+  final TextStyle Function(double fontSize, Color color) glyphStyle;
+  final ValueChanged<int> onSelectCluster;
+
+  const _WordClusterStrip({
+    required this.clusters,
+    required this.safeCursor,
+    required this.isDarkUi,
+    required this.hint,
+    required this.glyphStyle,
+    required this.onSelectCluster,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
       decoration: BoxDecoration(
         color: isDarkUi
             ? Colors.black.withValues(alpha: 0.25)
@@ -453,14 +731,10 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
       child: Row(
         children: [
           Tooltip(
-            message: strings.whiteboardWordHarakatHint,
-            child: Icon(
-              Icons.touch_app_rounded,
-              size: 14,
-              color: cs.primary,
-            ),
+            message: hint,
+            child: Icon(Icons.touch_app_rounded, size: 13, color: cs.primary),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Expanded(
             child: Directionality(
               textDirection: TextDirection.rtl,
@@ -470,11 +744,12 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (int i = 0; i < clusters.length; i++)
-                      _buildClusterTile(
-                        clusters[i],
+                      _ClusterTile(
+                        cluster: clusters[i],
                         selected: i == safeCursor,
-                        isArabiMal: isArabiMal,
+                        glyphStyle: glyphStyle,
                         cs: cs,
+                        onTap: () => onSelectCluster(clusters[i].index),
                       ),
                   ],
                 ),
@@ -485,40 +760,48 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
       ),
     );
   }
+}
 
-  Widget _buildClusterTile(
-    ArabicGraphemeCluster cluster, {
-    required bool selected,
-    required bool isArabiMal,
-    required ColorScheme cs,
-  }) {
+class _ClusterTile extends StatelessWidget {
+  final ArabicGraphemeCluster cluster;
+  final bool selected;
+  final TextStyle Function(double fontSize, Color color) glyphStyle;
+  final ColorScheme cs;
+  final VoidCallback onTap;
+
+  const _ClusterTile({
+    required this.cluster,
+    required this.selected,
+    required this.glyphStyle,
+    required this.cs,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final bool isSpace = cluster.baseText == ' ';
-    final style = isArabiMal
-        ? arabiMalayalamStyle(20, cs.onSurface)
-        : arabicStyle(20, cs.onSurface);
-
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 1.5),
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onSelectCluster(cluster.index),
+        borderRadius: BorderRadius.circular(7),
+        onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          constraints: BoxConstraints(minWidth: isSpace ? 22 : 34, minHeight: 36),
+          constraints: BoxConstraints(minWidth: isSpace ? 20 : 30, minHeight: 32),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
           decoration: BoxDecoration(
             color: selected
                 ? AppBranding.accentGold.withValues(alpha: 0.26)
                 : (cluster.marks.isNotEmpty
                     ? cs.primary.withValues(alpha: 0.08)
                     : cs.surfaceContainerHighest.withValues(alpha: 0.35)),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(7),
             border: Border.all(
               color: selected
                   ? AppBranding.accentGold
                   : cs.outlineVariant.withValues(alpha: 0.45),
-              width: selected ? 1.8 : 1.0,
+              width: selected ? 1.6 : 1.0,
             ),
           ),
           child: Text(
@@ -526,521 +809,35 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
             textDirection: TextDirection.rtl,
             style: isSpace
                 ? TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: cs.onSurfaceVariant,
                   )
-                : style,
+                : glyphStyle(18, cs.onSurface),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildKeyRowScrollable(
-    List<_KeyDef> keys,
-    TextStyle Function(double size, Color color) fontBuilder,
-    ColorScheme cs,
-  ) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final k in keys)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                child: _buildTactileKey(
-                  label: k.label,
-                  style: fontBuilder(20, cs.onSurface),
-                  highlightAccent: k.isCombining,
-                  onTap: () => k.isCombining
-                      ? onTapHarakat(k.value)
-                      : onTapLetter(k.value),
-                  cs: cs,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+class _TactileKey extends StatelessWidget {
+  final String label;
+  final TextStyle style;
+  final bool isDarkUi;
+  final VoidCallback onTap;
 
-  Widget _buildArabiMalLettersScrollable(ColorScheme cs) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final ch in _compactArabiMalExtraLetters)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                child: _buildTactileKey(
-                  label: ch,
-                  style: arabiMalayalamStyle(18, cs.primary),
-                  onTap: () => onTapLetter(ch),
-                  cs: cs,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  const _TactileKey({
+    required this.label,
+    required this.style,
+    required this.isDarkUi,
+    required this.onTap,
+  });
 
-  Widget _buildLayer2ArabicScrollable(ColorScheme cs) {
-    final items = <String>[
-      ...ArabiMalayalamEngine.layer2ArabicLetters,
-      ...ArabiMalayalamEngine.arabicIndicDigits,
-    ];
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final ch in items)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                child: _buildTactileKey(
-                  label: ch,
-                  style: arabiMalayalamStyle(18, cs.primary),
-                  onTap: () => onTapLetter(ch),
-                  cs: cs,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLayer2ArabicGrid(ColorScheme cs) {
-    const letters = ArabiMalayalamEngine.layer2ArabicLetters;
-    final rows = <List<String>>[
-      letters.sublist(0, 7),
-      letters.sublist(7, 14),
-      letters.sublist(14),
-    ];
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              for (int i = 0;
-                  i < ArabiMalayalamEngine.layer2TanweenAndMarks.length;
-                  i++) ...[
-                if (i > 0) const SizedBox(width: 4),
-                _expandedKey(
-                  ArabiMalayalamEngine.layer2TanweenAndMarks[i].label,
-                  arabiMalayalamStyle(19, cs.primary),
-                  () => onTapHarakat(
-                    ArabiMalayalamEngine.layer2TanweenAndMarks[i].value,
-                  ),
-                  cs,
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 4),
-          for (final row in rows) ...[
-            Row(
-              children: [
-                for (int c = 0; c < row.length; c++) ...[
-                  if (c > 0) const SizedBox(width: 3),
-                  _expandedKey(
-                    row[c],
-                    arabiMalayalamStyle(18, cs.onSurface),
-                    () => onTapLetter(row[c]),
-                    cs,
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 3),
-          ],
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              for (int i = 0;
-                  i < ArabiMalayalamEngine.arabicIndicDigits.length;
-                  i++) ...[
-                if (i > 0) const SizedBox(width: 3),
-                _expandedKey(
-                  ArabiMalayalamEngine.arabicIndicDigits[i],
-                  arabiMalayalamStyle(16, cs.onSurface),
-                  () => onTapLetter(ArabiMalayalamEngine.arabicIndicDigits[i]),
-                  cs,
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFullArabiMalayalamGrid(ColorScheme cs) {
-    final Color groupBorder = isDarkUi
-        ? const Color(0xFFD9B26F).withValues(alpha: 0.4)
-        : const Color(0xFFC59B56);
-
-    Widget boxedGroup(Widget child) => Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: groupBorder, width: 1.0),
-          ),
-          child: child,
-        );
-
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Top Row 1: [ا ى و]  [< ␣ >]  [َ ِ ُ]
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedKey('و', arabicStyle(18, cs.onSurface),
-                          () => onTapLetter('و'), cs),
-                      const SizedBox(width: 3),
-                      _expandedKey('ى', arabicStyle(18, cs.onSurface),
-                          () => onTapLetter('ى'), cs),
-                      const SizedBox(width: 3),
-                      _expandedKey('ا', arabicStyle(18, cs.onSurface),
-                          () => onTapLetter('ا'), cs),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedIconKey(
-                        Icons.chevron_left_rounded,
-                        onMoveNextCluster,
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedIconKey(
-                        Icons.space_bar_rounded,
-                        () => onTapLetter(' '),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedIconKey(
-                        Icons.chevron_right_rounded,
-                        onMovePrevCluster,
-                        cs,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedKey(
-                        'ـُ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.damma),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـِ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.kasra),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـَ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.fatha),
-                        cs,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-
-          // Top Row 2: [ـٕ ء ـٔ]  [ـّ ـْ ـۡ]  [ـٌ ـٍ ـً]
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedKey(
-                        'ـٕ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.hamzaBelow),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ء',
-                        arabicStyle(18, cs.onSurface),
-                        () => onTapLetter('ء'),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـٔ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.hamzaAbove),
-                        cs,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedKey(
-                        'ـّ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.shadda),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـْ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.sukun),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـۡ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.quranSukun),
-                        cs,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                flex: 3,
-                child: boxedGroup(
-                  Row(
-                    children: [
-                      _expandedKey(
-                        'ـٌ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.dammatan),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـٍ',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.kasratan),
-                        cs,
-                      ),
-                      const SizedBox(width: 3),
-                      _expandedKey(
-                        'ـً',
-                        arabicStyle(19, cs.onSurface),
-                        () => onTapHarakat(ArabicHarakatHelper.fathatan),
-                        cs,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-
-          // Center Body: Left Column (Backspace + Vowel Signs) + Right 7 Consonant Rows (RTL)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Left column (from screenshot)
-              SizedBox(
-                width: 62,
-                child: boxedGroup(
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Material(
-                        color: const Color(0xFFDC2626),
-                        borderRadius: BorderRadius.circular(7),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(7),
-                          onTap: onBackspace,
-                          child: const SizedBox(
-                            width: double.infinity,
-                            height: 31,
-                            child: Icon(
-                              Icons.backspace_rounded,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      for (final item in _leftSideColumnMarks) ...[
-                        const SizedBox(height: 3),
-                        _fullWidthKey(
-                          item.label,
-                          arabiMalayalamStyle(17, cs.onSurface),
-                          () => item.isCombining
-                              ? onTapHarakat(item.value)
-                              : onTapLetter(item.value),
-                          cs,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 5),
-
-              // Right 7 Arabi-Malayalam Consonant & Aspirate Rows (RTL)
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (int r = 0; r < _screenshotConsonantRows.length; r++) ...[
-                      boxedGroup(
-                        Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Row(
-                            children: [
-                              for (int c = 0;
-                                  c < _screenshotConsonantRows[r].length;
-                                  c++) ...[
-                                if (c > 0) const SizedBox(width: 3),
-                                _expandedKey(
-                                  _screenshotConsonantRows[r][c],
-                                  arabiMalayalamStyle(17, cs.onSurface),
-                                  () => onTapLetter(
-                                    _screenshotConsonantRows[r][c],
-                                  ),
-                                  cs,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (r < _screenshotConsonantRows.length - 1)
-                        const SizedBox(height: 3),
-                    ],
-                    const SizedBox(height: 3),
-                    boxedGroup(
-                      Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: Row(
-                          children: [
-                            for (int c = 0;
-                                c < _ponnaniExtendedExtrasRow.length;
-                                c++) ...[
-                              if (c > 0) const SizedBox(width: 3),
-                              _expandedKey(
-                                _ponnaniExtendedExtrasRow[c],
-                                arabiMalayalamStyle(16, cs.primary),
-                                () {
-                                  final v = _ponnaniExtendedExtrasRow[c];
-                                  if (v == 'ـ٘') {
-                                    onTapHarakat(
-                                      ArabicHarakatHelper.noonGhunnaMark,
-                                    );
-                                  } else if (v == 'ـࣣ') {
-                                    onTapHarakat(
-                                      ArabicHarakatHelper.subscriptAlifArabiMal,
-                                    );
-                                  } else {
-                                    onTapLetter(v);
-                                  }
-                                },
-                                cs,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-
-          // Bottom Row (RTL): ك ، ؟ . ٠ ١ ٢ ٣ ٤ ٥ ٦ ٧ ٨ ٩
-          boxedGroup(
-            Directionality(
-              textDirection: TextDirection.rtl,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final sym in _bottomPunctAndDigits)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: _buildTactileKey(
-                          label: sym,
-                          minWidth: 30,
-                          height: 30,
-                          style: arabiMalayalamStyle(15.5, cs.onSurface),
-                          onTap: () => onTapLetter(sym),
-                          cs: cs,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTactileKey({
-    required String label,
-    required TextStyle style,
-    required VoidCallback onTap,
-    required ColorScheme cs,
-    double minWidth = 34,
-    double height = 34,
-    bool highlightAccent = false,
-  }) {
-    final Color keyBg = isDarkUi
-        ? const Color(0xFF232C28)
-        : (highlightAccent
-            ? const Color(0xFFE5ECE8)
-            : const Color(0xFFDADCD9));
+  @override
+  Widget build(BuildContext context) {
+    final Color keyBg =
+        isDarkUi ? const Color(0xFF232C28) : const Color(0xFFDADCD9);
     return Material(
       color: keyBg,
       borderRadius: BorderRadius.circular(7),
@@ -1049,88 +846,9 @@ class _WhiteboardHarakatKeypadState extends State<WhiteboardHarakatKeypad> {
         borderRadius: BorderRadius.circular(7),
         onTap: onTap,
         child: Container(
-          constraints: BoxConstraints(
-            minWidth: minWidth,
-            minHeight: height,
-          ),
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          child: Text(label, style: style),
-        ),
-      ),
-    );
-  }
-
-  Widget _expandedKey(
-    String label,
-    TextStyle style,
-    VoidCallback onTap,
-    ColorScheme cs,
-  ) {
-    final Color keyBg =
-        isDarkUi ? const Color(0xFF232C28) : const Color(0xFFDADCD9);
-    return Expanded(
-      child: Material(
-        color: keyBg,
-        borderRadius: BorderRadius.circular(7),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(7),
-          onTap: onTap,
-          child: Container(
-            height: 31,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(label, style: style),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _expandedIconKey(
-    IconData icon,
-    VoidCallback onTap,
-    ColorScheme cs,
-  ) {
-    final Color keyBg =
-        isDarkUi ? const Color(0xFF232C28) : const Color(0xFFDADCD9);
-    return Expanded(
-      child: Material(
-        color: keyBg,
-        borderRadius: BorderRadius.circular(7),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(7),
-          onTap: onTap,
-          child: SizedBox(
-            height: 31,
-            child: Icon(icon, size: 17, color: cs.onSurface),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _fullWidthKey(
-    String label,
-    TextStyle style,
-    VoidCallback onTap,
-    ColorScheme cs,
-  ) {
-    final Color keyBg =
-        isDarkUi ? const Color(0xFF232C28) : const Color(0xFFDADCD9);
-    return Material(
-      color: keyBg,
-      borderRadius: BorderRadius.circular(7),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(7),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          height: 31.0,
-          alignment: Alignment.center,
           child: Text(label, style: style),
         ),
       ),
@@ -1159,7 +877,7 @@ class _MiniToolButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(7),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(5),
+          padding: const EdgeInsets.all(4.5),
           child: Icon(icon, size: 16, color: color),
         ),
       ),
