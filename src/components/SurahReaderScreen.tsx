@@ -62,6 +62,20 @@ export function SurahReaderScreen() {
   const rafRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number | null>(null);
   const userPausedTouchRef = useRef(false);
+  const isRestoringRef = useRef(false);
+  const readingModeRef = useRef(settings.readingMode);
+  const latestPosRef = useRef<{
+    surahNumber: number;
+    surahNameEn: string;
+    surahNameAr: string;
+    ayahNumber: number;
+    pageNumber: number;
+    scrollOffset: number;
+  } | null>(null);
+
+  useEffect(() => {
+    readingModeRef.current = settings.readingMode;
+  }, [settings.readingMode]);
 
   // Draggable FAB coordinates + long-press detector
   const [fabPos, setFabPos] = useState<{ x: number; y: number }>(() => ({
@@ -87,12 +101,14 @@ export function SurahReaderScreen() {
   useEffect(() => {
     if (!readerTarget) return;
     let cancelled = false;
+    isRestoringRef.current = true;
     void Promise.resolve()
       .then(() => {
         if (cancelled) return null;
         setLoadingInitial(true);
         setErrorMsg(null);
         setLoadedSurahs([]);
+        latestPosRef.current = null;
         setCurrentSurahNum(readerTarget.surahNumber);
         setCurrentAyahNum(readerTarget.ayahNumber ?? 1);
         return fetchSurahDetail(readerTarget.surahNumber, requiredTranslations);
@@ -100,25 +116,70 @@ export function SurahReaderScreen() {
       .then((detail) => {
         if (cancelled || !detail) return;
         setLoadedSurahs([detail]);
-        const targetAyah =
+        const targetAyahObj =
           detail.ayahs.find((a) => a.numberInSurah === (readerTarget.ayahNumber ?? 1)) ?? detail.ayahs[0];
-        if (targetAyah) setCurrentPageNum(targetAyah.page);
+        const initialPage = targetAyahObj?.page ?? 1;
+        setCurrentPageNum(initialPage);
         setLoadingInitial(false);
 
-        // Scroll to requested ayah or offset cleanly after paint
+        const commitInitialSnapshot = () => {
+          if (cancelled) return;
+          const container = scrollContainerRef.current;
+          const settledOffset = container?.scrollTop ?? readerTarget.scrollOffset ?? 0;
+          const settledAyah = targetAyahObj?.numberInSurah ?? readerTarget.ayahNumber ?? 1;
+          const settledPage = targetAyahObj?.page ?? initialPage;
+          latestPosRef.current = {
+            surahNumber: detail.summary.number,
+            surahNameEn: detail.summary.englishName,
+            surahNameAr: detail.summary.nameArabic,
+            ayahNumber: settledAyah,
+            pageNumber: settledPage,
+            scrollOffset: settledOffset,
+          };
+          commitLastRead({
+            surahNumber: detail.summary.number,
+            surahNameEn: detail.summary.englishName,
+            surahNameAr: detail.summary.nameArabic,
+            ayahNumber: settledAyah,
+            pageNumber: settledPage,
+            scrollOffset: settledOffset,
+            readingMode: readingModeRef.current,
+            updatedAtMs: Date.now(),
+          });
+          isRestoringRef.current = false;
+        };
+
+        // Scroll to requested pixel offset (when mode matches) or fall back to Ayah anchor
         requestAnimationFrame(() => {
-          if (readerTarget.ayahNumber && readerTarget.ayahNumber > 1) {
+          if (cancelled) return;
+          const container = scrollContainerRef.current;
+          const canUsePixelOffset =
+            typeof readerTarget.scrollOffset === 'number' &&
+            readerTarget.scrollOffset > 0 &&
+            (!readerTarget.readingMode || readerTarget.readingMode === readingModeRef.current);
+
+          if (canUsePixelOffset && container) {
+            container.scrollTop = readerTarget.scrollOffset!;
+            requestAnimationFrame(() => {
+              if (!cancelled && container && Math.abs(container.scrollTop - readerTarget.scrollOffset!) > 2) {
+                container.scrollTop = readerTarget.scrollOffset!;
+              }
+              commitInitialSnapshot();
+            });
+          } else if (readerTarget.ayahNumber && readerTarget.ayahNumber > 1) {
             const el = document.getElementById(
               `ayah-${detail.summary.number}-${readerTarget.ayahNumber}`
             );
             el?.scrollIntoView({ behavior: 'auto', block: 'start' });
-          } else if (readerTarget.scrollOffset && scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTop = readerTarget.scrollOffset;
+            requestAnimationFrame(commitInitialSnapshot);
+          } else {
+            commitInitialSnapshot();
           }
         });
       })
       .catch(() => {
         if (!cancelled) {
+          isRestoringRef.current = false;
           setErrorMsg(t.loadError);
           setLoadingInitial(false);
         }
@@ -126,8 +187,9 @@ export function SurahReaderScreen() {
 
     return () => {
       cancelled = true;
+      isRestoringRef.current = false;
     };
-  }, [readerTarget, requiredTranslations, t.loadError]);
+  }, [commitLastRead, readerTarget, requiredTranslations, t.loadError]);
 
   const loadPreviousSurah = useCallback(async () => {
     if (loadingPrev || loadedSurahs.length === 0) return;
@@ -171,7 +233,7 @@ export function SurahReaderScreen() {
     }
   }, [loadedSurahs, loadingNext, requiredTranslations]);
 
-  // Continuous anchor tracking & instant auto-save of lastRead
+  // Continuous anchor tracking & instant auto-save of lastRead + Recent Activity
   const handleScroll = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container || loadedSurahs.length === 0) return;
@@ -181,6 +243,8 @@ export function SurahReaderScreen() {
     if (distToBottom < 500) {
       loadNextSurah();
     }
+
+    if (isRestoringRef.current) return;
 
     // Track visible ayah anchor for auto-save
     const containerTop = container.getBoundingClientRect().top + 80;
@@ -205,6 +269,14 @@ export function SurahReaderScreen() {
         setCurrentSurahNum(sNum);
         setCurrentAyahNum(aNum);
         setCurrentPageNum(pNum);
+        latestPosRef.current = {
+          surahNumber: sNum,
+          surahNameEn: sObj.summary.englishName,
+          surahNameAr: sObj.summary.nameArabic,
+          ayahNumber: aNum,
+          pageNumber: pNum,
+          scrollOffset: container.scrollTop,
+        };
         commitLastRead({
           surahNumber: sNum,
           surahNameEn: sObj.summary.englishName,
@@ -212,6 +284,7 @@ export function SurahReaderScreen() {
           ayahNumber: aNum,
           pageNumber: pNum,
           scrollOffset: container.scrollTop,
+          readingMode: readingModeRef.current,
           updatedAtMs: Date.now(),
         });
       }
@@ -365,7 +438,17 @@ export function SurahReaderScreen() {
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={closeReader}
+            onClick={() => {
+              if (latestPosRef.current && scrollContainerRef.current) {
+                commitLastRead({
+                  ...latestPosRef.current,
+                  scrollOffset: scrollContainerRef.current.scrollTop,
+                  readingMode: readingModeRef.current,
+                  updatedAtMs: Date.now(),
+                });
+              }
+              closeReader();
+            }}
             className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] shrink-0"
             aria-label="Back"
           >
@@ -393,11 +476,21 @@ export function SurahReaderScreen() {
           {/* Quick Mode Toggle: Mushaf / Verse */}
           <button
             type="button"
-            onClick={() =>
-              updateSettings({
-                readingMode: settings.readingMode === 'mushaf' ? 'verse' : 'mushaf',
-              })
-            }
+            onClick={() => {
+              const nextMode = settings.readingMode === 'mushaf' ? 'verse' : 'mushaf';
+              readingModeRef.current = nextMode;
+              updateSettings({ readingMode: nextMode });
+              requestAnimationFrame(() => {
+                if (latestPosRef.current && scrollContainerRef.current) {
+                  commitLastRead({
+                    ...latestPosRef.current,
+                    scrollOffset: scrollContainerRef.current.scrollTop,
+                    readingMode: nextMode,
+                    updatedAtMs: Date.now(),
+                  });
+                }
+              });
+            }}
             className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-bold text-[var(--emerald-primary)]"
           >
             {settings.readingMode === 'mushaf' ? t.modeMushaf : t.modeVerse}

@@ -8,7 +8,6 @@ import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
-import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
@@ -242,7 +241,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     await ref.read(settingsProvider.notifier).ensureLoaded();
     if (!mounted) return;
 
-    final restoredTab = resume.homeTabIndex.clamp(0, 2);
     final restoredSubTab = resume.quranSubTabIndex.clamp(0, 3);
 
     final launchAction =
@@ -250,7 +248,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (!mounted) return;
 
     setState(() {
-      _tabIndex = (launchAction?.openPrayerTab == true) ? 0 : restoredTab;
+      _tabIndex = 0;
       if (_quranTabController.index != restoredSubTab) {
         _quranTabController.index = restoredSubTab;
       }
@@ -277,26 +275,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       return;
     }
 
-    if (launchAction?.openPrayerTab != true && resume.lastScreen == 'reader') {
-      final targetSurah = resume.activeSurahNumber ?? lastRead?.surahNumber;
-      if (targetSurah != null) {
-        final targetAyah = resume.activeAyahNumber ?? lastRead?.ayahNumber;
-        final targetAnchorPx = resume.activeSurahNumber != null
-            ? resume.activeAnchorOffsetPx
-            : lastRead?.anchorOffsetPx;
-        final targetMode = resume.activeSurahNumber != null
-            ? resume.activeReadingMode
-            : lastRead?.readingMode;
-
-        await _openSurah(
-          context,
-          targetSurah,
-          ayahNo: targetAyah,
-          anchorOffsetPx: targetAnchorPx,
-          savedReadingMode: targetMode,
-          instantTransition: true,
-        );
-      }
+    if (resume.lastScreen == 'reader') {
+      await ref.read(appResumeProvider.notifier).markReturnedHome();
     }
   }
 
@@ -726,28 +706,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   cardBg: cardBg,
                                   cardBorder: cardBorder,
                                   onOpenJuz: (juz) {
-                                    ref
-                                        .read(recentActivityProvider.notifier)
-                                        .record(
-                                          RecentActivityEntry(
-                                            id: 'juz:${juz.number}',
-                                            type: RecentActivityType.juz,
-                                            titleEn:
-                                                '${t.juzLabel} ${juz.number}',
-                                            titleMl:
-                                                '${t.juzLabel} ${juz.number}',
-                                            titleAr: juz.arabicName,
-                                            subtitleEn: juz.openingCue,
-                                            subtitleMl: juz.openingCue,
-                                            subtitleAr:
-                                                'الصفحة ${juz.startPage}',
-                                            timestampMs: DateTime.now()
-                                                .millisecondsSinceEpoch,
-                                            surahNumber: juz.startSurah,
-                                            ayahNumber: juz.startAyah,
-                                            quranSubTab: 1,
-                                          ),
-                                        );
                                     _openSurah(
                                       context,
                                       juz.startSurah,

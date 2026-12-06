@@ -78,9 +78,9 @@ export function getStrings(lang: AppLanguage) {
     // Home Feature Grid & Actions
     dashboardSearchHint: p('Search Surah, Prayer, 99 Names, Adhkar, Export...', 'സൂറത്ത്, നമസ്കാരം, 99 നാമങ്ങൾ, ദിക്ർ, എക്സ്പോർട്ട് തിരയുക...', 'ابحث عن سورة أو ميزة أو اسم أو ذكر...'),
     recentActivityTitle: p('Recent Activity', 'സമീപകാല പ്രവർത്തനങ്ങൾ', 'النشاطات الأخيرة'),
-    recentActivityEmpty: p('Your recent Surahs and features appear here for 1-tap access.', 'നിങ്ങൾ അടുത്തിടെ ഉപയോഗിച്ച സൂറത്തുകളും ഫീച്ചറുകളും ഇവിടെ കാണാം.', 'ستظهر آخر نشاطاتك هنا للوصول السريع.'),
+    recentActivityEmpty: p('Your recently read Surahs appear here so you can resume right where you left off.', 'നിങ്ങൾ അടുത്തിടെ ഓതിയ സൂറത്തുകൾ കൃത്യമായ സ്ഥലത്തുനിന്ന് തുടരാൻ ഇവിടെ കാണാം.', 'ستظهر السور التي قرأتها مؤخراً هنا للمتابعة من موضع التوقف.'),
     clearHistoryLabel: p('Clear', 'മായ്ക്കുക', 'مسح'),
-    quickActionsTitle: p('Features & Tools', 'ഫീച്ചറുകളും ടൂളുകളും', 'الأدوات والميزات'),
+    quickActionsTitle: p('Time, Calendar & Tools', 'സമയം, കലണ്ടർ & ടൂളുകൾ', 'الأوقات والأدوات'),
     noSearchResults: p('No matching Surah, tool, Name, or Dhikr found.', 'യോജിച്ച സൂറത്തോ ഫീച്ചറോ നാമമോ കണ്ടെത്താനായില്ല.', 'لم يتم العثور على نتائج مطابقة.'),
     actionReadQuran: p('Read Quran', 'ഖുർആൻ വായന', 'قراءة القرآن'),
     actionJuz: p('Juz Index', 'ജുസ്അ്', 'الأجزاء'),

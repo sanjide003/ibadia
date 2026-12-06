@@ -8,7 +8,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
-import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/audio_provider.dart';
 import '../providers/quran_providers.dart';
@@ -548,9 +547,18 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       _errorText = null;
     });
     try {
-      final settings =
+      AppSettings effectiveSettings =
           await ref.read(settingsProvider.notifier).ensureLoaded();
-      final reqTrans = _requiredTranslations(settings);
+      final savedMode = widget.initialSavedReadingMode;
+      if (savedMode != null &&
+          (savedMode == 'mushaf' || savedMode == 'verse') &&
+          savedMode != effectiveSettings.readingMode) {
+        await ref.read(settingsProvider.notifier).updateWith(
+              (s) => s.copyWith(readingMode: savedMode),
+            );
+        effectiveSettings = ref.read(settingsProvider);
+      }
+      final reqTrans = _requiredTranslations(effectiveSettings);
       _loadedTransKey = reqTrans.join(',');
       final api = ref.read(apiServiceProvider);
 
@@ -601,25 +609,10 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
           _headerKeys[s.summary.number] = GlobalKey();
         }
         _headerSummaryNotifier.value = detail.summary;
-        _rebuildBlockCaches(settings.readingMode);
+        _rebuildBlockCaches(effectiveSettings.readingMode);
         _isInitialLoading = false;
       });
       _audioNotifier.registerLoadedSurahs([..._backwardSurahs, ..._forwardSurahs]);
-      ref.read(recentActivityProvider.notifier).record(
-            RecentActivityEntry(
-              id: 'surah:${detail.summary.number}',
-              type: RecentActivityType.surah,
-              titleEn: '${detail.summary.number}. ${detail.summary.englishName}',
-              titleMl: '${detail.summary.number}. ${detail.summary.nameArabic}',
-              titleAr: '${detail.summary.number}. ${detail.summary.nameArabic}',
-              subtitleEn: detail.summary.nameArabic,
-              subtitleMl: detail.summary.nameArabic,
-              subtitleAr: '${detail.summary.numberOfAyahs} آيات',
-              timestampMs: DateTime.now().millisecondsSinceEpoch,
-              surahNumber: detail.summary.number,
-              ayahNumber: widget.initialAyahNumber ?? 1,
-            ),
-          );
 
       final int targetAyah = widget.initialAyahNumber ?? 1;
       final bool hasExplicitTarget = targetAyah > 1 ||
@@ -645,15 +638,24 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
           ayahNumber: targetAyah,
           pageNumber: initialPage,
           anchorOffsetPx: 0.0,
-          readingMode: settings.readingMode,
+          readingMode: effectiveSettings.readingMode,
         );
         ref.read(lastReadProvider.notifier).setPosition(initialPos);
+        ref.read(recentActivityProvider.notifier).recordSurahProgress(
+              surahNumber: detail.summary.number,
+              englishName: detail.summary.englishName,
+              arabicName: detail.summary.nameArabic,
+              ayahNumber: targetAyah,
+              pageNumber: initialPage,
+              anchorOffsetPx: 0.0,
+              readingMode: effectiveSettings.readingMode,
+            );
         ref.read(appResumeProvider.notifier).setReaderActive(
               surahNumber: detail.summary.number,
               ayahNumber: targetAyah,
               pageNumber: initialPage,
               anchorOffsetPx: 0.0,
-              readingMode: settings.readingMode,
+              readingMode: effectiveSettings.readingMode,
             );
       }
 
@@ -1294,6 +1296,16 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
             anchorOffsetPx: captured.anchorOffsetPx,
             readingMode: captured.readingMode,
           ),
+        );
+
+    ref.read(recentActivityProvider.notifier).recordSurahProgress(
+          surahNumber: captured.summary.number,
+          englishName: captured.summary.englishName,
+          arabicName: captured.summary.nameArabic,
+          ayahNumber: captured.ayahNumber,
+          pageNumber: captured.pageNumber,
+          anchorOffsetPx: captured.anchorOffsetPx,
+          readingMode: captured.readingMode,
         );
 
     if (markReaderActive) {
@@ -2183,30 +2195,14 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           cs: cs,
                           onTap: () {
                             ref.read(bookmarksProvider.notifier).toggle(ayahKey);
-                            if (!isBookmarked) {
-                              ref.read(recentActivityProvider.notifier).record(
-                                    RecentActivityEntry(
-                                      id: 'bm:$surahNo:$ayahNo',
-                                      type: RecentActivityType.bookmark,
-                                      titleEn:
-                                          '${detail.summary.englishName} $surahNo:$ayahNo',
-                                      titleMl:
-                                          '${detail.summary.nameArabic} $surahNo:$ayahNo',
-                                      titleAr:
-                                          '${detail.summary.nameArabic} $surahNo:$ayahNo',
-                                      subtitleEn: 'Bookmarked Ayah',
-                                      subtitleMl: 'ബുക്ക്‌മാർക്ക് ചെയ്ത ആയത്ത്',
-                                      subtitleAr: 'آية محفوظة',
-                                      timestampMs: DateTime.now()
-                                          .millisecondsSinceEpoch,
-                                      surahNumber: surahNo,
-                                      ayahNumber: ayahNo,
-                                    ),
-                                  );
-                            }
                             final captured = _captureVisibleReadingPosition();
                             final currentMode =
                                 ref.read(settingsProvider).readingMode;
+                            final resolvedOffset = captured?.summary.number ==
+                                        surahNo &&
+                                    captured?.ayahNumber == ayahNo
+                                ? captured!.anchorOffsetPx
+                                : 0.0;
                             ref.read(lastReadProvider.notifier).setPosition(
                                   LastReadPosition(
                                     surahNumber: surahNo,
@@ -2214,13 +2210,20 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                                     surahArabicName: detail.summary.nameArabic,
                                     ayahNumber: ayahNo,
                                     pageNumber: ayah.page,
-                                    anchorOffsetPx: captured?.summary.number ==
-                                                surahNo &&
-                                            captured?.ayahNumber == ayahNo
-                                        ? captured!.anchorOffsetPx
-                                        : 0.0,
+                                    anchorOffsetPx: resolvedOffset,
                                     readingMode: currentMode,
                                   ),
+                                );
+                            ref
+                                .read(recentActivityProvider.notifier)
+                                .recordSurahProgress(
+                                  surahNumber: surahNo,
+                                  englishName: detail.summary.englishName,
+                                  arabicName: detail.summary.nameArabic,
+                                  ayahNumber: ayahNo,
+                                  pageNumber: ayah.page,
+                                  anchorOffsetPx: resolvedOffset,
+                                  readingMode: currentMode,
                                 );
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(

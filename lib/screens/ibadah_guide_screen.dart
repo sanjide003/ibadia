@@ -7,7 +7,6 @@ import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../models/ibadah_models.dart';
-import '../models/recent_activity_model.dart';
 import '../providers/quran_providers.dart';
 import '../services/ibadah_audio_controller.dart';
 import '../services/ibadah_data_service.dart';
@@ -30,31 +29,6 @@ class SalahHubView extends ConsumerWidget {
     super.key,
     required this.onOpenFeature,
   });
-
-  void _recordTap(
-    WidgetRef ref, {
-    required String id,
-    required String titleEn,
-    required String titleMl,
-    required String titleAr,
-    required String subtitleEn,
-    required String subtitleMl,
-    required String subtitleAr,
-  }) {
-    ref.read(recentActivityProvider.notifier).record(
-          RecentActivityEntry(
-            id: id,
-            type: RecentActivityType.ibadah,
-            titleEn: titleEn,
-            titleMl: titleMl,
-            titleAr: titleAr,
-            subtitleEn: subtitleEn,
-            subtitleMl: subtitleMl,
-            subtitleAr: subtitleAr,
-            timestampMs: DateTime.now().millisecondsSinceEpoch,
-          ),
-        );
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,19 +66,7 @@ class SalahHubView extends ConsumerWidget {
         arabicTitle: 'نِيَّةُ الصَّلَاةِ',
         title: t.actionNiyyah,
         subtitle: t.salahNiyyahDesc,
-        onTap: () {
-          _recordTap(
-            ref,
-            id: 'tool:ibadah_niyyah',
-            titleEn: 'Niyyah',
-            titleMl: 'നിയ്യത്ത്',
-            titleAr: 'النية',
-            subtitleEn: 'Fard & Sunnah Intentions',
-            subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
-            subtitleAr: 'نيات الفرائض والنوافل',
-          );
-          onOpenFeature('ibadah_niyyah');
-        },
+        onTap: () => onOpenFeature('ibadah_niyyah'),
       ),
       (
         index: 2,
@@ -113,19 +75,7 @@ class SalahHubView extends ConsumerWidget {
         arabicTitle: 'الشُّرُوطُ وَالأَرْكَانُ وَالصِّفَةُ',
         title: t.salahHubCardTitle,
         subtitle: t.salahStepsDesc,
-        onTap: () {
-          _recordTap(
-            ref,
-            id: 'tool:ibadah_salah',
-            titleEn: 'Shart, Arkan & Steps',
-            titleMl: 'ശർത്ത്, അർക്കാൻ & ക്രമം',
-            titleAr: 'الشروط والأركان والصفة',
-            subtitleEn: 'Shafi\'i Step-by-Step Guide',
-            subtitleMl: 'നിസ്കാരത്തിന്റെ പൂർണ്ണ ക്രമം',
-            subtitleAr: 'صفة الصلاة الشافعية',
-          );
-          onOpenFeature('ibadah_salah');
-        },
+        onTap: () => onOpenFeature('ibadah_salah'),
       ),
       (
         index: 3,
@@ -134,19 +84,7 @@ class SalahHubView extends ConsumerWidget {
         arabicTitle: 'السُّنَنُ الرَّوَاتِبُ وَالسُّوَرُ',
         title: t.actionRawatibSurahs,
         subtitle: t.salahRawatibDesc,
-        onTap: () {
-          _recordTap(
-            ref,
-            id: 'tool:ibadah_rawatib',
-            titleEn: 'Rawatib & Surahs',
-            titleMl: 'റവാതിബും സൂറത്തുകളും',
-            titleAr: 'الرواتب والسور',
-            subtitleEn: 'Sunnah Prayers & Surahs',
-            subtitleMl: 'സുന്നത്ത് നിസ്കാരങ്ങൾ',
-            subtitleAr: 'الرواتب والسور المستحبة',
-          );
-          onOpenFeature('ibadah_rawatib');
-        },
+        onTap: () => onOpenFeature('ibadah_rawatib'),
       ),
       (
         index: 4,
@@ -155,19 +93,7 @@ class SalahHubView extends ConsumerWidget {
         arabicTitle: 'أَحْكَامُ الجَنَائِزِ وَالتَّلْقِينُ',
         title: t.actionMayyithGuide,
         subtitle: t.salahMayyithDesc,
-        onTap: () {
-          _recordTap(
-            ref,
-            id: 'tool:ibadah_mayyith',
-            titleEn: 'Mayyith Guide',
-            titleMl: 'മയ്യിത്ത് ഗൈഡ്',
-            titleAr: 'دليل الجنازة',
-            subtitleEn: 'Janazah & Preparation',
-            subtitleMl: 'മയ്യിത്ത് പരിപാലനവും നിസ്കാരവും',
-            subtitleAr: 'أحكام الجنائز',
-          );
-          onOpenFeature('ibadah_mayyith');
-        },
+        onTap: () => onOpenFeature('ibadah_mayyith'),
       ),
     ];
 

@@ -252,6 +252,7 @@ class RecentActivityNotifier extends StateNotifier<List<RecentActivityEntry>> {
   final StorageService _storage;
   Future<void>? _initFutureBacking;
   Future<void> get _initFuture => _initFutureBacking ??= _init();
+  Future<void> _writeChain = Future<void>.value();
   bool? _hasExplicitWriteBacking;
   bool get _hasExplicitWrite => _hasExplicitWriteBacking ?? false;
   set _hasExplicitWrite(bool v) => _hasExplicitWriteBacking = v;
@@ -260,33 +261,131 @@ class RecentActivityNotifier extends StateNotifier<List<RecentActivityEntry>> {
     _initFuture;
   }
 
+  List<RecentActivityEntry> _sanitizeSurahs(List<RecentActivityEntry> entries) {
+    final sorted = entries.where((e) => e.isValidSurahEntry).toList()
+      ..sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+    final seenSurahs = <int>{};
+    final deduped = <RecentActivityEntry>[];
+    for (final entry in sorted) {
+      final surahNo = entry.surahNumber!;
+      if (!seenSurahs.add(surahNo)) continue;
+      final normalized = entry.id == entry.canonicalSurahId
+          ? entry
+          : RecentActivityEntry(
+              id: entry.canonicalSurahId,
+              type: RecentActivityType.surah,
+              titleEn: entry.titleEn,
+              titleMl: entry.titleMl,
+              titleAr: entry.titleAr,
+              subtitleEn: entry.subtitleEn,
+              subtitleMl: entry.subtitleMl,
+              subtitleAr: entry.subtitleAr,
+              timestampMs: entry.timestampMs,
+              surahNumber: surahNo,
+              ayahNumber: entry.ayahNumber,
+              pageNumber: entry.pageNumber,
+              anchorOffsetPx: entry.anchorOffsetPx,
+              readingMode: entry.readingMode,
+            );
+      deduped.add(normalized);
+      if (deduped.length >= RecentActivityEntry.maxHistoryCount) break;
+    }
+    return deduped;
+  }
+
   Future<void> _init() async {
     final raw = await _storage.loadRecentActivitiesRaw();
     if (!_hasExplicitWrite) {
-      state = raw
-          .map(RecentActivityEntry.fromJson)
-          .take(RecentActivityEntry.maxHistoryCount)
-          .toList();
+      final parsed = raw.map(RecentActivityEntry.fromJson).toList();
+      final cleaned = _sanitizeSurahs(parsed);
+      state = cleaned;
+      if (cleaned.length != parsed.length ||
+          cleaned.any((e) => !parsed.any((p) => p.id == e.id))) {
+        await _storage.saveRecentActivitiesRaw(
+          cleaned.map((e) => e.toJson()).toList(),
+        );
+      }
     }
   }
 
-  Future<void> record(RecentActivityEntry entry) async {
-    await _initFuture;
-    _hasExplicitWrite = true;
-    final updated = [
-      entry,
-      ...state.where((e) => e.id != entry.id),
-    ].take(RecentActivityEntry.maxHistoryCount).toList();
-    state = updated;
-    await _storage.saveRecentActivitiesRaw(
-      updated.map((e) => e.toJson()).toList(),
+  Future<void> record(RecentActivityEntry entry) {
+    if (!entry.isValidSurahEntry) {
+      return Future<void>.value();
+    }
+    final surahNo = entry.surahNumber!;
+    final normalized = entry.id == entry.canonicalSurahId
+        ? entry
+        : RecentActivityEntry(
+            id: entry.canonicalSurahId,
+            type: RecentActivityType.surah,
+            titleEn: entry.titleEn,
+            titleMl: entry.titleMl,
+            titleAr: entry.titleAr,
+            subtitleEn: entry.subtitleEn,
+            subtitleMl: entry.subtitleMl,
+            subtitleAr: entry.subtitleAr,
+            timestampMs: entry.timestampMs,
+            surahNumber: surahNo,
+            ayahNumber: entry.ayahNumber,
+            pageNumber: entry.pageNumber,
+            anchorOffsetPx: entry.anchorOffsetPx,
+            readingMode: entry.readingMode,
+          );
+
+    final op = _writeChain.then((_) async {
+      await _initFuture;
+      _hasExplicitWrite = true;
+      final updated = [
+        normalized,
+        ...state.where(
+          (e) => e.surahNumber != surahNo && e.id != normalized.id,
+        ),
+      ].take(RecentActivityEntry.maxHistoryCount).toList();
+      state = updated;
+      await _storage.saveRecentActivitiesRaw(
+        updated.map((e) => e.toJson()).toList(),
+      );
+    });
+    _writeChain = op.catchError((_) {});
+    return op;
+  }
+
+  Future<void> recordSurahProgress({
+    required int surahNumber,
+    required String englishName,
+    required String arabicName,
+    required int ayahNumber,
+    int? pageNumber,
+    required double anchorOffsetPx,
+    required String readingMode,
+    int? timestampMs,
+  }) {
+    if (surahNumber < 1 || surahNumber > 114) {
+      return Future<void>.value();
+    }
+    return record(
+      RecentActivityEntry.forSurah(
+        surahNumber: surahNumber,
+        englishName: englishName,
+        arabicName: arabicName,
+        ayahNumber: ayahNumber,
+        pageNumber: pageNumber,
+        anchorOffsetPx: anchorOffsetPx,
+        readingMode: readingMode,
+        timestampMs: timestampMs,
+      ),
     );
   }
 
-  Future<void> clearAll() async {
-    _hasExplicitWrite = true;
-    state = const [];
-    await _storage.saveRecentActivitiesRaw(const []);
+  Future<void> clearAll() {
+    final op = _writeChain.then((_) async {
+      await _initFuture;
+      _hasExplicitWrite = true;
+      state = const [];
+      await _storage.saveRecentActivitiesRaw(const []);
+    });
+    _writeChain = op.catchError((_) {});
+    return op;
   }
 }
 

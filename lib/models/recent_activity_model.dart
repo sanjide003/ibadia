@@ -73,6 +73,9 @@ class RecentActivityEntry {
   final int timestampMs;
   final int? surahNumber;
   final int? ayahNumber;
+  final int? pageNumber;
+  final double? anchorOffsetPx;
+  final String? readingMode;
   final int? featureSubTab;
   final int? quranSubTab;
   final int? asmaIndex;
@@ -89,10 +92,71 @@ class RecentActivityEntry {
     required this.timestampMs,
     this.surahNumber,
     this.ayahNumber,
+    this.pageNumber,
+    this.anchorOffsetPx,
+    this.readingMode,
     this.featureSubTab,
     this.quranSubTab,
     this.asmaIndex,
   });
+
+  bool get isValidSurahEntry =>
+      type == RecentActivityType.surah &&
+      surahNumber != null &&
+      surahNumber! >= 1 &&
+      surahNumber! <= 114;
+
+  String get canonicalSurahId => 'surah:${surahNumber ?? 0}';
+
+  factory RecentActivityEntry.forSurah({
+    required int surahNumber,
+    required String englishName,
+    required String arabicName,
+    required int ayahNumber,
+    int? pageNumber,
+    double? anchorOffsetPx,
+    String? readingMode,
+    int? timestampMs,
+  }) {
+    final safeAyah = ayahNumber < 1 ? 1 : ayahNumber;
+    final cleanArabic = arabicName.isNotEmpty ? arabicName : 'سورة $surahNumber';
+    final cleanEnglish =
+        englishName.isNotEmpty ? englishName : 'Surah $surahNumber';
+    final subEn = pageNumber != null && pageNumber > 0
+        ? 'Ayah $safeAyah · Page $pageNumber'
+        : 'Ayah $safeAyah';
+    final subMl = pageNumber != null && pageNumber > 0
+        ? 'ആയത്ത് $safeAyah · പേജ് $pageNumber'
+        : 'ആയത്ത് $safeAyah';
+    final subAr = pageNumber != null && pageNumber > 0
+        ? 'آية ${_toArabicDigits(safeAyah)} · صفحة ${_toArabicDigits(pageNumber)}'
+        : 'آية ${_toArabicDigits(safeAyah)}';
+    return RecentActivityEntry(
+      id: 'surah:$surahNumber',
+      type: RecentActivityType.surah,
+      titleEn: '$surahNumber. $cleanEnglish',
+      titleMl: '$surahNumber. $cleanEnglish',
+      titleAr: '$surahNumber. $cleanArabic',
+      subtitleEn: subEn,
+      subtitleMl: subMl,
+      subtitleAr: subAr,
+      timestampMs: timestampMs ?? DateTime.now().millisecondsSinceEpoch,
+      surahNumber: surahNumber,
+      ayahNumber: safeAyah,
+      pageNumber: pageNumber,
+      anchorOffsetPx: anchorOffsetPx,
+      readingMode: readingMode,
+    );
+  }
+
+  static String _toArabicDigits(int value) {
+    const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    return value
+        .toString()
+        .split('')
+        .map((c) => digits[int.tryParse(c) ?? 0])
+        .join();
+  }
 
   String titleFor(String lang) {
     if (lang == 'ml') return titleMl;
@@ -143,6 +207,9 @@ class RecentActivityEntry {
         'timestampMs': timestampMs,
         if (surahNumber != null) 'surahNumber': surahNumber,
         if (ayahNumber != null) 'ayahNumber': ayahNumber,
+        if (pageNumber != null) 'pageNumber': pageNumber,
+        if (anchorOffsetPx != null) 'anchorOffsetPx': anchorOffsetPx,
+        if (readingMode != null) 'readingMode': readingMode,
         if (featureSubTab != null) 'featureSubTab': featureSubTab,
         if (quranSubTab != null) 'quranSubTab': quranSubTab,
         if (asmaIndex != null) 'asmaIndex': asmaIndex,
@@ -161,6 +228,9 @@ class RecentActivityEntry {
       timestampMs: (json['timestampMs'] as num?)?.toInt() ?? 0,
       surahNumber: (json['surahNumber'] as num?)?.toInt(),
       ayahNumber: (json['ayahNumber'] as num?)?.toInt(),
+      pageNumber: (json['pageNumber'] as num?)?.toInt(),
+      anchorOffsetPx: (json['anchorOffsetPx'] as num?)?.toDouble(),
+      readingMode: json['readingMode']?.toString(),
       featureSubTab: (json['featureSubTab'] as num?)?.toInt(),
       quranSubTab:
           ((json['quranSubTab'] ?? json['quranSubTabIndex']) as num?)?.toInt(),

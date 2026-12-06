@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
-import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/quran_providers.dart';
 import '../services/export_service.dart';
@@ -259,21 +258,6 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         setState(() => _errorMessage = t.invalidAyahRange);
         return;
       }
-
-      ref.read(recentActivityProvider.notifier).record(
-            RecentActivityEntry(
-              id: 'tool:export',
-              type: RecentActivityType.exportPdf,
-              titleEn: docTitle,
-              titleMl: docTitle,
-              titleAr: docTitle,
-              subtitleEn: 'Export (${_format == ExportFormat.pdf ? 'PDF' : 'PNG'})',
-              subtitleMl: 'എക്സ്പോർട്ട് (${_format == ExportFormat.pdf ? 'PDF' : 'PNG'})',
-              subtitleAr: 'تصدير (${_format == ExportFormat.pdf ? 'PDF' : 'PNG'})',
-              timestampMs: DateTime.now().millisecondsSinceEpoch,
-              quranSubTab: 3,
-            ),
-          );
 
       await Navigator.push(
         context,

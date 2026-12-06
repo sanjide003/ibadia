@@ -100,182 +100,22 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     );
   }
 
-  void _recordSimpleActivity({
-    required String id,
-    required RecentActivityType type,
-    required String titleEn,
-    required String titleMl,
-    required String titleAr,
-    required String subtitleEn,
-    required String subtitleMl,
-    required String subtitleAr,
-    int? featureSubTab,
-    int? quranSubTab,
-  }) {
-    ref.read(recentActivityProvider.notifier).record(
-          RecentActivityEntry(
-            id: id,
-            type: type,
-            titleEn: titleEn,
-            titleMl: titleMl,
-            titleAr: titleAr,
-            subtitleEn: subtitleEn,
-            subtitleMl: subtitleMl,
-            subtitleAr: subtitleAr,
-            timestampMs: DateTime.now().millisecondsSinceEpoch,
-            featureSubTab: featureSubTab,
-            quranSubTab: quranSubTab,
-          ),
-        );
-  }
-
   void _openTajweedGuide(AppStrings t) {
-    _recordSimpleActivity(
-      id: 'tool:tajweed',
-      type: RecentActivityType.tajweed,
-      titleEn: 'Tajweed Guide',
-      titleMl: 'തജ്‌വീദ് നിയമം',
-      titleAr: 'أحكام التجويد',
-      subtitleEn: 'Color Rules & Examples',
-      subtitleMl: 'കളർ കോഡ് & നിയമങ്ങൾ',
-      subtitleAr: 'دليل ألوان التجويد',
-    );
     showTajweedLegendSheet(context, strings: t);
   }
 
   void _openAutoSilent(AppStrings t) {
-    _recordSimpleActivity(
-      id: 'tool:auto_silent',
-      type: RecentActivityType.autoSilent,
-      titleEn: 'Auto-Silent (DND)',
-      titleMl: 'ഓട്ടോ സൈലന്റ് (DND)',
-      titleAr: 'الصامت التلقائي',
-      subtitleEn: 'Prayer Quiet Mode',
-      subtitleMl: 'നിസ്കാര സൈലന്റ് മോഡ്',
-      subtitleAr: 'صامت وقت الصلاة',
-      featureSubTab: 0,
-    );
     showAutoSilentSheet(context, t);
   }
 
-  void _handleRecentTap(RecentActivityEntry entry, AppStrings t, String lang) {
-    ref.read(recentActivityProvider.notifier).record(
-          RecentActivityEntry(
-            id: entry.id,
-            type: entry.type,
-            titleEn: entry.titleEn,
-            titleMl: entry.titleMl,
-            titleAr: entry.titleAr,
-            subtitleEn: entry.subtitleEn,
-            subtitleMl: entry.subtitleMl,
-            subtitleAr: entry.subtitleAr,
-            timestampMs: DateTime.now().millisecondsSinceEpoch,
-            surahNumber: entry.surahNumber,
-            ayahNumber: entry.ayahNumber,
-            featureSubTab: entry.featureSubTab,
-            quranSubTab: entry.quranSubTab,
-            asmaIndex: entry.asmaIndex,
-          ),
-        );
-
-    switch (entry.type) {
-      case RecentActivityType.surah:
-      case RecentActivityType.juz:
-      case RecentActivityType.bookmark:
-        if (entry.surahNumber != null && entry.surahNumber! > 0) {
-          widget.onOpenSurah(entry.surahNumber!, ayahNo: entry.ayahNumber);
-        } else {
-          widget.onNavigateTab(1, subTab: entry.quranSubTab ?? 0);
-        }
-        break;
-      case RecentActivityType.prayer:
-        widget.onOpenFeature('prayer_times');
-        break;
-      case RecentActivityType.hijri:
-        widget.onOpenFeature('hijri_calendar');
-        break;
-      case RecentActivityType.adhkar:
-        widget.onOpenFeature('adhkar');
-        break;
-      case RecentActivityType.counter:
-        widget.onOpenFeature('tasbih');
-        break;
-      case RecentActivityType.asmaulHusna:
-        widget.onOpenFeature('names_99');
-        if (entry.asmaIndex != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            final currentSettings = ref.read(settingsProvider);
-            showAsmaulHusnaDetailSheet(
-              context,
-              initialIndex: entry.asmaIndex!,
-              strings: t,
-              appLanguage: lang,
-              arabicFontSize: currentSettings.arabicFontSize,
-              translationFontSize: currentSettings.translationFontSize,
-            );
-          });
-        }
-        break;
-      case RecentActivityType.tajweed:
-        showTajweedLegendSheet(context, strings: t);
-        break;
-      case RecentActivityType.autoSilent:
-        showAutoSilentSheet(context, t);
-        break;
-      case RecentActivityType.ibadah:
-        final featureId = entry.id.startsWith('tool:ibadah_')
-            ? entry.id.substring(5)
-            : 'ibadah_hub';
-        widget.onOpenFeature(featureId);
-        break;
-      case RecentActivityType.exportPdf:
-        widget.onOpenFeature('export');
-        break;
-      case RecentActivityType.whiteboard:
-        widget.onOpenFeature('whiteboard');
-        break;
-      case RecentActivityType.arabiMalayalam:
-        widget.onOpenFeature('arabi_malayalam');
-        break;
-      case RecentActivityType.settings:
-        widget.onNavigateTab(2);
-        break;
-    }
-  }
-
-  IconData _iconForRecent(RecentActivityType type) {
-    switch (type) {
-      case RecentActivityType.surah:
-        return Icons.menu_book_rounded;
-      case RecentActivityType.juz:
-        return Icons.grid_view_rounded;
-      case RecentActivityType.prayer:
-        return Icons.mosque_rounded;
-      case RecentActivityType.hijri:
-        return Icons.calendar_month_rounded;
-      case RecentActivityType.adhkar:
-        return Icons.auto_stories_rounded;
-      case RecentActivityType.counter:
-        return Icons.touch_app_rounded;
-      case RecentActivityType.asmaulHusna:
-        return Icons.auto_awesome_rounded;
-      case RecentActivityType.tajweed:
-        return Icons.palette_rounded;
-      case RecentActivityType.autoSilent:
-        return Icons.do_not_disturb_on_rounded;
-      case RecentActivityType.ibadah:
-        return Icons.menu_book_outlined;
-      case RecentActivityType.bookmark:
-        return Icons.bookmark_rounded;
-      case RecentActivityType.exportPdf:
-        return Icons.ios_share_rounded;
-      case RecentActivityType.whiteboard:
-        return Icons.draw_rounded;
-      case RecentActivityType.arabiMalayalam:
-        return Icons.translate_rounded;
-      case RecentActivityType.settings:
-        return Icons.settings_rounded;
+  void _handleRecentTap(RecentActivityEntry entry) {
+    if (entry.surahNumber != null && entry.surahNumber! > 0) {
+      widget.onOpenSurah(
+        entry.surahNumber!,
+        ayahNo: entry.ayahNumber,
+        anchorOffsetPx: entry.anchorOffsetPx,
+        savedReadingMode: entry.readingMode,
+      );
     }
   }
 
@@ -526,29 +366,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                                       cardBorder: palette.cardBorder,
                                       onTap: () {
                                         Navigator.pop(ctx);
-                                        ref
-                                            .read(
-                                                recentActivityProvider.notifier)
-                                            .record(
-                                              RecentActivityEntry(
-                                                id: 'asma:${n.number}',
-                                                type: RecentActivityType
-                                                    .asmaulHusna,
-                                                titleEn:
-                                                    '${n.number}. ${n.transliteration}',
-                                                titleMl:
-                                                    '${n.number}. ${n.malayalamMeaning}',
-                                                titleAr:
-                                                    '${n.number}. ${n.arabic}',
-                                                subtitleEn: n.englishMeaning,
-                                                subtitleMl: n.transliteration,
-                                                subtitleAr: n.arabicMeaning,
-                                                timestampMs: DateTime.now()
-                                                    .millisecondsSinceEpoch,
-                                                featureSubTab: 4,
-                                                asmaIndex: n.number - 1,
-                                              ),
-                                            );
                                         showAsmaulHusnaDetailSheet(
                                           context,
                                           initialIndex: n.number - 1,
@@ -577,17 +394,6 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                                       cardBorder: palette.cardBorder,
                                       onTap: () {
                                         Navigator.pop(ctx);
-                                        _recordSimpleActivity(
-                                          id: 'tool:adhkar',
-                                          type: RecentActivityType.adhkar,
-                                          titleEn: d.titleEn,
-                                          titleMl: d.titleMl,
-                                          titleAr: d.titleEn,
-                                          subtitleEn: d.reference,
-                                          subtitleMl: d.reference,
-                                          subtitleAr: d.reference,
-                                          featureSubTab: 2,
-                                        );
                                         widget.onOpenFeature('adhkar');
                                       },
                                     )),
@@ -612,7 +418,10 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final settings = ref.watch(settingsProvider);
     final t = ref.watch(stringsProvider);
     final surahs = ref.watch(surahListProvider).valueOrNull ?? const [];
-    final recent = ref.watch(recentActivityProvider);
+    final recent = ref
+        .watch(recentActivityProvider)
+        .where((e) => e.isValidSurahEntry)
+        .toList();
     final lastRead = ref.watch(lastReadProvider);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -682,19 +491,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'നിയ്യത്ത്',
           'മയ്യിത്ത്',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_hub',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Salah Guide',
-            titleMl: 'സ്വലാത്ത് ഗൈഡ്',
-            titleAr: 'دليل الصلاة',
-            subtitleEn: 'Niyyah, Steps & Mayyith',
-            subtitleMl: 'നിയ്യത്ത്, ക്രമം, മയ്യിത്ത്',
-            subtitleAr: 'النية والصفة والجنازة',
-          );
-          widget.onOpenFeature('ibadah_hub');
-        },
+        onTap: () => widget.onOpenFeature('ibadah_hub'),
       ),
       _DashboardQuickAction(
         id: 'daily_adhkar',
@@ -707,20 +504,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'ദിനചര്യ ദുആകൾ',
         subtitleAr: 'حصن المسلم',
         keywords: const ['adhkar', 'dua', 'morning', 'evening', 'ദിക്ർ', 'ദുആ'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:adhkar',
-            type: RecentActivityType.adhkar,
-            titleEn: 'Daily Adhkar',
-            titleMl: 'ദിക്ർ & ദുആ',
-            titleAr: 'الأذكار اليومية',
-            subtitleEn: 'Morning & Evening',
-            subtitleMl: 'രാവിലെയും വൈകുന്നേരവും',
-            subtitleAr: 'أذكار الصباح والمساء',
-            featureSubTab: 2,
-          );
-          widget.onOpenFeature('adhkar');
-        },
+        onTap: () => widget.onOpenFeature('adhkar'),
       ),
       _DashboardQuickAction(
         id: 'names_99',
@@ -733,20 +517,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
         subtitleAr: 'أسماء الله الحسنى',
         keywords: const ['99', 'names', 'allah', 'asma', 'നാമങ്ങൾ', 'അല്ലാഹു'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:names_99',
-            type: RecentActivityType.asmaulHusna,
-            titleEn: '99 Names of Allah',
-            titleMl: 'അല്ലാഹുവിന്റെ 99 നാമങ്ങൾ',
-            titleAr: 'أسماء الله الحسنى',
-            subtitleEn: 'Arabic & Malayalam',
-            subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
-            subtitleAr: '99 اسماً',
-            featureSubTab: 4,
-          );
-          widget.onOpenFeature('names_99');
-        },
+        onTap: () => widget.onOpenFeature('names_99'),
       ),
     ];
 
@@ -774,19 +545,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'taraweeh',
           'നിയ്യത്ത്',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_niyyah',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Niyyah',
-            titleMl: 'നിയ്യത്ത്',
-            titleAr: 'النية',
-            subtitleEn: 'Fard & Sunnah Intentions',
-            subtitleMl: 'ഫർള് & സുന്നത്ത് നിയ്യത്തുകൾ',
-            subtitleAr: 'نيات الصلاة',
-          );
-          widget.onOpenFeature('ibadah_niyyah');
-        },
+        onTap: () => widget.onOpenFeature('ibadah_niyyah'),
       ),
       _DashboardQuickAction(
         id: 'ibadah_salah',
@@ -812,19 +571,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'ശർത്ത്',
           'ഖുനൂത്ത്',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_salah',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Shart, Arkan & Steps',
-            titleMl: 'ശർത്ത്, അർക്കാൻ & ക്രമം',
-            titleAr: 'الشروط والأركان والصفة',
-            subtitleEn: 'Shafi\'i Step-by-Step Guide',
-            subtitleMl: 'നിസ്കാരത്തിന്റെ പൂർണ്ണ ക്രമം',
-            subtitleAr: 'صفة الصلاة الشافعية',
-          );
-          widget.onOpenFeature('ibadah_salah');
-        },
+        onTap: () => widget.onOpenFeature('ibadah_salah'),
       ),
       _DashboardQuickAction(
         id: 'ibadah_rawatib',
@@ -845,19 +592,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'സുന്നത്ത്',
           'സൂറത്ത്',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_rawatib',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Rawatib & Surahs',
-            titleMl: 'റവാതിബും സൂറത്തുകളും',
-            titleAr: 'الرواتب والسور',
-            subtitleEn: 'Sunnah Prayers & Surahs',
-            subtitleMl: 'സുന്നത്ത് നിസ്കാരങ്ങൾ',
-            subtitleAr: 'الرواتب والسور المستحبة',
-          );
-          widget.onOpenFeature('ibadah_rawatib');
-        },
+        onTap: () => widget.onOpenFeature('ibadah_rawatib'),
       ),
       _DashboardQuickAction(
         id: 'ibadah_mayyith',
@@ -880,19 +615,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'ജനാസ',
           'തൽഖീൻ',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:ibadah_mayyith',
-            type: RecentActivityType.ibadah,
-            titleEn: 'Mayyith Guide',
-            titleMl: 'മയ്യിത്ത് ഗൈഡ്',
-            titleAr: 'دليل الجنازة',
-            subtitleEn: 'Janazah & Preparation',
-            subtitleMl: 'മയ്യിത്ത് പരിപാലനവും നിസ്കാരവും',
-            subtitleAr: 'أحكام الجنائز',
-          );
-          widget.onOpenFeature('ibadah_mayyith');
-        },
+        onTap: () => widget.onOpenFeature('ibadah_mayyith'),
       ),
     ];
 
@@ -909,20 +632,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'ബാങ്ക്, ഇഖാമത്ത്, അലാറം',
         subtitleAr: 'الأذان والإقامة',
         keywords: const ['prayer', 'salah', 'adhan', 'നിസ്കാരം', 'ബാങ്ക്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:prayer',
-            type: RecentActivityType.prayer,
-            titleEn: 'Prayer Times',
-            titleMl: 'നിസ്കാര സമയം',
-            titleAr: 'أوقات الصلاة',
-            subtitleEn: settings.displayLocationLabel,
-            subtitleMl: settings.displayLocationLabel,
-            subtitleAr: settings.displayLocationLabel,
-            featureSubTab: 0,
-          );
-          widget.onOpenFeature('prayer_times');
-        },
+        onTap: () => widget.onOpenFeature('prayer_times'),
       ),
       _DashboardQuickAction(
         id: 'hijri_calendar',
@@ -935,20 +645,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'ഹിജ്‌രി കലണ്ടർ',
         subtitleAr: 'التقويم الهجري',
         keywords: const ['hijri', 'calendar', 'date', 'ഹിജ്‌രി', 'കലണ്ടർ'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:hijri',
-            type: RecentActivityType.hijri,
-            titleEn: 'Hijri Calendar',
-            titleMl: 'ഹിജ്‌രി കലണ്ടർ',
-            titleAr: 'التقويم الهجري',
-            subtitleEn: 'Monthly Hijri Dates',
-            subtitleMl: 'ഇസ്‌ലാമിക കലണ്ടർ',
-            subtitleAr: 'التاريخ الهجري',
-            featureSubTab: 1,
-          );
-          widget.onOpenFeature('hijri_calendar');
-        },
+        onTap: () => widget.onOpenFeature('hijri_calendar'),
       ),
       _DashboardQuickAction(
         id: 'counter',
@@ -961,20 +658,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'ഡിജിറ്റൽ തസ്ബീഹ്',
         subtitleAr: 'مسبحة رقمية',
         keywords: const ['counter', 'tasbih', 'dhikr', 'കൗണ്ടർ', 'തസ്ബീഹ്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:counter',
-            type: RecentActivityType.counter,
-            titleEn: 'Dhikr Counter',
-            titleMl: 'കൗണ്ടർ',
-            titleAr: 'عدّاد الأذكار',
-            subtitleEn: 'Tap Counter',
-            subtitleMl: 'കൗണ്ടർ',
-            subtitleAr: 'تسبيح',
-            featureSubTab: 3,
-          );
-          widget.onOpenFeature('tasbih');
-        },
+        onTap: () => widget.onOpenFeature('tasbih'),
       ),
       _DashboardQuickAction(
         id: 'auto_silent',
@@ -1033,20 +717,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'PDF & ടെക്സ്റ്റ്',
         subtitleAr: 'تصدير وطباعة',
         keywords: const ['export', 'pdf', 'share', 'print', 'എക്സ്പോർട്ട്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:export',
-            type: RecentActivityType.exportPdf,
-            titleEn: 'Export PDF',
-            titleMl: 'PDF എക്സ്പോർട്ട്',
-            titleAr: 'تصدير PDF',
-            subtitleEn: 'Surah / Juz Export',
-            subtitleMl: 'പേജ് എക്സ്പോർട്ട്',
-            subtitleAr: 'تصدير السور',
-            quranSubTab: 3,
-          );
-          widget.onOpenFeature('export');
-        },
+        onTap: () => widget.onOpenFeature('export'),
       ),
       _DashboardQuickAction(
         id: 'whiteboard',
@@ -1070,19 +741,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'എഴുത്ത്',
           'سبورة',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:whiteboard',
-            type: RecentActivityType.whiteboard,
-            titleEn: 'Whiteboard',
-            titleMl: 'വൈറ്റ്‌ബോർഡ്',
-            titleAr: 'السبورة البيضاء',
-            subtitleEn: 'Draw & Convert Script',
-            subtitleMl: 'എഴുത്തും ബോർഡും',
-            subtitleAr: 'الكتابة والرسم',
-          );
-          widget.onOpenFeature('whiteboard');
-        },
+        onTap: () => widget.onOpenFeature('whiteboard'),
       ),
       _DashboardQuickAction(
         id: 'arabi_malayalam',
@@ -1108,19 +767,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           'കൺവെർട്ടർ',
           'عربي مليالم',
         ],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:arabi_malayalam',
-            type: RecentActivityType.arabiMalayalam,
-            titleEn: 'Arabi-Malayalam',
-            titleMl: 'അറബി-മലയാളം',
-            titleAr: 'عربي مليالم',
-            subtitleEn: 'Converter & Keyboard',
-            subtitleMl: 'മലയാളം കൺവെർട്ടർ & കീബോർഡ്',
-            subtitleAr: 'محول ولوحة مفاتيح',
-          );
-          widget.onOpenFeature('arabi_malayalam');
-        },
+        onTap: () => widget.onOpenFeature('arabi_malayalam'),
       ),
       _DashboardQuickAction(
         id: 'settings',
@@ -1133,19 +780,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         subtitleMl: 'തീം, ശബ്ദം, ഭാഷ',
         subtitleAr: 'التخصيص واللغة',
         keywords: const ['settings', 'theme', 'language', 'സെറ്റിംഗ്സ്'],
-        onTap: () {
-          _recordSimpleActivity(
-            id: 'tool:settings',
-            type: RecentActivityType.settings,
-            titleEn: 'Settings',
-            titleMl: 'സെറ്റിംഗ്സ്',
-            titleAr: 'الإعدادات',
-            subtitleEn: 'App Preferences',
-            subtitleMl: 'ആപ്പ് ക്രമീകരണങ്ങൾ',
-            subtitleAr: 'تفضيلات التطبيق',
-          );
-          widget.onNavigateTab(2);
-        },
+        onTap: () => widget.onNavigateTab(2),
       ),
     ];
 
@@ -1272,56 +907,25 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
             const SizedBox(height: 22),
 
-            // 3. Section 2 — Time, Calendar & Tools
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: _HomeSectionHeader(
-                icon: Icons.widgets_rounded,
-                title: t.homeToolsSectionTitle,
-                accent: isDark
-                    ? const Color(0xFF64B5F6)
-                    : const Color(0xFF0277BD),
-                cs: cs,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: hPad),
-              child: _DashboardActionGrid(
-                actions: toolActions,
-                appLanguage: settings.appLanguage,
-                cardBg: palette.cardBg,
-                cardBorder: palette.cardBorder,
-                cs: cs,
-                isDark: isDark,
-                crossAxisCount: 3,
-                mainAxisExtent: 112,
-                showSubtitle: true,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // 4. Recent Activity
+            // 3. Recent Activity (Strictly Last 7 Unique Quran Surahs, above Time, Calendar & Tools)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: hPad),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      t.recentActivityTitle,
-                      style: TextStyle(
-                        fontSize: 16.0,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface,
-                      ),
+                    child: _HomeSectionHeader(
+                      icon: Icons.history_rounded,
+                      title: t.recentActivityTitle,
+                      accent: isDark ? AppBranding.accentGold : cs.primary,
+                      cs: cs,
                     ),
                   ),
                   if (recent.isNotEmpty)
                     TextButton(
                       style: TextButton.styleFrom(
+                        minimumSize: const Size(44, 44),
                         visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
                       onPressed: () =>
                           ref.read(recentActivityProvider.notifier).clearAll(),
@@ -1348,7 +952,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.history_rounded,
+                      Icon(Icons.menu_book_rounded,
                           size: 18, color: cs.onSurfaceVariant),
                       const SizedBox(width: 10),
                       Expanded(
@@ -1371,11 +975,11 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                       .scale(1.0)
                       .clamp(0.85, 2.2);
                   final stripHeight =
-                      (92.0 + math.max(0.0, textScale - 1.0) * 44.0)
-                          .clamp(92.0, 154.0);
+                      (94.0 + math.max(0.0, textScale - 1.0) * 44.0)
+                          .clamp(94.0, 156.0);
                   final cardWidth =
-                      (168.0 * math.max(1.0, textScale * 0.72))
-                          .clamp(168.0, 270.0);
+                      (176.0 * math.max(1.0, textScale * 0.72))
+                          .clamp(176.0, 280.0);
                   return SizedBox(
                     height: stripHeight,
                     child: ListView.separated(
@@ -1392,86 +996,125 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                           borderRadius: BorderRadius.circular(15),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(15),
-                            onTap: () =>
-                                _handleRecentTap(item, t, settings.appLanguage),
+                            onTap: () => _handleRecentTap(item),
                             child: Container(
                               width: cardWidth,
                               padding: const EdgeInsets.all(11),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: palette.cardBorder),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 28,
-                                    height: 28,
-                                    decoration: BoxDecoration(
-                                      color: iconColor.withValues(alpha: 0.13),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Icon(
-                                      _iconForRecent(item.type),
-                                      size: 16,
-                                      color: iconColor,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    item.timeAgoLabel(settings.appLanguage),
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(15),
+                                border: Border.all(color: palette.cardBorder),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.03),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
                                   ),
                                 ],
                               ),
-                              Column(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    item.titleFor(settings.appLanguage),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 28,
+                                        height: 28,
+                                        decoration: BoxDecoration(
+                                          color:
+                                              iconColor.withValues(alpha: 0.13),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Icon(
+                                          Icons.menu_book_rounded,
+                                          size: 16,
+                                          color: iconColor,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        item.timeAgoLabel(settings.appLanguage),
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.onSurfaceVariant,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    item.subtitleFor(settings.appLanguage),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.titleFor(settings.appLanguage),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        item.subtitleFor(settings.appLanguage),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: cs.onSurfaceVariant,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+
+            const SizedBox(height: 22),
+
+            // 4. Section 2 — Time, Calendar & Tools
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: _HomeSectionHeader(
+                icon: Icons.widgets_rounded,
+                title: t.homeToolsSectionTitle,
+                accent: isDark
+                    ? const Color(0xFF64B5F6)
+                    : const Color(0xFF0277BD),
+                cs: cs,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: _DashboardActionGrid(
+                actions: toolActions,
+                appLanguage: settings.appLanguage,
+                cardBg: palette.cardBg,
+                cardBorder: palette.cardBorder,
+                cs: cs,
+                isDark: isDark,
+                crossAxisCount: 3,
+                mainAxisExtent: 112,
+                showSubtitle: true,
+              ),
+            ),
 
             const SizedBox(height: 18),
 

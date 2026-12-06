@@ -137,9 +137,9 @@ class AppStrings {
       );
   String get recentActivityTitle => _p('Recent Activity', 'സമീപകാല പ്രവർത്തനങ്ങൾ', 'النشاطات الأخيرة');
   String get recentActivityEmpty => _p(
-        'Your recently opened Surahs, 99 Names, Adhkar and tools appear here automatically.',
-        'നിങ്ങൾ തുറക്കുന്ന സൂറത്തുകളും ഫീച്ചറുകളും ഇവിടെ കാണാം.',
-        'ستظهر السور والميزات التي تفتحها مؤخراً هنا تلقائياً.',
+        'Your recently read Surahs appear here so you can resume right where you left off.',
+        'നിങ്ങൾ അടുത്തിടെ ഓതിയ സൂറത്തുകൾ കൃത്യമായ സ്ഥലത്തുനിന്ന് തുടരാൻ ഇവിടെ കാണാം.',
+        'ستظهر السور التي قرأتها مؤخراً هنا للمتابعة من موضع التوقف.',
       );
   String get clearHistoryLabel => _p('Clear', 'മായ്ക്കുക', 'مسح');
   String get quickActionsTitle => _p('Features & Tools', 'ഫീച്ചറുകളും ടൂളുകളും', 'الأدوات والميزات');

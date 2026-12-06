@@ -62,7 +62,14 @@ export function QuranTabView() {
       {lastRead && (
         <button
           type="button"
-          onClick={() => openReader(lastRead.surahNumber, lastRead.ayahNumber, lastRead.scrollOffset)}
+          onClick={() =>
+            openReader(
+              lastRead.surahNumber,
+              lastRead.ayahNumber,
+              lastRead.scrollOffset,
+              lastRead.readingMode
+            )
+          }
           className="mb-3 w-full rounded-2xl border border-emerald-700/20 bg-gradient-to-r from-emerald-800 to-emerald-700 text-white px-4 py-3 flex items-center justify-between shadow-sm hover:brightness-105 transition text-left"
         >
           <div className="min-w-0">

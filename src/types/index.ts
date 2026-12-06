@@ -70,6 +70,7 @@ export interface LastReadState {
   ayahNumber: number;
   pageNumber: number;
   scrollOffset?: number;
+  readingMode?: ReadingMode;
   updatedAtMs: number;
 }
 
@@ -196,6 +197,9 @@ export interface RecentActivityEntry {
   timestampMs: number;
   surahNumber?: number;
   ayahNumber?: number;
+  pageNumber?: number;
+  scrollOffset?: number;
+  readingMode?: ReadingMode;
   featureView?: HomeFeatureView;
   quranSubTab?: QuranSubTab;
   asmaIndex?: number;

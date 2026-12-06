@@ -159,12 +159,45 @@ export function saveBookmarksNow(items: BookmarkItem[]): void {
   safeWriteJson(KEYS.BOOKMARKS, items);
 }
 
+export function sanitizeRecentSurahs(entries: RecentActivityEntry[]): RecentActivityEntry[] {
+  const valid = entries
+    .filter(
+      (e) =>
+        e &&
+        e.type === 'surah' &&
+        typeof e.surahNumber === 'number' &&
+        e.surahNumber >= 1 &&
+        e.surahNumber <= 114
+    )
+    .sort((a, b) => (b.timestampMs ?? 0) - (a.timestampMs ?? 0));
+
+  const seen = new Set<number>();
+  const deduped: RecentActivityEntry[] = [];
+  for (const item of valid) {
+    const surahNo = item.surahNumber!;
+    if (seen.has(surahNo)) continue;
+    seen.add(surahNo);
+    deduped.push({
+      ...item,
+      id: `surah_${surahNo}`,
+      type: 'surah',
+    });
+    if (deduped.length >= 7) break;
+  }
+  return deduped;
+}
+
 export function loadRecentActivity(): RecentActivityEntry[] {
-  return safeReadJson<RecentActivityEntry[]>(KEYS.RECENT_ACTIVITY) ?? [];
+  const raw = safeReadJson<RecentActivityEntry[]>(KEYS.RECENT_ACTIVITY) ?? [];
+  const cleaned = sanitizeRecentSurahs(raw);
+  if (raw.length !== cleaned.length || raw.some((r, idx) => r.id !== cleaned[idx]?.id)) {
+    saveRecentActivityNow(cleaned);
+  }
+  return cleaned;
 }
 
 export function saveRecentActivityNow(entries: RecentActivityEntry[]): void {
-  safeWriteJson(KEYS.RECENT_ACTIVITY, entries.slice(0, 7));
+  safeWriteJson(KEYS.RECENT_ACTIVITY, sanitizeRecentSurahs(entries));
 }
 
 export function loadDailyPrayerCache(): (DailyPrayerData & { cacheSig?: string }) | null {

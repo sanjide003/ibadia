@@ -14,6 +14,7 @@ import {
   ALARM_SOUNDS,
   everyAyahAudioUrl,
   reciterById,
+  toArabicNumber,
 } from '@/lib/apiConfig';
 import { getStrings } from '@/lib/appStrings';
 import {
@@ -33,6 +34,7 @@ import {
   loadLastRead,
   loadRecentActivity,
   loadSettings,
+  sanitizeRecentSurahs,
   saveBookmarksNow,
   saveDismissedAlarmsNow,
   saveLastReadNow,
@@ -49,8 +51,8 @@ import type {
   MainTab,
   PrayerKey,
   QuranSubTab,
+  ReadingMode,
   RecentActivityEntry,
-  RecentActivityType,
   SurahSummary,
   TranslationCode,
 } from '@/types';
@@ -59,6 +61,7 @@ export interface ReaderLaunchTarget {
   surahNumber: number;
   ayahNumber?: number;
   scrollOffset?: number;
+  readingMode?: ReadingMode;
 }
 
 export interface AudioPlaybackState {
@@ -91,7 +94,12 @@ interface IbadiaContextValue {
   consumeWhiteboardSeed: () => string;
 
   readerTarget: ReaderLaunchTarget | null;
-  openReader: (surahNumber: number, ayahNumber?: number, scrollOffset?: number) => void;
+  openReader: (
+    surahNumber: number,
+    ayahNumber?: number,
+    scrollOffset?: number,
+    readingMode?: ReadingMode
+  ) => void;
   closeReader: () => void;
 
   surahs: SurahSummary[];
@@ -181,6 +189,7 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
 
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivityEntry[]>([]);
+  const recentActivityRef = useRef<RecentActivityEntry[]>([]);
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
 
   const [prayerData, setPrayerData] = useState<DailyPrayerData | null>(null);
@@ -236,7 +245,9 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
       lastReadRef.current = lr;
 
       setBookmarks(loadBookmarks());
-      setRecentActivity(loadRecentActivity());
+      const cleanedRecent = loadRecentActivity();
+      setRecentActivity(cleanedRecent);
+      recentActivityRef.current = cleanedRecent;
       setDismissedKeys(loadDismissedAlarms());
       setHydrated(true);
     });
@@ -250,6 +261,9 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     const flushState = () => {
       saveSettingsNow(settingsRef.current);
       if (lastReadRef.current) saveLastReadNow(lastReadRef.current);
+      if (recentActivityRef.current.length > 0) {
+        saveRecentActivityNow(recentActivityRef.current);
+      }
     };
     const onVis = () => {
       if (document.visibilityState === 'hidden') flushState();
@@ -427,15 +441,27 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
 
   const recordActivity = useCallback(
     (entry: Omit<RecentActivityEntry, 'id' | 'timestampMs'>) => {
-      const id = `${entry.type}_${entry.surahNumber ?? ''}_${entry.featureView ?? ''}`;
+      if (
+        entry.type !== 'surah' ||
+        typeof entry.surahNumber !== 'number' ||
+        entry.surahNumber < 1 ||
+        entry.surahNumber > 114
+      ) {
+        return;
+      }
+      const id = `surah_${entry.surahNumber}`;
       setRecentActivity((prev) => {
         const nextEntry: RecentActivityEntry = {
           ...entry,
           id,
+          type: 'surah',
           timestampMs: Date.now(),
         };
-        const filtered = prev.filter((item) => item.id !== id);
-        const next = [nextEntry, ...filtered].slice(0, 7);
+        const filtered = prev.filter(
+          (item) => item.surahNumber !== entry.surahNumber && item.id !== id
+        );
+        const next = sanitizeRecentSurahs([nextEntry, ...filtered]);
+        recentActivityRef.current = next;
         saveRecentActivityNow(next);
         return next;
       });
@@ -444,6 +470,7 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearRecentActivity = useCallback(() => {
+    recentActivityRef.current = [];
     setRecentActivity([]);
     saveRecentActivityNow([]);
   }, []);
@@ -452,6 +479,43 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     lastReadRef.current = next;
     setLastRead(next);
     saveLastReadNow(next);
+
+    if (next.surahNumber >= 1 && next.surahNumber <= 114) {
+      const safeAyah = Math.max(1, next.ayahNumber || 1);
+      const hasPage = typeof next.pageNumber === 'number' && next.pageNumber > 0;
+      const subEn = hasPage ? `Ayah ${safeAyah} · Page ${next.pageNumber}` : `Ayah ${safeAyah}`;
+      const subMl = hasPage
+        ? `ആയത്ത് ${safeAyah} · പേജ് ${next.pageNumber}`
+        : `ആയത്ത് ${safeAyah}`;
+      const subAr = hasPage
+        ? `آية ${toArabicNumber(safeAyah)} · صفحة ${toArabicNumber(next.pageNumber)}`
+        : `آية ${toArabicNumber(safeAyah)}`;
+      const entry: RecentActivityEntry = {
+        id: `surah_${next.surahNumber}`,
+        type: 'surah',
+        titleEn: `${next.surahNumber}. ${next.surahNameEn}`,
+        titleMl: `${next.surahNumber}. ${next.surahNameEn}`,
+        titleAr: `${next.surahNumber}. ${next.surahNameAr}`,
+        subtitleEn: subEn,
+        subtitleMl: subMl,
+        subtitleAr: subAr,
+        timestampMs: next.updatedAtMs || Date.now(),
+        surahNumber: next.surahNumber,
+        ayahNumber: safeAyah,
+        pageNumber: next.pageNumber,
+        scrollOffset: next.scrollOffset ?? 0,
+        readingMode: next.readingMode,
+      };
+      setRecentActivity((prev) => {
+        const filtered = prev.filter(
+          (item) => item.surahNumber !== next.surahNumber && item.id !== entry.id
+        );
+        const updated = sanitizeRecentSurahs([entry, ...filtered]);
+        recentActivityRef.current = updated;
+        saveRecentActivityNow(updated);
+        return updated;
+      });
+    }
   }, []);
 
   const isBookmarked = useCallback(
@@ -503,48 +567,10 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     setQuranSubTabState(sub);
   }, []);
 
-  const openHomeFeature = useCallback(
-    (view: HomeFeatureView) => {
-      setActiveTabState('home');
-      setHomeFeatureView(view);
-      if (view) {
-        const typeMap: Record<Exclude<HomeFeatureView, null>, RecentActivityType> = {
-          prayer: 'prayer',
-          hijri: 'hijri',
-          adhkar: 'adhkar',
-          tasbih: 'counter',
-          names99: 'asmaulHusna',
-          export: 'exportPdf',
-          tajweed: 'tajweed',
-          arabiMalayalam: 'arabiMalayalam',
-          whiteboard: 'whiteboard',
-        };
-        const labelMap: Record<Exclude<HomeFeatureView, null>, [string, string, string]> = {
-          prayer: ['Prayer Times & DND', 'നിസ്കാര സമയം & DND', 'أوقات الصلاة والصامت'],
-          hijri: ['Hijri Calendar', 'ഹിജ്‌രി കലണ്ടർ', 'التقويم الهجري'],
-          adhkar: ['Adhkar & Duas', 'ദിക്ർ & ദുആ', 'الأذكار اليومية'],
-          tasbih: ['Digital Tasbih', 'തസ്ബീഹ് കൗണ്ടർ', 'المسبحة الرقمية'],
-          names99: ['99 Names of Allah', 'അല്ലാഹുവിന്റെ 99 നാമങ്ങൾ', 'أسماء الله الحسنى'],
-          export: ['Export PDF / PNG', 'എക്സ്പോർട്ട് PDF / PNG', 'تصدير القرآن'],
-          tajweed: ['Tajweed Guide', 'തജ്‌വീദ് നിയമങ്ങൾ', 'أحكام التجويد'],
-          arabiMalayalam: ['Arabi-Malayalam', 'അറബി-മലയാളം', 'عربي مليالم'],
-          whiteboard: ['Whiteboard', 'വൈറ്റ്‌ബോർഡ്', 'السبورة'],
-        };
-        const [titleEn, titleMl, titleAr] = labelMap[view];
-        recordActivity({
-          type: typeMap[view],
-          titleEn,
-          titleMl,
-          titleAr,
-          subtitleEn: 'Feature',
-          subtitleMl: 'ഫീച്ചർ',
-          subtitleAr: 'أداة',
-          featureView: view,
-        });
-      }
-    },
-    [recordActivity]
-  );
+  const openHomeFeature = useCallback((view: HomeFeatureView) => {
+    setActiveTabState('home');
+    setHomeFeatureView(view);
+  }, []);
 
   const openWhiteboardWithText = useCallback(
     (text: string) => {
@@ -561,22 +587,22 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
   }, [whiteboardSeedText]);
 
   const openReader = useCallback(
-    (surahNumber: number, ayahNumber?: number, scrollOffset?: number) => {
-      const s = surahs.find((x) => x.number === surahNumber);
-      recordActivity({
-        type: 'surah',
-        titleEn: s ? `Surah ${s.englishName}` : `Surah ${surahNumber}`,
-        titleMl: s ? `സൂറത്ത് ${s.englishName}` : `സൂറത്ത് ${surahNumber}`,
-        titleAr: s?.nameArabic ?? `سورة ${surahNumber}`,
-        subtitleEn: ayahNumber ? `Ayah ${ayahNumber}` : 'Continuous Reading',
-        subtitleMl: ayahNumber ? `ആയത്ത് ${ayahNumber}` : 'തുടർ വായന',
-        subtitleAr: ayahNumber ? `آية ${ayahNumber}` : 'قراءة متواصلة',
-        surahNumber,
-        ayahNumber,
-      });
-      setReaderTarget({ surahNumber, ayahNumber, scrollOffset });
+    (
+      surahNumber: number,
+      ayahNumber?: number,
+      scrollOffset?: number,
+      readingMode?: ReadingMode
+    ) => {
+      if (
+        readingMode &&
+        (readingMode === 'mushaf' || readingMode === 'verse') &&
+        readingMode !== settingsRef.current.readingMode
+      ) {
+        updateSettings({ readingMode });
+      }
+      setReaderTarget({ surahNumber, ayahNumber, scrollOffset, readingMode });
     },
-    [recordActivity, surahs]
+    [updateSettings]
   );
 
   const closeReader = useCallback(() => {

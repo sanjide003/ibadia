@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
@@ -25,7 +25,6 @@ import { useIbadia } from '@/context/IbadiaProvider';
 import { ADHKAR_ENTRIES } from '@/data/adhkar';
 import { ASMAUL_HUSNA_LIST } from '@/data/asmaulHusna';
 import { format12Hour } from '@/lib/islamicFeaturesApi';
-import type { HomeFeatureView } from '@/types';
 
 export function HomeTabView() {
   const {
@@ -46,6 +45,12 @@ export function HomeTabView() {
   } = useIbadia();
 
   const [search, setSearch] = useState('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   const todayDow = new Date().getDay();
   const showKahfBanner = todayDow === 4 || todayDow === 5; // Thursday or Friday
@@ -465,7 +470,12 @@ export function HomeTabView() {
               type="button"
               onClick={() =>
                 lastRead
-                  ? openReader(lastRead.surahNumber, lastRead.ayahNumber, lastRead.scrollOffset)
+                  ? openReader(
+                      lastRead.surahNumber,
+                      lastRead.ayahNumber,
+                      lastRead.scrollOffset,
+                      lastRead.readingMode
+                    )
                   : openReader(1, 1)
               }
               className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 text-left shadow-sm hover:border-emerald-600/50 transition flex flex-col justify-between"
@@ -520,24 +530,31 @@ export function HomeTabView() {
             </button>
           )}
 
-          {/* Recent Activity Chips */}
-          {recentActivity.length > 0 && (
-            <div>
-              <div className="flex items-center justify-between mb-2 px-0.5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  {t.recentActivityTitle}
-                </h3>
+          {/* Recent Activity (Last 7 Unique Quran Surahs, above Time, Calendar & Tools) */}
+          <div>
+            <div className="flex items-center justify-between mb-2 px-0.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                {t.recentActivityTitle}
+              </h3>
+              {recentActivity.length > 0 && (
                 <button
                   type="button"
                   onClick={clearRecentActivity}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-muted)] hover:text-rose-500"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2 text-[11px] font-bold text-[var(--text-muted)] hover:text-rose-500 transition"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   <span>{t.clearHistoryLabel}</span>
                 </button>
-              </div>
+              )}
+            </div>
 
-              <div className="flex gap-2 overflow-x-auto pb-1">
+            {recentActivity.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-4 py-3.5 flex items-center gap-3 text-xs text-[var(--text-muted)]">
+                <BookOpen className="w-4 h-4 shrink-0 text-[var(--emerald-primary)]" />
+                <span>{t.recentActivityEmpty}</span>
+              </div>
+            ) : (
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
                 {recentActivity.map((act) => {
                   const title =
                     settings.appLanguage === 'ml'
@@ -545,38 +562,78 @@ export function HomeTabView() {
                       : settings.appLanguage === 'ar'
                       ? act.titleAr
                       : act.titleEn;
+                  const subtitle =
+                    settings.appLanguage === 'ml'
+                      ? act.subtitleMl
+                      : settings.appLanguage === 'ar'
+                      ? act.subtitleAr
+                      : act.subtitleEn;
+                  const diffMs = Math.max(0, nowMs - act.timestampMs);
+                  const mins = Math.floor(diffMs / 60000);
+                  const hrs = Math.floor(mins / 60);
+                  const days = Math.floor(hrs / 24);
+                  const timeAgo =
+                    diffMs < 60000
+                      ? settings.appLanguage === 'ml'
+                        ? 'ഇപ്പോൾ'
+                        : settings.appLanguage === 'ar'
+                        ? 'الآن'
+                        : 'Now'
+                      : mins < 60
+                      ? settings.appLanguage === 'ml'
+                        ? `${mins} മി.`
+                        : settings.appLanguage === 'ar'
+                        ? `${mins}د`
+                        : `${mins}m`
+                      : hrs < 24
+                      ? settings.appLanguage === 'ml'
+                        ? `${hrs} മ.`
+                        : settings.appLanguage === 'ar'
+                        ? `${hrs}س`
+                        : `${hrs}h`
+                      : settings.appLanguage === 'ml'
+                      ? `${days} ദി.`
+                      : settings.appLanguage === 'ar'
+                      ? `${days}ي`
+                      : `${days}d`;
                   return (
                     <button
                       key={act.id}
                       type="button"
                       onClick={() => {
                         if (act.surahNumber) {
-                          openReader(act.surahNumber, act.ayahNumber);
-                        } else if (act.featureView) {
-                          openHomeFeature(act.featureView as Exclude<HomeFeatureView, null>);
-                        } else if (act.quranSubTab) {
-                          setQuranSubTab(act.quranSubTab);
-                          setActiveTab('quran');
+                          openReader(
+                            act.surahNumber,
+                            act.ayahNumber,
+                            act.scrollOffset,
+                            act.readingMode
+                          );
                         }
                       }}
-                      className="shrink-0 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-left hover:border-emerald-600/40 transition"
+                      className="shrink-0 min-w-[168px] min-h-[78px] rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left hover:border-emerald-600/45 transition flex flex-col justify-between gap-2"
                     >
-                      <p className="text-xs font-bold text-[var(--text-primary)] whitespace-nowrap">
-                        {title}
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] whitespace-nowrap">
-                        {settings.appLanguage === 'ml'
-                          ? act.subtitleMl
-                          : settings.appLanguage === 'ar'
-                          ? act.subtitleAr
-                          : act.subtitleEn}
-                      </p>
+                      <div className="flex items-center justify-between gap-3 w-full">
+                        <span className="w-7 h-7 rounded-lg bg-[var(--emerald-soft)] text-[var(--emerald-primary)] flex items-center justify-center shrink-0">
+                          <BookOpen className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-[11px] font-semibold text-[var(--text-muted)] tabular-nums">
+                          {timeAgo}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[var(--text-primary)] whitespace-nowrap truncate">
+                          {title}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)] whitespace-nowrap tabular-nums">
+                          {subtitle}
+                        </p>
+                      </div>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Features & Tools Single-Feature Launch Grid */}
           <div>

@@ -7,7 +7,6 @@ import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../data/asmaul_husna_data.dart';
-import '../models/recent_activity_model.dart';
 import '../providers/quran_providers.dart';
 import '../services/export_service.dart';
 import '../services/storage_service.dart';
@@ -416,24 +415,6 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
     );
   }
 
-  void _recordNameActivity(AsmaulHusnaItem item) {
-    ref.read(recentActivityProvider.notifier).record(
-          RecentActivityEntry(
-            id: 'asma:${item.number}',
-            type: RecentActivityType.asmaulHusna,
-            titleEn: '${item.number}. ${item.transliteration}',
-            titleMl: '${item.number}. ${item.malayalamMeaning}',
-            titleAr: '${item.number}. ${item.arabic}',
-            subtitleEn: item.englishMeaning,
-            subtitleMl: item.transliteration,
-            subtitleAr: item.englishMeaning,
-            timestampMs: DateTime.now().millisecondsSinceEpoch,
-            featureSubTab: 4,
-            asmaIndex: item.number - 1,
-          ),
-        );
-  }
-
   String _arabicDigits(int n) {
     const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
     return n.toString().split('').map((c) => digits[int.parse(c)]).join();
@@ -632,13 +613,11 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () {
-                                _recordNameActivity(item);
                                 showAsmaulHusnaDetailSheet(
                                   context,
                                   initialIndex: item.number - 1,
                                   strings: t,
                                   appLanguage: settings.appLanguage,
-                                  onNavigateName: _recordNameActivity,
                                 );
                               },
                               child: Container(
@@ -723,13 +702,11 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                   cardBorder: palette.cardBorder,
                                   scale: scale,
                                   onTap: () {
-                                    _recordNameActivity(item);
                                     showAsmaulHusnaDetailSheet(
                                       context,
                                       initialIndex: item.number - 1,
                                       strings: t,
                                       appLanguage: settings.appLanguage,
-                                      onNavigateName: _recordNameActivity,
                                     );
                                   },
                                 ),
@@ -761,13 +738,11 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                               cardBorder: palette.cardBorder,
                               scale: scale,
                               onTap: () {
-                                _recordNameActivity(item);
                                 showAsmaulHusnaDetailSheet(
                                   context,
                                   initialIndex: item.number - 1,
                                   strings: t,
                                   appLanguage: settings.appLanguage,
-                                  onNavigateName: _recordNameActivity,
                                 );
                               },
                             );
