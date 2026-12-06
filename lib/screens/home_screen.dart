@@ -237,7 +237,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _hasRestoredStartupState = true;
 
     final resume = await ref.read(appResumeProvider.notifier).ensureLoaded();
-    final lastRead = await ref.read(lastReadProvider.notifier).ensureLoaded();
+    await ref.read(lastReadProvider.notifier).ensureLoaded();
     await ref.read(settingsProvider.notifier).ensureLoaded();
     if (!mounted) return;
 
