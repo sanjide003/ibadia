@@ -1,4 +1,5 @@
 import { QURAN_API_CONFIG } from '@/lib/apiConfig';
+import { normalizeQuranText } from '@/lib/quranFonts';
 import { idbGet, idbSet } from '@/lib/storage';
 import type {
   AyahItem,
@@ -21,9 +22,11 @@ const memJuzIndoPak = new Map<number, Record<string, string>>();
 const BISMILLAH_PREFIX = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ';
 
 function cleanIndoPakText(raw: unknown): string {
-  return String(raw ?? '')
-    .replace(/[\u200E\u200F\u200B\uFEFF]+/g, '')
-    .trim();
+  return normalizeQuranText(
+    String(raw ?? '')
+      .replace(/[\u200E\u200F\u200B\uFEFF]+/g, '')
+      .trim()
+  );
 }
 
 function editionForCode(code: TranslationCode): string {
@@ -84,7 +87,7 @@ async function fetchArabicSurah(
   const rawAyahs = (d.ayahs as Array<Record<string, unknown>>) ?? [];
   const ayahs: AyahItem[] = rawAyahs.map((a) => {
     const numInSurah = Number(a.numberInSurah);
-    let text = String(a.text ?? '');
+    let text = normalizeQuranText(String(a.text ?? ''));
     if (surahNumber !== 1 && surahNumber !== 9 && numInSurah === 1 && text.startsWith(BISMILLAH_PREFIX)) {
       text = text.slice(BISMILLAH_PREFIX.length).trim();
     }
@@ -226,7 +229,7 @@ async function fetchJuzArabic(juzNumber: number): Promise<JuzAyahEntry[]> {
       revelationType: String(s.revelationType ?? ''),
     };
     const numInSurah = Number(item.numberInSurah ?? 1);
-    let text = String(item.text ?? '');
+    let text = normalizeQuranText(String(item.text ?? ''));
     if (surah.number !== 1 && surah.number !== 9 && numInSurah === 1 && text.startsWith(BISMILLAH_PREFIX)) {
       text = text.slice(BISMILLAH_PREFIX.length).trim();
     }

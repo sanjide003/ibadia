@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
+import '../core/theme/quran_fonts.dart';
 import '../data/tajweed_primer_data.dart';
 import '../models/surah_model.dart';
 import '../providers/quran_providers.dart';
@@ -21,6 +22,7 @@ List<InlineSpan> buildStaticTajweedSpans({
   required TextStyle baseStyle,
   required bool isDark,
   Color? backgroundColor,
+  String? quranFontId,
 }) {
   final tokens = TajweedEngine.tokenize(
     arabicText,
@@ -29,7 +31,7 @@ List<InlineSpan> buildStaticTajweedSpans({
   if (tokens.isEmpty) {
     return [
       TextSpan(
-        text: arabicText,
+        text: QuranFonts.shapeForFont(arabicText, quranFontId),
         style: backgroundColor != null
             ? baseStyle.copyWith(backgroundColor: backgroundColor)
             : baseStyle,
@@ -39,10 +41,11 @@ List<InlineSpan> buildStaticTajweedSpans({
 
   final spans = <InlineSpan>[];
   for (final tok in tokens) {
+    final displayText = QuranFonts.shapeForFont(tok.text, quranFontId);
     if (tok.rule == TajweedRule.none) {
       spans.add(
         TextSpan(
-          text: tok.text,
+          text: displayText,
           style: backgroundColor != null
               ? baseStyle.copyWith(backgroundColor: backgroundColor)
               : baseStyle,
@@ -55,7 +58,7 @@ List<InlineSpan> buildStaticTajweedSpans({
     if (meta == null) {
       spans.add(
         TextSpan(
-          text: tok.text,
+          text: displayText,
           style: backgroundColor != null
               ? baseStyle.copyWith(backgroundColor: backgroundColor)
               : baseStyle,
@@ -66,7 +69,7 @@ List<InlineSpan> buildStaticTajweedSpans({
 
     spans.add(
       TextSpan(
-        text: tok.text,
+        text: displayText,
         style: baseStyle.copyWith(
           color: meta.colorFor(isDark),
           backgroundColor: backgroundColor,
@@ -214,6 +217,7 @@ mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
     required TextStyle baseStyle,
     required bool isDark,
     Color? backgroundColor,
+    String? quranFontId,
     required void Function(TajweedRuleMeta meta, String sample) onRuleTap,
   }) {
     final tokens = TajweedEngine.tokenize(
@@ -223,7 +227,7 @@ mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
     if (tokens.isEmpty) {
       return [
         TextSpan(
-          text: arabicText,
+          text: QuranFonts.shapeForFont(arabicText, quranFontId),
           style: backgroundColor != null
               ? baseStyle.copyWith(backgroundColor: backgroundColor)
               : baseStyle,
@@ -233,10 +237,11 @@ mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
 
     final spans = <InlineSpan>[];
     for (final tok in tokens) {
+      final displayText = QuranFonts.shapeForFont(tok.text, quranFontId);
       if (tok.rule == TajweedRule.none) {
         spans.add(
           TextSpan(
-            text: tok.text,
+            text: displayText,
             style: backgroundColor != null
                 ? baseStyle.copyWith(backgroundColor: backgroundColor)
                 : baseStyle,
@@ -249,7 +254,7 @@ mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
       if (meta == null) {
         spans.add(
           TextSpan(
-            text: tok.text,
+            text: displayText,
             style: backgroundColor != null
                 ? baseStyle.copyWith(backgroundColor: backgroundColor)
                 : baseStyle,
@@ -264,7 +269,7 @@ mixin TajweedRecognizerPool<T extends StatefulWidget> on State<T> {
 
       spans.add(
         TextSpan(
-          text: tok.text,
+          text: displayText,
           recognizer: rec,
           style: baseStyle.copyWith(
             color: meta.colorFor(isDark),
@@ -292,6 +297,7 @@ class TajweedAyahRichText extends StatefulWidget {
   final AppStrings strings;
   final Color? backgroundColor;
   final SurahDetail? surahContext;
+  final String? quranFontId;
 
   const TajweedAyahRichText({
     super.key,
@@ -303,6 +309,7 @@ class TajweedAyahRichText extends StatefulWidget {
     required this.strings,
     this.backgroundColor,
     this.surahContext,
+    this.quranFontId,
   });
 
   @override
@@ -329,6 +336,7 @@ class _TajweedAyahRichTextState extends State<TajweedAyahRichText>
               baseStyle: widget.baseStyle,
               isDark: isDark,
               backgroundColor: widget.backgroundColor,
+              quranFontId: widget.quranFontId,
               onRuleTap: (meta, sample) => showTajweedRuleInspectorSheet(
                 context,
                 meta: meta,

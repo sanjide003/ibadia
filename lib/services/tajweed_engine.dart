@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/quran_fonts.dart';
+
 enum TajweedRule {
   none,
   ghunnah,
@@ -281,7 +283,9 @@ class TajweedEngine {
   /// Strips all official `quran-tajweed` bracket annotations `[code[:id][...]]`
   /// (including nested tags and stray delimiter brackets) to return pure Arabic text.
   static String stripMarkup(String text) {
-    if (!text.contains('[') && !text.contains(']')) return text;
+    if (!text.contains('[') && !text.contains(']')) {
+      return QuranFonts.normalizeQuranText(text);
+    }
     final out = StringBuffer();
     var i = 0;
     while (i < text.length) {
@@ -302,7 +306,7 @@ class TajweedEngine {
       out.write(ch);
       i++;
     }
-    return out.toString();
+    return QuranFonts.normalizeQuranText(out.toString());
   }
 
   static TajweedRule _ruleForTagCode(String code) {
@@ -670,14 +674,15 @@ class TajweedEngine {
     bool? isTaggedSource,
   }) {
     if (text.isEmpty) return const [];
-    final useTagged = isTaggedSource ?? hasTajweedMarkup(text);
-    final cacheKey = '${useTagged ? 'T' : 'H'}:$text';
+    final normalized = QuranFonts.normalizeQuranText(text);
+    final useTagged = isTaggedSource ?? hasTajweedMarkup(normalized);
+    final cacheKey = '${useTagged ? 'T' : 'H'}:$normalized';
     final hit = _cache[cacheKey];
     if (hit != null) return hit;
 
     final tokens = useTagged
-        ? _tokenizeTagged(text)
-        : _tokenizeHeuristic(text);
+        ? _tokenizeTagged(normalized)
+        : _tokenizeHeuristic(normalized);
 
     if (_cache.length >= _maxCache) {
       _cache.clear();

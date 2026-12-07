@@ -51,6 +51,7 @@ class _ReaderBlock {
 }
 
 class _ReaderTextStyles {
+  final String quranFontId;
   final TextStyle surahTitle;
   final TextStyle bismillah;
   final TextStyle arabicBase;
@@ -60,6 +61,7 @@ class _ReaderTextStyles {
   final TextStyle enTranslation;
 
   const _ReaderTextStyles({
+    required this.quranFontId,
     required this.surahTitle,
     required this.bismillah,
     required this.arabicBase,
@@ -1520,6 +1522,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
 
     // Pre-compute text styles once per build so large Surahs render rapidly
     final styles = _ReaderTextStyles(
+      quranFontId: activeFont.id,
       surahTitle: GoogleFonts.amiri(
         fontSize: AppTypography.scaled(26.0, readerScale),
         fontWeight: FontWeight.w700,
@@ -1954,7 +1957,10 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
             padding: const EdgeInsets.only(top: 10, bottom: 10),
             child: NoTextScaling(
               child: Text(
-                'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                QuranFonts.shapeForFont(
+                  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                  styles.quranFontId,
+                ),
                 textAlign: TextAlign.center,
                 textDirection: TextDirection.rtl,
                 style: styles.bismillah,
@@ -2283,7 +2289,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           onTap: () {
                             final buffer = StringBuffer(
                               '${detail.summary.nameArabic} ($surahNo:$ayahNo)\n'
-                              '${ayah.textForScript(isIndoPak)}${ApiConfig.ayahEndMarker(ayahNo)}',
+                              '${QuranFonts.normalizeQuranText(ayah.textForScript(isIndoPak))}${ApiConfig.ayahEndMarker(ayahNo)}',
                             );
                             if (showTranslation) {
                               for (final code in selectedTranslations) {
@@ -2305,7 +2311,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           cs: cs,
                           onTap: () {
                             final buffer = StringBuffer(
-                              '${ayah.textForScript(isIndoPak)}${ApiConfig.ayahEndMarker(ayahNo)}',
+                              '${QuranFonts.normalizeQuranText(ayah.textForScript(isIndoPak))}${ApiConfig.ayahEndMarker(ayahNo)}',
                             );
                             if (showTranslation) {
                               for (final code in selectedTranslations) {
@@ -2352,7 +2358,11 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                                 TextSpan(
                                   style: styles.arabicBase,
                                   children: [
-                                    TextSpan(text: ayah.textForScript(true)),
+                                    TextSpan(
+                                      text: QuranFonts.normalizeQuranText(
+                                        ayah.textForScript(true),
+                                      ),
+                                    ),
                                     TextSpan(
                                       text: ApiConfig.ayahEndMarker(ayahNo),
                                       style: styles.arabicMarker,
@@ -2370,6 +2380,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                               markerStyle: styles.arabicMarker,
                               strings: t,
                               surahContext: detail,
+                              quranFontId: styles.quranFontId,
                             ),
                     ),
                     if (showTranslation)
@@ -2506,7 +2517,9 @@ class _MushafSegmentBodyState extends ConsumerState<_MushafSegmentBody>
                       final isTarget = activeAudio != null &&
                           activeAudio.$1 == ayah.numberInSurah;
                       return TextSpan(
-                        text: ayah.textForScript(true),
+                        text: QuranFonts.normalizeQuranText(
+                          ayah.textForScript(true),
+                        ),
                         style: isTarget
                             ? styles.arabicBase
                                 .copyWith(backgroundColor: highlightBg)
@@ -2525,6 +2538,7 @@ class _MushafSegmentBodyState extends ConsumerState<_MushafSegmentBody>
                                   segment.detail.ayahs[i].numberInSurah)
                           ? highlightBg
                           : null,
+                      quranFontId: styles.quranFontId,
                       onRuleTap: (meta, sample) => showTajweedRuleInspectorSheet(
                         context,
                         meta: meta,

@@ -81,6 +81,7 @@ class ExportLayoutSpec {
   static const Color emeraldBorder = Color(0xFFA7F3D0);
   static const Color divider = Color(0xFFE2E8F0);
 
+  final String quranFontId;
   final double cardWidth;
   final double hPad;
   final double vPad;
@@ -99,6 +100,7 @@ class ExportLayoutSpec {
   final TextStyle arTafsirStyle;
 
   ExportLayoutSpec._({
+    required this.quranFontId,
     required this.cardWidth,
     required this.hPad,
     required this.vPad,
@@ -134,6 +136,7 @@ class ExportLayoutSpec {
         (activeFont.lineHeight * 0.90).clamp(1.75, 2.25);
 
     return ExportLayoutSpec._(
+      quranFontId: activeFont.id,
       cardWidth: cardWidth,
       hPad: hPad,
       vPad: vPad,
@@ -205,7 +208,12 @@ class ExportLayoutSpec {
   List<InlineSpan> buildArabicSpans(List<ExportAyahBlock> ayahs) {
     final spans = <InlineSpan>[];
     for (final ayah in ayahs) {
-      spans.add(TextSpan(text: ayah.arabicText, style: arabicStyle));
+      spans.add(
+        TextSpan(
+          text: QuranFonts.shapeForFont(ayah.arabicText, quranFontId),
+          style: arabicStyle,
+        ),
+      );
       spans.add(
         TextSpan(
           text: ApiConfig.ayahEndMarker(ayah.numberInSurah),
@@ -245,7 +253,10 @@ class ExportLayoutSpec {
   double measureBismillahHeight() {
     final tp = TextPainter(
       text: TextSpan(
-        text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+        text: QuranFonts.shapeForFont(
+          'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+          quranFontId,
+        ),
         style: bismillahStyle,
       ),
       textDirection: TextDirection.rtl,
@@ -685,7 +696,10 @@ class ExportService {
         y += 8.0;
         final bisTp = TextPainter(
           text: TextSpan(
-            text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+            text: QuranFonts.shapeForFont(
+              'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+              quranFontId,
+            ),
             style: spec.bismillahStyle,
           ),
           textDirection: TextDirection.rtl,

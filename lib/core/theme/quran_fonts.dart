@@ -45,7 +45,7 @@ class QuranFontOption {
 class QuranFonts {
   QuranFonts._();
 
-  static const String defaultFontId = 'amiri_quran';
+  static const String defaultFontId = 'uthmanic_hafs';
 
   static const String sampleUthmaniText =
       'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ۝١ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ';
@@ -129,6 +129,46 @@ class QuranFonts {
   }
 
   static QuranScriptType scriptForFont(String? fontId) => resolve(fontId).script;
+
+  /// Step 1 global cleanup: strip BOM (\uFEFF) and normalize legacy Alef Wavy
+  /// Hamza Above (\u0672) to combining Superscript Alif (\u0670) so it attaches
+  /// cleanly without dotted circles across all Quran fonts and Tajweed rules.
+  static String normalizeQuranText(String text) {
+    if (text.isEmpty) return text;
+    var out = text;
+    if (out.contains('\uFEFF')) {
+      out = out.replaceAll('\uFEFF', '');
+    }
+    if (out.contains('\u0672')) {
+      out = out.replaceAll('\u0672', '\u0670');
+    }
+    return out;
+  }
+
+  static final RegExp _uthmanicHafsShapeRegex =
+      RegExp(r'[\u0652\u06DF\u06EB]');
+
+  /// Step 3 display shaping: after Tajweed tokenization, maps codepoints that
+  /// render as dotted circles in KFGQPC UthmanicHafs1Ver18 to the font's valid
+  /// glyphs (\u0652 -> \u06E1, \u06DF -> \u0652, \u06EB -> \u06EC).
+  static String shapeForFont(String text, String? fontId) {
+    final cleaned = normalizeQuranText(text);
+    if (cleaned.isEmpty) return cleaned;
+    if (resolve(fontId).id != 'uthmanic_hafs') return cleaned;
+    if (!_uthmanicHafsShapeRegex.hasMatch(cleaned)) return cleaned;
+    return cleaned.replaceAllMapped(_uthmanicHafsShapeRegex, (m) {
+      switch (m.group(0)) {
+        case '\u0652':
+          return '\u06E1';
+        case '\u06DF':
+          return '\u0652';
+        case '\u06EB':
+          return '\u06EC';
+        default:
+          return m.group(0)!;
+      }
+    });
+  }
 
   static TextStyle buildTextStyle(
     String? fontId, {

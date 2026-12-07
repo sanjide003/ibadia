@@ -423,9 +423,115 @@ class _QuranFontSelectorCard extends StatelessWidget {
     final activeFont = QuranFonts.resolve(selectedFontId);
     final uthmaniFonts = QuranFonts.byScript(QuranScriptType.uthmani);
     final indopakFonts = QuranFonts.byScript(QuranScriptType.indopak);
-    final sampleText = activeFont.isIndoPak
+    final rawSampleText = activeFont.isIndoPak
         ? QuranFonts.sampleIndoPakText
         : QuranFonts.sampleUthmaniText;
+    final sampleText = QuranFonts.shapeForFont(rawSampleText, activeFont.id);
+
+    Widget buildGroupHeader(String label) {
+      return Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+          color: cs.primary,
+          letterSpacing: 0.2,
+        ),
+      );
+    }
+
+    Widget buildSelectedClosedLabel(QuranFontOption font) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          font.displayName(appLang),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    final dropdownItems = <DropdownMenuItem<String>>[
+      DropdownMenuItem<String>(
+        value: '__hdr_uthmani',
+        enabled: false,
+        child: buildGroupHeader(strings.uthmaniScriptGroup),
+      ),
+      ...uthmaniFonts.map(
+        (font) => DropdownMenuItem<String>(
+          value: font.id,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  font.displayName(appLang),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: font.id == activeFont.id
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color:
+                        font.id == activeFont.id ? cs.primary : cs.onSurface,
+                  ),
+                ),
+              ),
+              if (font.id == activeFont.id) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_rounded, size: 17, color: cs.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+      DropdownMenuItem<String>(
+        value: '__hdr_indopak',
+        enabled: false,
+        child: buildGroupHeader(strings.indopakScriptGroup),
+      ),
+      ...indopakFonts.map(
+        (font) => DropdownMenuItem<String>(
+          value: font.id,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  font.displayName(appLang),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: font.id == activeFont.id
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color:
+                        font.id == activeFont.id ? cs.primary : cs.onSurface,
+                  ),
+                ),
+              ),
+              if (font.id == activeFont.id) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_rounded, size: 17, color: cs.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+
+    final selectedClosedWidgets = <Widget>[
+      const SizedBox.shrink(),
+      ...uthmaniFonts.map(buildSelectedClosedLabel),
+      const SizedBox.shrink(),
+      ...indopakFonts.map(buildSelectedClosedLabel),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,28 +543,44 @@ class _QuranFontSelectorCard extends StatelessWidget {
             fontSize: 13.5,
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          strings.uthmaniScriptGroup,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: cs.primary,
+        const SizedBox(height: 8),
+        InputDecorator(
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            prefixIcon: Icon(
+              Icons.text_fields_rounded,
+              size: 19,
+              color: cs.primary,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: activeFont.id,
+              isExpanded: true,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              borderRadius: BorderRadius.circular(12),
+              items: dropdownItems,
+              selectedItemBuilder: (_) => selectedClosedWidgets,
+              onChanged: (val) {
+                if (val == null || val.startsWith('__hdr_')) return;
+                onSelect(val);
+              },
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        _buildFontGrid(context, uthmaniFonts, activeFont.id),
-        const SizedBox(height: 12),
-        Text(
-          strings.indopakScriptGroup,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: cs.primary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        _buildFontGrid(context, indopakFonts, activeFont.id),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -483,12 +605,16 @@ class _QuranFontSelectorCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  Text(
-                    activeFont.displayName(appLang),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
+                  Flexible(
+                    child: Text(
+                      activeFont.displayName(appLang),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      ),
                     ),
                   ),
                 ],
@@ -521,80 +647,6 @@ class _QuranFontSelectorCard extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildFontGrid(
-    BuildContext context,
-    List<QuranFontOption> options,
-    String activeId,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoCol = constraints.maxWidth >= 320;
-        final itemWidth = twoCol
-            ? (constraints.maxWidth - 8) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options.map((font) {
-            final selected = font.id == activeId;
-            return SizedBox(
-              width: itemWidth,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => onSelect(font.id),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 50),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? cs.primaryContainer.withValues(alpha: 0.48)
-                        : cs.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: selected
-                          ? cs.primary
-                          : cs.outlineVariant.withValues(alpha: 0.75),
-                      width: selected ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        selected
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_off_rounded,
-                        size: 18,
-                        color: selected ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          font.displayName(appLang),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w600,
-                            color: selected ? cs.primary : cs.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        );
-      },
     );
   }
 }

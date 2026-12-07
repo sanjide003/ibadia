@@ -12,7 +12,7 @@ export interface QuranFontOption {
   scaleFactor: number;
 }
 
-export const DEFAULT_QURAN_FONT_ID: QuranFontId = 'amiri_quran';
+export const DEFAULT_QURAN_FONT_ID: QuranFontId = 'uthmanic_hafs';
 
 export const SAMPLE_UTHMANI_PREVIEW =
   'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ۝١ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ';
@@ -105,4 +105,43 @@ export function quranFontDisplayName(font: QuranFontOption, lang: AppLanguage): 
   if (lang === 'ml') return font.malayalamName;
   if (lang === 'ar') return font.arabicName;
   return font.englishName;
+}
+
+/**
+ * Step 1 global cleanup: strip BOM (\uFEFF) and normalize legacy Alef Wavy
+ * Hamza Above (\u0672) to combining Superscript Alif (\u0670) so it attaches
+ * cleanly without dotted circles across all Quran fonts and Tajweed rules.
+ */
+export function normalizeQuranText(text: string): string {
+  if (!text) return text;
+  let out = text;
+  if (out.includes('\uFEFF')) {
+    out = out.replace(/\uFEFF/g, '');
+  }
+  if (out.includes('\u0672')) {
+    out = out.replace(/\u0672/g, '\u0670');
+  }
+  return out;
+}
+
+const UTHMANIC_HAFS_SHAPE_REGEX = /[\u0652\u06DF\u06EB]/g;
+
+/**
+ * Step 3 display shaping: after Tajweed tokenization, maps codepoints that
+ * render as dotted circles in KFGQPC UthmanicHafs1Ver18 to the font's valid
+ * glyphs (\u0652 -> \u06E1, \u06DF -> \u0652, \u06EB -> \u06EC).
+ */
+export function shapeQuranTextForFont(text: string, fontId?: string | null): string {
+  const cleaned = normalizeQuranText(text);
+  if (!cleaned) return cleaned;
+  if (fontId == null || resolveQuranFont(fontId).id !== 'uthmanic_hafs') {
+    return cleaned;
+  }
+  if (!/[\u0652\u06DF\u06EB]/.test(cleaned)) return cleaned;
+  return cleaned.replace(UTHMANIC_HAFS_SHAPE_REGEX, (ch) => {
+    if (ch === '\u0652') return '\u06E1';
+    if (ch === '\u06DF') return '\u0652';
+    if (ch === '\u06EB') return '\u06EC';
+    return ch;
+  });
 }

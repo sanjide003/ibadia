@@ -21,7 +21,11 @@ import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TajweedRuleModal, TajweedText } from '@/components/TajweedText';
 import { ayahEndMarker, toArabicNumber } from '@/lib/apiConfig';
 import { fetchSurahDetail } from '@/lib/quranApi';
-import { resolveQuranFont } from '@/lib/quranFonts';
+import {
+  normalizeQuranText,
+  resolveQuranFont,
+  shapeQuranTextForFont,
+} from '@/lib/quranFonts';
 import type { TajweedRuleMeta } from '@/lib/tajweedEngine';
 import type { AyahItem, SurahDetail, TranslationCode } from '@/types';
 
@@ -352,7 +356,9 @@ export function SurahReaderScreen() {
     : false;
 
   const copyAyahText = async (surahName: string, ayah: AyahItem, detail: SurahDetail) => {
-    const verseText = isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText;
+    const verseText = normalizeQuranText(
+      isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText
+    );
     const trLines = requiredTranslations
       .map((code) => detail.translations[code]?.[ayah.numberInSurah - 1] ?? '')
       .filter(Boolean)
@@ -367,7 +373,9 @@ export function SurahReaderScreen() {
   };
 
   const shareAyahText = async (surahName: string, ayah: AyahItem, detail: SurahDetail) => {
-    const verseText = isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText;
+    const verseText = normalizeQuranText(
+      isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText
+    );
     const tr = requiredTranslations
       .map((code) => detail.translations[code]?.[ayah.numberInSurah - 1] ?? '')
       .filter(Boolean)
@@ -639,7 +647,7 @@ export function SurahReaderScreen() {
                       className="text-center font-arabic text-2xl sm:text-3xl text-[var(--text-primary)] py-1"
                       style={{ fontFamily: activeFont.cssFontFamily }}
                     >
-                      {BISMILLAH_HEADER}
+                      {shapeQuranTextForFont(BISMILLAH_HEADER, activeFont.id)}
                     </p>
                   )}
 
@@ -683,6 +691,7 @@ export function SurahReaderScreen() {
                                   <TajweedText
                                     text={verseText}
                                     enabled={settings.tajweedEnabled && !isIndoPak}
+                                    fontId={activeFont.id}
                                     onSelectRule={setSelectedRule}
                                   />
                                   <button
@@ -787,7 +796,7 @@ export function SurahReaderScreen() {
                                       surahNameAr: s.nameArabic,
                                       ayahNumber: ayah.numberInSurah,
                                       ayahCount: s.numberOfAyahs,
-                                      previewArabic: ayah.arabicText,
+                                      previewArabic: normalizeQuranText(ayah.arabicText),
                                       isWholeSurah: false,
                                     });
                                     showToast(saved ? t.bookmarkSaved : t.bookmarkRemoved);
@@ -834,6 +843,7 @@ export function SurahReaderScreen() {
                               <TajweedText
                                 text={isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText}
                                 enabled={settings.tajweedEnabled && !isIndoPak}
+                                fontId={activeFont.id}
                                 onSelectRule={setSelectedRule}
                               />
                               <span className="text-[var(--gold-accent)]">

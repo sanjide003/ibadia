@@ -13,7 +13,11 @@ import { jsPDF } from 'jspdf';
 import { useIbadia } from '@/context/IbadiaProvider';
 import { ayahEndMarker, JUZ_CATALOG } from '@/lib/apiConfig';
 import { fetchJuzDetail, fetchSurahDetail } from '@/lib/quranApi';
-import { resolveQuranFont, type QuranFontOption } from '@/lib/quranFonts';
+import {
+  resolveQuranFont,
+  shapeQuranTextForFont,
+  type QuranFontOption,
+} from '@/lib/quranFonts';
 import type {
   ExportFormat,
   ExportPageSize,
@@ -168,7 +172,11 @@ function renderSectionsToCanvases(
       cur.ctx.textAlign = 'center';
       const bismillahPx = Math.round(34 * options.quranFont.scaleFactor);
       cur.ctx.font = `700 ${bismillahPx}px ${options.quranFont.canvasFontFamily}`;
-      cur.ctx.fillText(BISMILLAH_TEXT, width / 2, cur.y + 28);
+      cur.ctx.fillText(
+        shapeQuranTextForFont(BISMILLAH_TEXT, options.quranFont.id),
+        width / 2,
+        cur.y + 28
+      );
       cur.y += 56;
     }
 
@@ -177,7 +185,8 @@ function renderSectionsToCanvases(
     const arFontCss = `700 ${arFontPx}px ${options.quranFont.canvasFontFamily}`;
 
     for (const ayah of sec.ayahs) {
-      const arabicFull = `${ayah.arabicText}${ayahEndMarker(ayah.numberInSurah)}`;
+      const shapedArabic = shapeQuranTextForFont(ayah.arabicText, options.quranFont.id);
+      const arabicFull = `${shapedArabic}${ayahEndMarker(ayah.numberInSurah)}`;
       cur.ctx.font = arFontCss;
       const arLines = wrapLines(cur.ctx, arabicFull, contentW - 12);
 

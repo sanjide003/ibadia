@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { X } from 'lucide-react';
 import { useIbadia } from '@/context/IbadiaProvider';
+import { shapeQuranTextForFont } from '@/lib/quranFonts';
 import {
   metaForTajweedRule,
   parseAyahTajweed,
@@ -13,6 +14,7 @@ import {
 interface TajweedTextProps {
   text: string;
   enabled: boolean;
+  fontId?: string | null;
   onSelectRule?: (meta: TajweedRuleMeta) => void;
   className?: string;
 }
@@ -20,6 +22,7 @@ interface TajweedTextProps {
 export function TajweedText({
   text,
   enabled,
+  fontId,
   onSelectRule,
   className = '',
 }: TajweedTextProps) {
@@ -32,14 +35,15 @@ export function TajweedText({
   }, [text, enabled]);
 
   if (!enabled || !tokens) {
-    return <span className={className}>{text}</span>;
+    return <span className={className}>{shapeQuranTextForFont(text, fontId)}</span>;
   }
 
   return (
     <span className={className}>
       {tokens.map((tok, idx) => {
+        const displayText = shapeQuranTextForFont(tok.text, fontId);
         if (tok.rule === 'none') {
-          return <React.Fragment key={idx}>{tok.text}</React.Fragment>;
+          return <React.Fragment key={idx}>{displayText}</React.Fragment>;
         }
         const meta = metaForTajweedRule(tok.rule as TajweedRule);
         const color = meta ? (isDark ? meta.darkColor : meta.lightColor) : undefined;
@@ -55,7 +59,7 @@ export function TajweedText({
             }}
             className={onSelectRule ? 'cursor-pointer hover:underline decoration-dotted' : undefined}
           >
-            {tok.text}
+            {displayText}
           </span>
         );
       })}

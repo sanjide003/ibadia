@@ -26,9 +26,16 @@ import {
   resolveQuranFont,
   SAMPLE_INDOPAK_PREVIEW,
   SAMPLE_UTHMANI_PREVIEW,
+  shapeQuranTextForFont,
 } from '@/lib/quranFonts';
 import { getNativeBridge } from '@/lib/storage';
-import type { AppLanguage, ReadingMode, ThemeMode, TranslationCode } from '@/types';
+import type {
+  AppLanguage,
+  QuranFontId,
+  ReadingMode,
+  ThemeMode,
+  TranslationCode,
+} from '@/types';
 
 export function SettingsTabView() {
   const { settings, updateSettings, toggleTranslationLang, t, openHomeFeature, showToast } =
@@ -180,89 +187,40 @@ export function SettingsTabView() {
           const activeFont = resolveQuranFont(settings.quranFontId);
           const uthmaniFonts = QURAN_FONT_CATALOG.filter((f) => f.script === 'uthmani');
           const indopakFonts = QURAN_FONT_CATALOG.filter((f) => f.script === 'indopak');
-          const sampleText =
+          const rawSampleText =
             activeFont.script === 'indopak' ? SAMPLE_INDOPAK_PREVIEW : SAMPLE_UTHMANI_PREVIEW;
+          const sampleText = shapeQuranTextForFont(rawSampleText, activeFont.id);
 
           return (
             <div className="space-y-3">
-              <label className="text-xs font-bold text-[var(--text-muted)] block">
-                {t.quranFontTitle}
-              </label>
-
               <div>
-                <p className="text-[11px] font-bold text-[var(--emerald-primary)] mb-1.5">
-                  {t.uthmaniScriptGroup}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {uthmaniFonts.map((font) => {
-                    const selected = activeFont.id === font.id;
-                    return (
-                      <button
-                        key={font.id}
-                        type="button"
-                        onClick={() => updateSettings({ quranFontId: font.id })}
-                        className={`min-h-[48px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
-                          selected
-                            ? 'border-[var(--emerald-primary)] bg-[var(--emerald-soft)] text-[var(--emerald-primary)]'
-                            : 'border-[var(--border-color)] bg-[var(--bg-elevated)]/60 text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                        }`}
-                      >
-                        <span
-                          className={`w-3.5 h-3.5 shrink-0 rounded-full border-2 flex items-center justify-center ${
-                            selected
-                              ? 'border-[var(--emerald-primary)]'
-                              : 'border-[var(--text-muted)]'
-                          }`}
-                        >
-                          {selected && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--emerald-primary)]" />
-                          )}
-                        </span>
-                        <span className="text-xs font-bold truncate">
-                          {quranFontDisplayName(font, settings.appLanguage)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[11px] font-bold text-[var(--emerald-primary)] mb-1.5">
-                  {t.indopakScriptGroup}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {indopakFonts.map((font) => {
-                    const selected = activeFont.id === font.id;
-                    return (
-                      <button
-                        key={font.id}
-                        type="button"
-                        onClick={() => updateSettings({ quranFontId: font.id })}
-                        className={`min-h-[48px] flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
-                          selected
-                            ? 'border-[var(--emerald-primary)] bg-[var(--emerald-soft)] text-[var(--emerald-primary)]'
-                            : 'border-[var(--border-color)] bg-[var(--bg-elevated)]/60 text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                        }`}
-                      >
-                        <span
-                          className={`w-3.5 h-3.5 shrink-0 rounded-full border-2 flex items-center justify-center ${
-                            selected
-                              ? 'border-[var(--emerald-primary)]'
-                              : 'border-[var(--text-muted)]'
-                          }`}
-                        >
-                          {selected && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--emerald-primary)]" />
-                          )}
-                        </span>
-                        <span className="text-xs font-bold truncate">
-                          {quranFontDisplayName(font, settings.appLanguage)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <label
+                  htmlFor="quran-font-select"
+                  className="text-xs font-bold text-[var(--text-muted)] block"
+                >
+                  {t.quranFontTitle}
+                </label>
+                <select
+                  id="quran-font-select"
+                  value={activeFont.id}
+                  onChange={(e) => updateSettings({ quranFontId: e.target.value as QuranFontId })}
+                  className="mt-1.5 w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 py-2.5 text-sm font-semibold"
+                >
+                  <optgroup label={t.uthmaniScriptGroup}>
+                    {uthmaniFonts.map((font) => (
+                      <option key={font.id} value={font.id}>
+                        {quranFontDisplayName(font, settings.appLanguage)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t.indopakScriptGroup}>
+                    {indopakFonts.map((font) => (
+                      <option key={font.id} value={font.id}>
+                        {quranFontDisplayName(font, settings.appLanguage)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
               </div>
 
               {/* Live Sample Preview */}

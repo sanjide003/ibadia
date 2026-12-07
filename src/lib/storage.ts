@@ -8,10 +8,11 @@ import type {
   TasbihPreset,
 } from '@/types';
 import { defaultPrayerConfigs } from '@/lib/apiConfig';
-import { resolveQuranFont } from '@/lib/quranFonts';
+import { DEFAULT_QURAN_FONT_ID, resolveQuranFont } from '@/lib/quranFonts';
 
 const KEYS = {
   SETTINGS: 'ibadia_settings_v1',
+  FONT_DEFAULT_V2_MIGRATED: 'ibadia_quran_font_default_v2_migrated',
   LAST_READ: 'ibadia_last_read_v1',
   BOOKMARKS: 'ibadia_bookmarks_v1',
   RECENT_ACTIVITY: 'ibadia_recent_activity_v1',
@@ -35,7 +36,7 @@ export function createDefaultSettings(): AppSettings {
     translationFontSize: 15,
     autoScrollSpeed: 1.0,
     tajweedEnabled: true,
-    quranFontId: 'amiri_quran',
+    quranFontId: DEFAULT_QURAN_FONT_ID,
     reciterId: 'ar.alafasy',
     fabX: null,
     fabY: null,
@@ -110,7 +111,27 @@ export function getNativeBridge(): IbadiaNativeBridge | null {
 export function loadSettings(): AppSettings {
   const defaults = createDefaultSettings();
   const parsed = safeReadJson<Partial<AppSettings>>(KEYS.SETTINGS);
-  if (!parsed) return defaults;
+
+  let migratedV2 = true;
+  if (typeof window !== 'undefined') {
+    try {
+      migratedV2 = window.localStorage.getItem(KEYS.FONT_DEFAULT_V2_MIGRATED) === '1';
+    } catch {
+      migratedV2 = true;
+    }
+  }
+
+  if (!parsed) {
+    if (typeof window !== 'undefined' && !migratedV2) {
+      try {
+        window.localStorage.setItem(KEYS.FONT_DEFAULT_V2_MIGRATED, '1');
+      } catch {
+        // ignore storage error
+      }
+    }
+    return defaults;
+  }
+
   const mergedConfigs = { ...defaults.prayerConfigs };
   if (parsed.prayerConfigs) {
     (Object.keys(mergedConfigs) as PrayerKey[]).forEach((k) => {
@@ -119,7 +140,12 @@ export function loadSettings(): AppSettings {
       }
     });
   }
-  return {
+
+  const resolvedFontId = !migratedV2
+    ? DEFAULT_QURAN_FONT_ID
+    : resolveQuranFont(parsed.quranFontId).id;
+
+  const nextSettings: AppSettings = {
     ...defaults,
     ...parsed,
     prayerTunes: { ...defaults.prayerTunes, ...(parsed.prayerTunes ?? {}) },
@@ -129,12 +155,30 @@ export function loadSettings(): AppSettings {
       Array.isArray(parsed.selectedTranslations) && parsed.selectedTranslations.length > 0
         ? parsed.selectedTranslations
         : defaults.selectedTranslations,
-    quranFontId: resolveQuranFont(parsed.quranFontId).id,
+    quranFontId: resolvedFontId,
     studiedNames99: Array.isArray(parsed.studiedNames99) ? parsed.studiedNames99 : [],
   };
+
+  if (typeof window !== 'undefined' && !migratedV2) {
+    try {
+      window.localStorage.setItem(KEYS.FONT_DEFAULT_V2_MIGRATED, '1');
+    } catch {
+      // ignore storage error
+    }
+    safeWriteJson(KEYS.SETTINGS, nextSettings);
+  }
+
+  return nextSettings;
 }
 
 export function saveSettingsNow(settings: AppSettings): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(KEYS.FONT_DEFAULT_V2_MIGRATED, '1');
+    } catch {
+      // ignore storage error
+    }
+  }
   safeWriteJson(KEYS.SETTINGS, settings);
   const bridge = getNativeBridge();
   if (bridge?.syncSettings) {

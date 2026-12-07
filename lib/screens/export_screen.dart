@@ -1232,7 +1232,10 @@ class _ExportPageCard extends StatelessWidget {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+              QuranFonts.shapeForFont(
+                'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                spec.quranFontId,
+              ),
               textDirection: TextDirection.rtl,
               style: spec.bismillahStyle,
             ),

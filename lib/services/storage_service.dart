@@ -638,6 +638,8 @@ class StorageService {
   static const _scrollSpeedKey = 'pref_scroll_speed_v3';
   static const _reciterIdKey = 'pref_reciter_id_v4';
   static const _quranFontIdKey = 'pref_quran_font_id_v1';
+  static const _quranFontDefaultV2MigratedKey =
+      'pref_quran_font_default_v2_migrated';
   static const _fabRelXKey = 'pref_fab_rel_x_v4';
   static const _fabRelYKey = 'pref_fab_rel_y_v4';
 
@@ -847,6 +849,20 @@ class StorageService {
             AppTypography.maxArabicFontSize,
           );
 
+    final bool hasMigratedFontV2 =
+        _readTyped<bool>(box, _quranFontDefaultV2MigratedKey) ?? false;
+    final String resolvedFontId;
+    if (!hasMigratedFontV2) {
+      resolvedFontId = QuranFonts.defaultFontId;
+      await box.putAll({
+        _quranFontIdKey: resolvedFontId,
+        _quranFontDefaultV2MigratedKey: true,
+      });
+    } else {
+      resolvedFontId =
+          QuranFonts.resolve(_readTyped<String>(box, _quranFontIdKey)).id;
+    }
+
     return AppSettings(
       appLanguage: _readTyped<String>(box, _appLangKey) ?? 'en',
       readingMode: _readTyped<String>(box, _readModeKey) ?? 'mushaf',
@@ -858,8 +874,7 @@ class StorageService {
           (savedTrans != null && savedTrans.isNotEmpty) ? savedTrans : ['en'],
       autoScrollSpeed: _readDouble(box, _scrollSpeedKey) ?? 1.0,
       reciterId: _readTyped<String>(box, _reciterIdKey) ?? 'ar.alafasy',
-      quranFontId:
-          QuranFonts.resolve(_readTyped<String>(box, _quranFontIdKey)).id,
+      quranFontId: resolvedFontId,
       fabRelX: _readDouble(box, _fabRelXKey),
       fabRelY: _readDouble(box, _fabRelYKey),
       prayerLocationMode: _readTyped<String>(box, _prayerLocModeKey) ?? 'city',
@@ -935,6 +950,7 @@ class StorageService {
       _scrollSpeedKey: settings.autoScrollSpeed,
       _reciterIdKey: settings.reciterId,
       _quranFontIdKey: settings.quranFontId,
+      _quranFontDefaultV2MigratedKey: true,
       _prayerLocModeKey: settings.prayerLocationMode,
       _prayerCityKey: settings.prayerCity,
       _prayerCountryKey: settings.prayerCountry,

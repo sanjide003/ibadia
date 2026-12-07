@@ -1,3 +1,5 @@
+import { normalizeQuranText } from '@/lib/quranFonts';
+
 export type TajweedRule =
   | 'none'
   | 'ghunnah'
@@ -190,10 +192,11 @@ function extractClusters(text: string): Cluster[] {
 
 export function parseAyahTajweed(text: string): TajweedToken[] {
   if (!text) return [];
-  const hit = _cache.get(text);
+  const normalized = normalizeQuranText(text);
+  const hit = _cache.get(normalized);
   if (hit) return hit;
 
-  const clusters = extractClusters(text);
+  const clusters = extractClusters(normalized);
   const rules: TajweedRule[] = new Array(clusters.length).fill('none');
 
   const hasSukun = (m: string) => m.includes('\u0652') || m.includes('\u06e1');
@@ -354,6 +357,6 @@ export function parseAyahTajweed(text: string): TajweedToken[] {
   }
 
   if (_cache.size >= MAX_CACHE) _cache.clear();
-  _cache.set(text, tokens);
+  _cache.set(normalized, tokens);
   return tokens;
 }
