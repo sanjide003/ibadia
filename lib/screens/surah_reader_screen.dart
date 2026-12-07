@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
+import '../core/theme/quran_fonts.dart';
 import '../models/surah_model.dart';
 import '../providers/audio_provider.dart';
 import '../providers/quran_providers.dart';
@@ -213,6 +214,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
 
   String? _errorText;
   String _loadedTransKey = '';
+  String _loadedScriptKey = 'uthmani';
 
   // Vsync-synchronized auto-scroll state
   late final Ticker _autoScrollTicker;
@@ -262,6 +264,12 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     if (!s.showTranslation) return const [];
     return s.selectedTranslations;
   }
+
+  bool _isIndoPakFor(AppSettings s) =>
+      QuranFonts.resolve(s.quranFontId).isIndoPak;
+
+  String _scriptKeyFor(AppSettings s) =>
+      _isIndoPakFor(s) ? 'indopak' : 'uthmani';
 
   void _rebuildBlockCaches(String readingMode) {
     _cachedBlockMode = readingMode;
@@ -559,12 +567,15 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         effectiveSettings = ref.read(settingsProvider);
       }
       final reqTrans = _requiredTranslations(effectiveSettings);
+      final includeIndoPak = _isIndoPakFor(effectiveSettings);
       _loadedTransKey = reqTrans.join(',');
+      _loadedScriptKey = _scriptKeyFor(effectiveSettings);
       final api = ref.read(apiServiceProvider);
 
       final detail = await api.fetchSurahDetail(
         surahNumber: widget.initialSurahNumber,
         requiredTranslations: reqTrans,
+        includeIndoPak: includeIndoPak,
       );
 
       // Complete the Mushaf page if preceding short Surah(s) share the same starting page
@@ -578,6 +589,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
             final prevDetail = await api.fetchSurahDetail(
               surahNumber: prevNum,
               requiredTranslations: reqTrans,
+              includeIndoPak: includeIndoPak,
             );
             if (prevDetail.ayahs.isNotEmpty &&
                 prevDetail.ayahs.last.page == anchorPage) {
@@ -672,12 +684,17 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     }
   }
 
-  Future<void> _reloadLoadedSurahsForTranslations(AppSettings settings) async {
+  Future<void> _reloadLoadedSurahsForSettings(AppSettings settings) async {
     if (_forwardSurahs.isEmpty) return;
     final reqTrans = _requiredTranslations(settings);
-    final newKey = reqTrans.join(',');
-    if (newKey == _loadedTransKey) return;
-    _loadedTransKey = newKey;
+    final newTransKey = reqTrans.join(',');
+    final includeIndoPak = _isIndoPakFor(settings);
+    final newScriptKey = _scriptKeyFor(settings);
+    if (newTransKey == _loadedTransKey && newScriptKey == _loadedScriptKey) {
+      return;
+    }
+    _loadedTransKey = newTransKey;
+    _loadedScriptKey = newScriptKey;
 
     try {
       final fwdNums = _forwardSurahs.map((s) => s.summary.number).toList();
@@ -688,6 +705,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
           (n) => ref.read(apiServiceProvider).fetchSurahDetail(
                 surahNumber: n,
                 requiredTranslations: reqTrans,
+                includeIndoPak: includeIndoPak,
               ),
         ),
       );
@@ -696,6 +714,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
           (n) => ref.read(apiServiceProvider).fetchSurahDetail(
                 surahNumber: n,
                 requiredTranslations: reqTrans,
+                includeIndoPak: includeIndoPak,
               ),
         ),
       );
@@ -725,6 +744,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       final nextDetail = await ref.read(apiServiceProvider).fetchSurahDetail(
             surahNumber: nextNumber,
             requiredTranslations: _requiredTranslations(settings),
+            includeIndoPak: _isIndoPakFor(settings),
           );
       if (!mounted) return;
       setState(() {
@@ -754,6 +774,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       final prevDetail = await ref.read(apiServiceProvider).fetchSurahDetail(
             surahNumber: prevNumber,
             requiredTranslations: _requiredTranslations(settings),
+            includeIndoPak: _isIndoPakFor(settings),
           );
       if (!mounted) return;
       setState(() {
@@ -1438,6 +1459,10 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         ref.watch(settingsProvider.select((s) => s.tvModeEnabled));
     final tvFontScale =
         ref.watch(settingsProvider.select((s) => s.tvFontScale));
+    final quranFontId =
+        ref.watch(settingsProvider.select((s) => s.quranFontId));
+    final activeFont = QuranFonts.resolve(quranFontId);
+    final isIndoPak = activeFont.isIndoPak;
 
     final bookmarks = ref.watch(bookmarksProvider);
     final t = ref.watch(stringsProvider);
@@ -1463,12 +1488,15 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       }
     }
 
-    // Lazy-fetch translation editions if toggled in Settings
+    // Lazy-fetch translation editions or Indo-Pak script if toggled in Settings
     final desiredKey =
         (showTranslation ? selectedTranslations : const <String>[]).join(',');
-    if (!_isInitialLoading && desiredKey != _loadedTransKey) {
+    final desiredScriptKey = isIndoPak ? 'indopak' : 'uthmani';
+    if (!_isInitialLoading &&
+        (desiredKey != _loadedTransKey ||
+            desiredScriptKey != _loadedScriptKey)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _reloadLoadedSurahsForTranslations(ref.read(settingsProvider));
+        _reloadLoadedSurahsForSettings(ref.read(settingsProvider));
       });
     }
 
@@ -1497,17 +1525,20 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         fontWeight: FontWeight.w700,
         color: cs.onPrimaryContainer,
       ),
-      bismillah: GoogleFonts.amiri(
+      bismillah: QuranFonts.buildTextStyle(
+        activeFont.id,
         fontSize: unifiedArabicPx + 1,
         fontWeight: FontWeight.w700,
         color: cs.primary,
+        height: 1.75,
       ),
-      arabicBase: GoogleFonts.amiri(
+      arabicBase: QuranFonts.buildTextStyle(
+        activeFont.id,
         fontSize: unifiedArabicPx,
-        height: 2.15,
         color: bodyTextColor,
       ),
-      arabicMarker: GoogleFonts.amiri(
+      arabicMarker: QuranFonts.buildTextStyle(
+        activeFont.id,
         fontSize: unifiedArabicPx * 0.84,
         fontWeight: FontWeight.w700,
         color: cs.primary,
@@ -1711,6 +1742,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                                         cs: cs,
                                         scaffoldBg: scaffoldBg,
                                         styles: styles,
+                                        isIndoPak: isIndoPak,
                                         isFirst: false,
                                       ),
                                     ),
@@ -1772,6 +1804,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                                       cs: cs,
                                       scaffoldBg: scaffoldBg,
                                       styles: styles,
+                                      isIndoPak: isIndoPak,
                                       isFirst: index == 0,
                                     ),
                                   ),
@@ -1800,7 +1833,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                     ),
                   ),
 
-                if (!_isInitialLoading && _errorText == null)
+                if (!_isInitialLoading && _errorText == null && !isIndoPak)
                   Positioned(
                     top: 8,
                     right: 10,
@@ -1833,6 +1866,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     required ColorScheme cs,
     required Color scaffoldBg,
     required _ReaderTextStyles styles,
+    required bool isIndoPak,
     required bool isFirst,
   }) {
     if (block.type == 'surah_header') {
@@ -1861,6 +1895,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         cs: cs,
         scaffoldBg: scaffoldBg,
         styles: styles,
+        isIndoPak: isIndoPak,
       );
     }
     return _buildVerseRow(
@@ -1872,6 +1907,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       t: t,
       cs: cs,
       styles: styles,
+      isIndoPak: isIndoPak,
     );
   }
 
@@ -1940,6 +1976,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     required ColorScheme cs,
     required Color scaffoldBg,
     required _ReaderTextStyles styles,
+    required bool isIndoPak,
   }) {
     const goldColor = Color(0xFFB48A3E);
 
@@ -2024,6 +2061,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                       t: t,
                       cs: cs,
                       styles: styles,
+                      isIndoPak: isIndoPak,
                       onRegisterStartAnchor: (key, ctx) =>
                           _playingAyahStartAnchors[key] = ctx,
                       onUnregisterStartAnchor: (key, ctx) {
@@ -2117,6 +2155,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     required AppStrings t,
     required ColorScheme cs,
     required _ReaderTextStyles styles,
+    required bool isIndoPak,
   }) {
     final ayah = detail.ayahs[ayahIndex];
     final surahNo = detail.summary.number;
@@ -2244,7 +2283,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           onTap: () {
                             final buffer = StringBuffer(
                               '${detail.summary.nameArabic} ($surahNo:$ayahNo)\n'
-                              '${ayah.arabicText}${ApiConfig.ayahEndMarker(ayahNo)}',
+                              '${ayah.textForScript(isIndoPak)}${ApiConfig.ayahEndMarker(ayahNo)}',
                             );
                             if (showTranslation) {
                               for (final code in selectedTranslations) {
@@ -2266,7 +2305,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           cs: cs,
                           onTap: () {
                             final buffer = StringBuffer(
-                              '${ayah.arabicText}${ApiConfig.ayahEndMarker(ayahNo)}',
+                              '${ayah.textForScript(isIndoPak)}${ApiConfig.ayahEndMarker(ayahNo)}',
                             );
                             if (showTranslation) {
                               for (final code in selectedTranslations) {
@@ -2306,15 +2345,32 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                     ),
                     const SizedBox(height: 10),
                     NoTextScaling(
-                      child: TajweedAyahRichText(
-                        arabicText: ayah.tajweedSourceText,
-                        isTaggedSource: ayah.tajweedTaggedText != null,
-                        endMarker: ApiConfig.ayahEndMarker(ayahNo),
-                        baseStyle: styles.arabicBase,
-                        markerStyle: styles.arabicMarker,
-                        strings: t,
-                        surahContext: detail,
-                      ),
+                      child: isIndoPak
+                          ? Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: Text.rich(
+                                TextSpan(
+                                  style: styles.arabicBase,
+                                  children: [
+                                    TextSpan(text: ayah.textForScript(true)),
+                                    TextSpan(
+                                      text: ApiConfig.ayahEndMarker(ayahNo),
+                                      style: styles.arabicMarker,
+                                    ),
+                                  ],
+                                ),
+                                textAlign: TextAlign.right,
+                              ),
+                            )
+                          : TajweedAyahRichText(
+                              arabicText: ayah.tajweedSourceText,
+                              isTaggedSource: ayah.tajweedTaggedText != null,
+                              endMarker: ApiConfig.ayahEndMarker(ayahNo),
+                              baseStyle: styles.arabicBase,
+                              markerStyle: styles.arabicMarker,
+                              strings: t,
+                              surahContext: detail,
+                            ),
                     ),
                     if (showTranslation)
                       ...selectedTranslations.map((code) {
@@ -2357,6 +2413,7 @@ class _MushafSegmentBody extends ConsumerStatefulWidget {
   final AppStrings t;
   final ColorScheme cs;
   final _ReaderTextStyles styles;
+  final bool isIndoPak;
   final void Function(String key, BuildContext ctx) onRegisterStartAnchor;
   final void Function(String key, BuildContext ctx) onUnregisterStartAnchor;
   final void Function(String key, BuildContext ctx) onRegisterAnchor;
@@ -2378,6 +2435,7 @@ class _MushafSegmentBody extends ConsumerStatefulWidget {
     required this.t,
     required this.cs,
     required this.styles,
+    required this.isIndoPak,
     required this.onRegisterStartAnchor,
     required this.onUnregisterStartAnchor,
     required this.onRegisterAnchor,
@@ -2442,29 +2500,43 @@ class _MushafSegmentBodyState extends ConsumerState<_MushafSegmentBody>
                       ),
                     );
                   }(),
-                  ...buildTajweedSpans(
-                    arabicText: segment.detail.ayahs[i].tajweedSourceText,
-                    isTaggedSource:
-                        segment.detail.ayahs[i].tajweedTaggedText != null,
-                    baseStyle: styles.arabicBase,
-                    isDark: isDark,
-                    backgroundColor: (activeAudio != null &&
-                            activeAudio.$1 ==
-                                segment.detail.ayahs[i].numberInSurah)
-                        ? highlightBg
-                        : null,
-                    onRuleTap: (meta, sample) => showTajweedRuleInspectorSheet(
-                      context,
-                      meta: meta,
-                      tappedArabic: sample,
-                      surahContext: segment.detail,
-                      strings: t,
-                      onOpenFullGuide: () => showTajweedLegendSheet(
+                  if (widget.isIndoPak)
+                    () {
+                      final ayah = segment.detail.ayahs[i];
+                      final isTarget = activeAudio != null &&
+                          activeAudio.$1 == ayah.numberInSurah;
+                      return TextSpan(
+                        text: ayah.textForScript(true),
+                        style: isTarget
+                            ? styles.arabicBase
+                                .copyWith(backgroundColor: highlightBg)
+                            : styles.arabicBase,
+                      );
+                    }()
+                  else
+                    ...buildTajweedSpans(
+                      arabicText: segment.detail.ayahs[i].tajweedSourceText,
+                      isTaggedSource:
+                          segment.detail.ayahs[i].tajweedTaggedText != null,
+                      baseStyle: styles.arabicBase,
+                      isDark: isDark,
+                      backgroundColor: (activeAudio != null &&
+                              activeAudio.$1 ==
+                                  segment.detail.ayahs[i].numberInSurah)
+                          ? highlightBg
+                          : null,
+                      onRuleTap: (meta, sample) => showTajweedRuleInspectorSheet(
                         context,
+                        meta: meta,
+                        tappedArabic: sample,
+                        surahContext: segment.detail,
                         strings: t,
+                        onOpenFullGuide: () => showTajweedLegendSheet(
+                          context,
+                          strings: t,
+                        ),
                       ),
                     ),
-                  ),
                   () {
                     final ayah = segment.detail.ayahs[i];
                     final isTarget =

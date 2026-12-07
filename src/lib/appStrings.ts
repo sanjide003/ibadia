@@ -64,6 +64,15 @@ export function getStrings(lang: AppLanguage) {
     langMalayalam: p('Malayalam', 'മലയാളം', 'المالايالامية'),
     langArabicTafsir: p('Arabic (Al-Muyassar)', 'അറബിക് (തഫ്സീർ അൽ-മുയസ്സർ)', 'العربية (التفسير الميسر)'),
     arabicFontSize: p('Arabic Font Size', 'അറബിക് ഫോണ്ട് സൈസ്', 'حجم الخط العربي'),
+    quranFontTitle: p('Quran Font & Script', 'ഖുർആൻ ഫോണ്ടും സ്ക്രിപ്റ്റും', 'خط القرآن والرسم'),
+    uthmaniScriptGroup: p('Uthmani (Madani)', 'ഉസ്മാനി (മദനി)', 'الرسم العثماني'),
+    indopakScriptGroup: p('Indo-Pak', 'ഇന്തോ-പാക്', 'الخط الهندي والباكستاني'),
+    fontPreviewLabel: p('Live Sample Preview', 'തത്സമയ മാതൃക', 'معاينة فورية'),
+    indopakTajweedNote: p(
+      'Indo-Pak script renders clean monochrome verses; Tajweed color coding applies to Uthmani script.',
+      'ഇന്തോ-പാക് സ്ക്രിപ്റ്റിൽ തജ്‌വീദ് നിറങ്ങൾ ബാധകമല്ല (ഉസ്മാനി ഫോണ്ടുകളിൽ ലഭ്യമാണ്).',
+      'تلوين التجويد متاح مع خطوط الرسم العثماني فقط.'
+    ),
     translationFontSize: p('Translation Font Size', 'പരിഭാഷ ഫോണ്ട് സൈസ്', 'حجم خط الترجمة'),
     autoScrollSpeed: p('Auto-Scroll Speed', 'ഓട്ടോ-സ്ക്രോൾ വേഗത', 'سرعة التمرير التلقائي'),
     autoScrollHint: p('Tap to Play/Pause, Drag anywhere, Long-press to adjust speed.', 'ടാപ്പ് ചെയ്താൽ പ്ലേ/പോസ്, ഡ്രാഗ് ചെയ്താൽ മാറ്റാം, ലോങ്ങ് പ്രസ്സ് ചെയ്താൽ സ്പീഡ് മാറ്റാം.', 'اضغط للتشغيل/الإيقاف، اسحب لأي مكان، واضغط مطولاً لتغيير السرعة.'),

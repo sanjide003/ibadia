@@ -60,6 +60,38 @@ html.dark {
   }
 }
 
+@font-face {
+  font-family: "UthmanicHafs";
+  src: url("/fonts/UthmanicHafs.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "AmiriQuran";
+  src: url("/fonts/AmiriQuran-Regular.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IndoPakNastaleeq";
+  src: url("/fonts/IndoPakNastaleeq.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "AlQalamQuranMajeed";
+  src: url("/fonts/AlQalamQuranMajeed.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .font-arabic {
   font-family: var(--font-amiri), var(--font-arabic), "Amiri", "Traditional Arabic", serif;
 }

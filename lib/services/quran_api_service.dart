@@ -14,6 +14,11 @@ class QuranApiService {
   static final Map<String, List<String>> _memSurahTranslations = {};
   static final Map<int, List<JuzAyahEntry>> _memJuzArabic = {};
   static final Map<String, List<String>> _memJuzTranslations = {};
+  static final Map<int, Map<String, String>> _memSurahIndoPak = {};
+  static final Map<int, Map<String, String>> _memJuzIndoPak = {};
+
+  static final RegExp _trailingInvisibleChars =
+      RegExp(r'[\u200E\u200F\u200B\uFEFF]+');
 
   static const String _bismillahPrefix =
       'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ';
@@ -264,31 +269,97 @@ class QuranApiService {
     }
   }
 
+  Future<Map<String, String>> _fetchIndoPakSurahMap(int surahNumber) async {
+    final mem = _memSurahIndoPak[surahNumber];
+    if (mem != null && mem.isNotEmpty) return mem;
+
+    await HiveDb.instance.ensureInitialized();
+    final box = HiveDb.instance.quranCacheBox;
+    final cacheKey = 'cache_surah_indopak_v1_$surahNumber';
+    final rawCached = box.get(cacheKey);
+    if (rawCached is String && rawCached.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawCached) as Map<String, dynamic>;
+        final map = decoded.map((k, v) => MapEntry(k, v.toString()));
+        if (map.isNotEmpty) {
+          _memSurahIndoPak[surahNumber] = map;
+          return map;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final uri = Uri.parse(
+        '${ApiConfig.quranComBaseUrl}/quran/verses/indopak?chapter_number=$surahNumber',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 25));
+      if (res.statusCode < 200 || res.statusCode >= 300) return const {};
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final verses = (body['verses'] as List<dynamic>? ?? const []);
+      final map = <String, String>{};
+      for (final item in verses) {
+        if (item is! Map) continue;
+        final key = (item['verse_key'] ?? '').toString().trim();
+        final text = (item['text_indopak'] ?? '')
+            .toString()
+            .replaceAll(_trailingInvisibleChars, '')
+            .trim();
+        if (key.isNotEmpty && text.isNotEmpty) {
+          map[key] = text;
+        }
+      }
+      if (map.isNotEmpty) {
+        _memSurahIndoPak[surahNumber] = map;
+        await box.put(cacheKey, jsonEncode(map));
+      }
+      return map;
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<SurahDetail> fetchSurahDetail({
     required int surahNumber,
     required List<String> requiredTranslations,
+    bool includeIndoPak = false,
   }) async {
-    final base = await _fetchArabicSurah(surahNumber);
-    final translations = <String, List<String>>{};
+    final baseFuture = _fetchArabicSurah(surahNumber);
+    final indoPakFuture = includeIndoPak
+        ? _fetchIndoPakSurahMap(surahNumber)
+        : Future.value(const <String, String>{});
 
-    if (requiredTranslations.isNotEmpty) {
-      final uniqueCodes = requiredTranslations.toSet().toList();
-      final results = await Future.wait(
-        uniqueCodes.map(
-          (code) async => MapEntry(
-            code,
-            await _fetchSurahTranslation(surahNumber, code),
-          ),
-        ),
-      );
-      for (final entry in results) {
-        translations[entry.key] = entry.value;
-      }
+    final translations = <String, List<String>>{};
+    final uniqueCodes = requiredTranslations.toSet().toList();
+    final translationsFuture = uniqueCodes.isEmpty
+        ? Future.value(const <MapEntry<String, List<String>>>[])
+        : Future.wait(
+            uniqueCodes.map(
+              (code) async => MapEntry(
+                code,
+                await _fetchSurahTranslation(surahNumber, code),
+              ),
+            ),
+          );
+
+    final base = await baseFuture;
+    final indoPakMap = await indoPakFuture;
+    final translationEntries = await translationsFuture;
+    for (final entry in translationEntries) {
+      translations[entry.key] = entry.value;
     }
+
+    final ayahs = (includeIndoPak && indoPakMap.isNotEmpty)
+        ? base.ayahs.map((a) {
+            final indo = indoPakMap['$surahNumber:${a.numberInSurah}'];
+            return indo != null && indo.isNotEmpty
+                ? a.copyWith(indopakText: indo)
+                : a;
+          }).toList(growable: false)
+        : base.ayahs;
 
     return SurahDetail(
       summary: base.summary,
-      ayahs: base.ayahs,
+      ayahs: ayahs,
       translations: translations,
     );
   }
@@ -397,27 +468,95 @@ class QuranApiService {
     }
   }
 
+  Future<Map<String, String>> _fetchIndoPakJuzMap(int juzNumber) async {
+    final mem = _memJuzIndoPak[juzNumber];
+    if (mem != null && mem.isNotEmpty) return mem;
+
+    await HiveDb.instance.ensureInitialized();
+    final box = HiveDb.instance.quranCacheBox;
+    final cacheKey = 'cache_juz_indopak_v1_$juzNumber';
+    final rawCached = box.get(cacheKey);
+    if (rawCached is String && rawCached.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawCached) as Map<String, dynamic>;
+        final map = decoded.map((k, v) => MapEntry(k, v.toString()));
+        if (map.isNotEmpty) {
+          _memJuzIndoPak[juzNumber] = map;
+          return map;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final uri = Uri.parse(
+        '${ApiConfig.quranComBaseUrl}/quran/verses/indopak?juz_number=$juzNumber',
+      );
+      final res = await http.get(uri).timeout(const Duration(seconds: 25));
+      if (res.statusCode < 200 || res.statusCode >= 300) return const {};
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final verses = (body['verses'] as List<dynamic>? ?? const []);
+      final map = <String, String>{};
+      for (final item in verses) {
+        if (item is! Map) continue;
+        final key = (item['verse_key'] ?? '').toString().trim();
+        final text = (item['text_indopak'] ?? '')
+            .toString()
+            .replaceAll(_trailingInvisibleChars, '')
+            .trim();
+        if (key.isNotEmpty && text.isNotEmpty) {
+          map[key] = text;
+        }
+      }
+      if (map.isNotEmpty) {
+        _memJuzIndoPak[juzNumber] = map;
+        await box.put(cacheKey, jsonEncode(map));
+      }
+      return map;
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<JuzDetail> fetchJuzDetail({
     required int juzNumber,
     required List<String> requiredTranslations,
+    bool includeIndoPak = false,
   }) async {
-    final entries = await _fetchJuzArabic(juzNumber);
-    final translations = <String, List<String>>{};
+    final entriesFuture = _fetchJuzArabic(juzNumber);
+    final indoPakFuture = includeIndoPak
+        ? _fetchIndoPakJuzMap(juzNumber)
+        : Future.value(const <String, String>{});
 
-    if (requiredTranslations.isNotEmpty) {
-      final uniqueCodes = requiredTranslations.toSet().toList();
-      final results = await Future.wait(
-        uniqueCodes.map(
-          (code) async => MapEntry(
-            code,
-            await _fetchJuzTranslation(juzNumber, code),
-          ),
-        ),
-      );
-      for (final entry in results) {
-        translations[entry.key] = entry.value;
-      }
+    final translations = <String, List<String>>{};
+    final uniqueCodes = requiredTranslations.toSet().toList();
+    final translationsFuture = uniqueCodes.isEmpty
+        ? Future.value(const <MapEntry<String, List<String>>>[])
+        : Future.wait(
+            uniqueCodes.map(
+              (code) async => MapEntry(
+                code,
+                await _fetchJuzTranslation(juzNumber, code),
+              ),
+            ),
+          );
+
+    final baseEntries = await entriesFuture;
+    final indoPakMap = await indoPakFuture;
+    final translationEntries = await translationsFuture;
+    for (final entry in translationEntries) {
+      translations[entry.key] = entry.value;
     }
+
+    final entries = (includeIndoPak && indoPakMap.isNotEmpty)
+        ? baseEntries.map((e) {
+            final indo = indoPakMap['${e.surah.number}:${e.ayah.numberInSurah}'];
+            if (indo == null || indo.isEmpty) return e;
+            return JuzAyahEntry(
+              surah: e.surah,
+              ayah: e.ayah.copyWith(indopakText: indo),
+            );
+          }).toList(growable: false)
+        : baseEntries;
 
     return JuzDetail(
       juzNumber: juzNumber,

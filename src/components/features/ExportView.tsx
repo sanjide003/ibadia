@@ -13,6 +13,7 @@ import { jsPDF } from 'jspdf';
 import { useIbadia } from '@/context/IbadiaProvider';
 import { ayahEndMarker, JUZ_CATALOG } from '@/lib/apiConfig';
 import { fetchJuzDetail, fetchSurahDetail } from '@/lib/quranApi';
+import { resolveQuranFont, type QuranFontOption } from '@/lib/quranFonts';
 import type {
   ExportFormat,
   ExportPageSize,
@@ -53,6 +54,7 @@ function renderSectionsToCanvases(
     includeTranslation: boolean;
     translationCodes: TranslationCode[];
     headerTitle: string;
+    quranFont: QuranFontOption;
   }
 ): HTMLCanvasElement[] {
   const isA4 = options.pageSize === 'a4';
@@ -164,14 +166,19 @@ function renderSectionsToCanvases(
       ensureSpace(56);
       cur.ctx.fillStyle = palette.text;
       cur.ctx.textAlign = 'center';
-      cur.ctx.font = '700 34px "Amiri", "Traditional Arabic", serif';
+      const bismillahPx = Math.round(34 * options.quranFont.scaleFactor);
+      cur.ctx.font = `700 ${bismillahPx}px ${options.quranFont.canvasFontFamily}`;
       cur.ctx.fillText(BISMILLAH_TEXT, width / 2, cur.y + 28);
       cur.y += 56;
     }
 
+    const arFontPx = Math.round(34 * options.quranFont.scaleFactor);
+    const arLineStep = Math.round(52 * (options.quranFont.lineHeight / 2.1));
+    const arFontCss = `700 ${arFontPx}px ${options.quranFont.canvasFontFamily}`;
+
     for (const ayah of sec.ayahs) {
       const arabicFull = `${ayah.arabicText}${ayahEndMarker(ayah.numberInSurah)}`;
-      cur.ctx.font = '700 34px "Amiri", "Traditional Arabic", serif';
+      cur.ctx.font = arFontCss;
       const arLines = wrapLines(cur.ctx, arabicFull, contentW - 12);
 
       const trLineGroups: Array<{ lang: TranslationCode; lines: string[] }> = [];
@@ -185,7 +192,7 @@ function renderSectionsToCanvases(
         }
       }
 
-      const arHeight = arLines.length * 52 + 12;
+      const arHeight = arLines.length * arLineStep + 12;
       const trHeight = trLineGroups.reduce(
         (acc, g) => acc + g.lines.length * 30 + 10,
         0
@@ -194,11 +201,11 @@ function renderSectionsToCanvases(
 
       // Draw Arabic RTL
       cur.ctx.fillStyle = palette.text;
-      cur.ctx.font = '700 34px "Amiri", "Traditional Arabic", serif';
+      cur.ctx.font = arFontCss;
       cur.ctx.textAlign = 'right';
       for (const line of arLines) {
-        cur.ctx.fillText(line, width - padX, cur.y + 30);
-        cur.y += 52;
+        cur.ctx.fillText(line, width - padX, cur.y + Math.round(arLineStep * 0.6));
+        cur.y += arLineStep;
       }
 
       // Draw translations
@@ -273,12 +280,17 @@ export function ExportView() {
     setGenerating(true);
     try {
       const trCodes = includeTranslation ? settings.selectedTranslations : [];
+      const activeFont = resolveQuranFont(settings.quranFontId);
+      const isIndoPak = activeFont.script === 'indopak';
+      if (typeof document !== 'undefined' && document.fonts) {
+        await document.fonts.ready.catch(() => {});
+      }
       const sections: ExportSurahSection[] = [];
       let headerTitle = '';
       let baseFilename = '';
 
       if (scope === 'juz') {
-        const detail = await fetchJuzDetail(selectedJuz, trCodes);
+        const detail = await fetchJuzDetail(selectedJuz, trCodes, activeFont.script);
         headerTitle = `${t.juzLabel} ${selectedJuz}`;
         baseFilename = `Ibadia_Juz_${selectedJuz}`;
 
@@ -300,13 +312,15 @@ export function ExportView() {
           }
           grouped.get(sNum)!.ayahs.push({
             numberInSurah: entry.ayah.numberInSurah,
-            arabicText: entry.ayah.arabicText,
+            arabicText: isIndoPak
+              ? entry.ayah.indopakText || entry.ayah.arabicText
+              : entry.ayah.arabicText,
             translations: trMap,
           });
         });
         sections.push(...grouped.values());
       } else {
-        const detail = await fetchSurahDetail(selectedSurah, trCodes);
+        const detail = await fetchSurahDetail(selectedSurah, trCodes, activeFont.script);
         const start = scope === 'range' ? fromAyah : 1;
         const end = scope === 'range' ? toAyah : detail.summary.numberOfAyahs;
         headerTitle =
@@ -330,7 +344,7 @@ export function ExportView() {
             }
             return {
               numberInSurah: a.numberInSurah,
-              arabicText: a.arabicText,
+              arabicText: isIndoPak ? a.indopakText || a.arabicText : a.arabicText,
               translations: trMap,
             };
           });
@@ -349,6 +363,7 @@ export function ExportView() {
         includeTranslation,
         translationCodes: trCodes,
         headerTitle,
+        quranFont: activeFont,
       });
 
       const urls = canvases.slice(0, 6).map((c) => c.toDataURL('image/png'));

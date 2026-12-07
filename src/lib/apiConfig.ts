@@ -68,6 +68,7 @@ export function localizedBrandName(lang: AppLanguage): string {
 
 export const QURAN_API_CONFIG = {
   baseUrl: process.env.NEXT_PUBLIC_QURAN_API_BASE_URL || 'https://api.alquran.cloud/v1',
+  quranComBaseUrl: 'https://api.quran.com/api/v4',
   arabicEdition: 'quran-uthmani',
   englishTranslationEdition: 'en.sahih',
   malayalamTranslationEdition: 'ml.abdulhameed',

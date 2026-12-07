@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import '../core/theme/app_typography.dart';
+import '../core/theme/quran_fonts.dart';
 import '../models/adhkar_tasbih_model.dart';
 import '../models/islamic_features_model.dart';
 import 'hive_db.dart';
@@ -15,6 +16,8 @@ class AppSettings {
   final List<String> selectedTranslations; // any subset of ['en', 'ml', 'ar']
   final double autoScrollSpeed; // 0.25x to 4.0x
   final String reciterId;
+  final String? _quranFontId;
+  String get quranFontId => QuranFonts.resolve(_quranFontId).id;
   /// Normalized relative position (0.0 .. 1.0) inside safe viewport
   final double? fabRelX;
   final double? fabRelY;
@@ -179,6 +182,7 @@ class AppSettings {
     this.selectedTranslations = const ['en'],
     this.autoScrollSpeed = 1.0,
     this.reciterId = 'ar.alafasy',
+    String? quranFontId = QuranFonts.defaultFontId,
     this.fabRelX,
     this.fabRelY,
     String? prayerLocationMode = 'city',
@@ -229,7 +233,8 @@ class AppSettings {
     bool? ibadahMalayalamHeadings = true,
     bool? tvModeEnabled = false,
     double? tvFontScale = 1.0,
-  })  : _prayerLocationMode = prayerLocationMode,
+  })  : _quranFontId = quranFontId,
+        _prayerLocationMode = prayerLocationMode,
         _prayerCity = prayerCity,
         _prayerCountry = prayerCountry,
         _prayerLat = prayerLat,
@@ -353,6 +358,7 @@ class AppSettings {
     List<String>? selectedTranslations,
     double? autoScrollSpeed,
     String? reciterId,
+    String? quranFontId,
     double? fabRelX,
     double? fabRelY,
     bool clearFabPos = false,
@@ -416,6 +422,7 @@ class AppSettings {
       selectedTranslations: selectedTranslations ?? this.selectedTranslations,
       autoScrollSpeed: autoScrollSpeed ?? this.autoScrollSpeed,
       reciterId: reciterId ?? this.reciterId,
+      quranFontId: quranFontId ?? this.quranFontId,
       fabRelX: clearFabPos ? null : (fabRelX ?? this.fabRelX),
       fabRelY: clearFabPos ? null : (fabRelY ?? this.fabRelY),
       prayerLocationMode: prayerLocationMode ?? this.prayerLocationMode,
@@ -630,6 +637,7 @@ class StorageService {
   static const _selTransKey = 'pref_selected_trans_v3';
   static const _scrollSpeedKey = 'pref_scroll_speed_v3';
   static const _reciterIdKey = 'pref_reciter_id_v4';
+  static const _quranFontIdKey = 'pref_quran_font_id_v1';
   static const _fabRelXKey = 'pref_fab_rel_x_v4';
   static const _fabRelYKey = 'pref_fab_rel_y_v4';
 
@@ -850,6 +858,8 @@ class StorageService {
           (savedTrans != null && savedTrans.isNotEmpty) ? savedTrans : ['en'],
       autoScrollSpeed: _readDouble(box, _scrollSpeedKey) ?? 1.0,
       reciterId: _readTyped<String>(box, _reciterIdKey) ?? 'ar.alafasy',
+      quranFontId:
+          QuranFonts.resolve(_readTyped<String>(box, _quranFontIdKey)).id,
       fabRelX: _readDouble(box, _fabRelXKey),
       fabRelY: _readDouble(box, _fabRelYKey),
       prayerLocationMode: _readTyped<String>(box, _prayerLocModeKey) ?? 'city',
@@ -924,6 +934,7 @@ class StorageService {
       _selTransKey: settings.selectedTranslations,
       _scrollSpeedKey: settings.autoScrollSpeed,
       _reciterIdKey: settings.reciterId,
+      _quranFontIdKey: settings.quranFontId,
       _prayerLocModeKey: settings.prayerLocationMode,
       _prayerCityKey: settings.prayerCity,
       _prayerCountryKey: settings.prayerCountry,

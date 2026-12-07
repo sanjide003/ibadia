@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
+import '../core/theme/quran_fonts.dart';
 import '../models/surah_model.dart';
 import '../providers/quran_providers.dart';
 import '../services/export_service.dart';
@@ -196,6 +197,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     setState(() => _isGenerating = true);
     try {
       final api = ref.read(apiServiceProvider);
+      final quranFontId = ref.read(settingsProvider).quranFontId;
+      final isIndoPak = QuranFonts.resolve(quranFontId).isIndoPak;
       late final List<ExportPageData> pages;
       late final String baseFileName;
       late final String docTitle;
@@ -204,6 +207,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         final juzDetail = await api.fetchJuzDetail(
           juzNumber: _selectedJuz,
           requiredTranslations: activeTranslations,
+          includeIndoPak: isIndoPak,
         );
         docTitle = '${t.juzLabel} $_selectedJuz';
         baseFileName = 'quran_juz_$_selectedJuz';
@@ -213,6 +217,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           translationCodes: activeTranslations,
           headerTitle: docTitle,
           headerSubtitle: '${juzDetail.entries.length} ${t.ayahsLabel}',
+          quranFontId: quranFontId,
         );
       } else {
         final surahSummary = surahs.firstWhere(
@@ -229,6 +234,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         final detail = await api.fetchSurahDetail(
           surahNumber: _selectedSurah,
           requiredTranslations: activeTranslations,
+          includeIndoPak: isIndoPak,
         );
 
         final surahName = (t.lang == 'ar' || t.lang == 'ml')
@@ -250,6 +256,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           headerTitle: docTitle,
           headerSubtitle:
               '${t.ayahLabel} $fromAyah – $toAyah (${toAyah - fromAyah + 1} ${t.ayahsLabel})',
+          quranFontId: quranFontId,
         );
       }
 
@@ -270,6 +277,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             baseFileName: baseFileName,
             documentTitle: docTitle,
             strings: t,
+            quranFontId: quranFontId,
           ),
         ),
       );
@@ -728,6 +736,7 @@ class ExportPreviewScreen extends StatefulWidget {
   final String baseFileName;
   final String documentTitle;
   final AppStrings strings;
+  final String quranFontId;
 
   const ExportPreviewScreen({
     super.key,
@@ -738,6 +747,7 @@ class ExportPreviewScreen extends StatefulWidget {
     required this.baseFileName,
     required this.documentTitle,
     required this.strings,
+    this.quranFontId = QuranFonts.defaultFontId,
   });
 
   @override
@@ -781,6 +791,7 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
           includeTranslation: widget.includeTranslation,
           translationCodes: widget.translationCodes,
           targetPixelRatio: widget.format == ExportFormat.pdf ? 5.5 : 5.0,
+          quranFontId: widget.quranFontId,
         );
         capturedPngs.add(rendered.bytes);
         logicalSizes.add(rendered.logicalSize);
@@ -933,6 +944,7 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
                         page: page,
                         includeTranslation: widget.includeTranslation,
                         translationCodes: widget.translationCodes,
+                        quranFontId: widget.quranFontId,
                       ),
                     ),
                   ),
@@ -1092,6 +1104,7 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
                                             includeTranslation:
                                                 widget.includeTranslation,
                                             translationCodes: widget.translationCodes,
+                                            quranFontId: widget.quranFontId,
                                           ),
                                         ),
                                       ),
@@ -1118,16 +1131,18 @@ class _ExportPageCard extends StatelessWidget {
   final ExportPageData page;
   final bool includeTranslation;
   final List<String> translationCodes;
+  final String quranFontId;
 
   const _ExportPageCard({
     required this.page,
     required this.includeTranslation,
     required this.translationCodes,
+    this.quranFontId = QuranFonts.defaultFontId,
   });
 
   @override
   Widget build(BuildContext context) {
-    final spec = ExportLayoutSpec.mobile();
+    final spec = ExportLayoutSpec.mobile(quranFontId: quranFontId);
 
     final bodyContent = Column(
       mainAxisSize: MainAxisSize.min,

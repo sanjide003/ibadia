@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../core/config/api_config.dart';
+import '../core/theme/quran_fonts.dart';
 import '../models/surah_model.dart';
 
 enum ExportScope { range, surah, juz }
@@ -115,7 +116,9 @@ class ExportLayoutSpec {
     required this.arTafsirStyle,
   });
 
-  factory ExportLayoutSpec.mobile() {
+  factory ExportLayoutSpec.mobile({
+    String quranFontId = QuranFonts.defaultFontId,
+  }) {
     const double cardWidth = mobileWidth;
     const double hPad = 20.0;
     const double vPad = 20.0;
@@ -126,7 +129,9 @@ class ExportLayoutSpec {
     const double maxBodyHeight = 700.0;
 
     const double arabicFontSize = 21.0;
-    const double arabicLineHeight = 1.88;
+    final activeFont = QuranFonts.resolve(quranFontId);
+    final double arabicLineHeight =
+        (activeFont.lineHeight * 0.90).clamp(1.75, 2.25);
 
     return ExportLayoutSpec._(
       cardWidth: cardWidth,
@@ -136,26 +141,26 @@ class ExportLayoutSpec {
       arabicMaxWidth: arabicMaxWidth,
       maxBodyHeight: maxBodyHeight,
       sectionGap: 14.0,
-      arabicStyle: GoogleFonts.amiri(
+      arabicStyle: QuranFonts.buildTextStyle(
+        activeFont.id,
         fontSize: arabicFontSize,
-        height: arabicLineHeight,
         color: inkPrimary,
-        decoration: TextDecoration.none,
-      ),
-      markerStyle: GoogleFonts.amiri(
-        fontSize: arabicFontSize * 0.86,
         height: arabicLineHeight,
+      ).copyWith(decoration: TextDecoration.none),
+      markerStyle: QuranFonts.buildTextStyle(
+        activeFont.id,
+        fontSize: arabicFontSize * 0.86,
         fontWeight: FontWeight.w700,
         color: emerald,
-        decoration: TextDecoration.none,
-      ),
-      bismillahStyle: GoogleFonts.amiri(
+        height: arabicLineHeight,
+      ).copyWith(decoration: TextDecoration.none),
+      bismillahStyle: QuranFonts.buildTextStyle(
+        activeFont.id,
         fontSize: 20.0,
         height: 1.55,
         fontWeight: FontWeight.w700,
         color: inkPrimary,
-        decoration: TextDecoration.none,
-      ),
+      ).copyWith(decoration: TextDecoration.none),
       bannerEnStyle: const TextStyle(
         color: emerald,
         fontSize: 13.0,
@@ -315,7 +320,9 @@ class ExportService {
     required List<String> translationCodes,
     required String headerTitle,
     required String headerSubtitle,
+    String quranFontId = QuranFonts.defaultFontId,
   }) async {
+    final isIndoPak = QuranFonts.resolve(quranFontId).isIndoPak;
     final blocks = <ExportAyahBlock>[];
     for (int i = 0; i < detail.ayahs.length; i++) {
       final ayah = detail.ayahs[i];
@@ -334,7 +341,7 @@ class ExportService {
       blocks.add(
         ExportAyahBlock(
           numberInSurah: ayah.numberInSurah,
-          arabicText: ayah.arabicText,
+          arabicText: ayah.textForScript(isIndoPak),
           translations: trans,
         ),
       );
@@ -353,6 +360,7 @@ class ExportService {
       translationCodes: translationCodes,
       headerTitle: headerTitle,
       headerSubtitle: headerSubtitle,
+      quranFontId: quranFontId,
     );
   }
 
@@ -362,9 +370,11 @@ class ExportService {
     required List<String> translationCodes,
     required String headerTitle,
     required String headerSubtitle,
+    String quranFontId = QuranFonts.defaultFontId,
   }) async {
     if (detail.entries.isEmpty) return const [];
 
+    final isIndoPak = QuranFonts.resolve(quranFontId).isIndoPak;
     final units = <_SurahUnit>[];
     SurahSummary? currentSurah;
     List<ExportAyahBlock> currentBlocks = [];
@@ -390,7 +400,7 @@ class ExportService {
       currentBlocks.add(
         ExportAyahBlock(
           numberInSurah: entry.ayah.numberInSurah,
-          arabicText: entry.ayah.arabicText,
+          arabicText: entry.ayah.textForScript(isIndoPak),
           translations: trans,
         ),
       );
@@ -406,6 +416,7 @@ class ExportService {
       translationCodes: translationCodes,
       headerTitle: headerTitle,
       headerSubtitle: headerSubtitle,
+      quranFontId: quranFontId,
     );
   }
 
@@ -415,8 +426,9 @@ class ExportService {
     required List<String> translationCodes,
     required String headerTitle,
     required String headerSubtitle,
+    String quranFontId = QuranFonts.defaultFontId,
   }) async {
-    final spec = ExportLayoutSpec.mobile();
+    final spec = ExportLayoutSpec.mobile(quranFontId: quranFontId);
     await GoogleFonts.pendingFonts();
 
     final double bismillahHeight = spec.measureBismillahHeight();
@@ -555,8 +567,9 @@ class ExportService {
     required bool includeTranslation,
     required List<String> translationCodes,
     double targetPixelRatio = 5.0,
+    String quranFontId = QuranFonts.defaultFontId,
   }) async {
-    final spec = ExportLayoutSpec.mobile();
+    final spec = ExportLayoutSpec.mobile(quranFontId: quranFontId);
     await GoogleFonts.pendingFonts();
 
     double totalBodyHeight = 0.0;

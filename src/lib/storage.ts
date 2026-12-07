@@ -8,6 +8,7 @@ import type {
   TasbihPreset,
 } from '@/types';
 import { defaultPrayerConfigs } from '@/lib/apiConfig';
+import { resolveQuranFont } from '@/lib/quranFonts';
 
 const KEYS = {
   SETTINGS: 'ibadia_settings_v1',
@@ -34,6 +35,7 @@ export function createDefaultSettings(): AppSettings {
     translationFontSize: 15,
     autoScrollSpeed: 1.0,
     tajweedEnabled: true,
+    quranFontId: 'amiri_quran',
     reciterId: 'ar.alafasy',
     fabX: null,
     fabY: null,
@@ -127,6 +129,7 @@ export function loadSettings(): AppSettings {
       Array.isArray(parsed.selectedTranslations) && parsed.selectedTranslations.length > 0
         ? parsed.selectedTranslations
         : defaults.selectedTranslations,
+    quranFontId: resolveQuranFont(parsed.quranFontId).id,
     studiedNames99: Array.isArray(parsed.studiedNames99) ? parsed.studiedNames99 : [],
   };
 }

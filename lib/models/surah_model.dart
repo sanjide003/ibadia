@@ -42,6 +42,7 @@ class AyahItem {
   final int globalNumber;
   final String arabicText;
   final String? tajweedTaggedText;
+  final String? indopakText;
   final int juz;
   final int page;
 
@@ -50,6 +51,7 @@ class AyahItem {
     required this.globalNumber,
     required this.arabicText,
     this.tajweedTaggedText,
+    this.indopakText,
     required this.juz,
     required this.page,
   });
@@ -59,14 +61,36 @@ class AyahItem {
           ? tajweedTaggedText!
           : arabicText;
 
+  String textForScript(bool isIndoPak) =>
+      (isIndoPak && indopakText != null && indopakText!.isNotEmpty)
+          ? indopakText!
+          : arabicText;
+
+  AyahItem copyWith({
+    String? indopakText,
+  }) {
+    return AyahItem(
+      numberInSurah: numberInSurah,
+      globalNumber: globalNumber,
+      arabicText: arabicText,
+      tajweedTaggedText: tajweedTaggedText,
+      indopakText: indopakText ?? this.indopakText,
+      juz: juz,
+      page: page,
+    );
+  }
+
   factory AyahItem.fromJson(Map<String, dynamic> json) {
     final tagged = json['tajweedTaggedText']?.toString();
+    final indopak = json['indopakText']?.toString();
     return AyahItem(
       numberInSurah: (json['numberInSurah'] as num?)?.toInt() ?? 1,
       globalNumber: (json['globalNumber'] ?? json['number'] as num?)?.toInt() ?? 1,
       arabicText: (json['arabicText'] ?? json['text'] ?? '').toString(),
       tajweedTaggedText:
           (tagged != null && tagged.isNotEmpty) ? tagged : null,
+      indopakText:
+          (indopak != null && indopak.isNotEmpty) ? indopak : null,
       juz: (json['juz'] as num?)?.toInt() ?? 1,
       page: (json['page'] as num?)?.toInt() ?? 1,
     );
@@ -78,6 +102,8 @@ class AyahItem {
         'arabicText': arabicText,
         if (tajweedTaggedText != null && tajweedTaggedText!.isNotEmpty)
           'tajweedTaggedText': tajweedTaggedText,
+        if (indopakText != null && indopakText!.isNotEmpty)
+          'indopakText': indopakText,
         'juz': juz,
         'page': page,
       };

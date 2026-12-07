@@ -21,6 +21,7 @@ import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { TajweedRuleModal, TajweedText } from '@/components/TajweedText';
 import { ayahEndMarker, toArabicNumber } from '@/lib/apiConfig';
 import { fetchSurahDetail } from '@/lib/quranApi';
+import { resolveQuranFont } from '@/lib/quranFonts';
 import type { TajweedRuleMeta } from '@/lib/tajweedEngine';
 import type { AyahItem, SurahDetail, TranslationCode } from '@/types';
 
@@ -92,6 +93,13 @@ export function SurahReaderScreen() {
     triggeredLongPress: boolean;
   } | null>(null);
 
+  const activeFont = useMemo(
+    () => resolveQuranFont(settings.quranFontId),
+    [settings.quranFontId]
+  );
+  const activeScript = activeFont.script;
+  const isIndoPak = activeScript === 'indopak';
+
   const requiredTranslations: TranslationCode[] = useMemo(
     () => (settings.showTranslation ? settings.selectedTranslations : []),
     [settings.showTranslation, settings.selectedTranslations]
@@ -111,7 +119,7 @@ export function SurahReaderScreen() {
         latestPosRef.current = null;
         setCurrentSurahNum(readerTarget.surahNumber);
         setCurrentAyahNum(readerTarget.ayahNumber ?? 1);
-        return fetchSurahDetail(readerTarget.surahNumber, requiredTranslations);
+        return fetchSurahDetail(readerTarget.surahNumber, requiredTranslations, activeScript);
       })
       .then((detail) => {
         if (cancelled || !detail) return;
@@ -189,7 +197,7 @@ export function SurahReaderScreen() {
       cancelled = true;
       isRestoringRef.current = false;
     };
-  }, [commitLastRead, readerTarget, requiredTranslations, t.loadError]);
+  }, [activeScript, commitLastRead, readerTarget, requiredTranslations, t.loadError]);
 
   const loadPreviousSurah = useCallback(async () => {
     if (loadingPrev || loadedSurahs.length === 0) return;
@@ -201,7 +209,11 @@ export function SurahReaderScreen() {
 
     setLoadingPrev(true);
     try {
-      const prevDetail = await fetchSurahDetail(firstNum - 1, requiredTranslations);
+      const prevDetail = await fetchSurahDetail(
+        firstNum - 1,
+        requiredTranslations,
+        activeScript
+      );
       setLoadedSurahs((prev) => {
         if (prev.some((s) => s.summary.number === prevDetail.summary.number)) return prev;
         return [prevDetail, ...prev];
@@ -215,7 +227,7 @@ export function SurahReaderScreen() {
     } finally {
       setLoadingPrev(false);
     }
-  }, [loadedSurahs, loadingPrev, requiredTranslations]);
+  }, [activeScript, loadedSurahs, loadingPrev, requiredTranslations]);
 
   const loadNextSurah = useCallback(async () => {
     if (loadingNext || loadedSurahs.length === 0) return;
@@ -223,7 +235,11 @@ export function SurahReaderScreen() {
     if (lastNum >= 114) return;
     setLoadingNext(true);
     try {
-      const nextDetail = await fetchSurahDetail(lastNum + 1, requiredTranslations);
+      const nextDetail = await fetchSurahDetail(
+        lastNum + 1,
+        requiredTranslations,
+        activeScript
+      );
       setLoadedSurahs((prev) => {
         if (prev.some((s) => s.summary.number === nextDetail.summary.number)) return prev;
         return [...prev, nextDetail];
@@ -231,7 +247,7 @@ export function SurahReaderScreen() {
     } finally {
       setLoadingNext(false);
     }
-  }, [loadedSurahs, loadingNext, requiredTranslations]);
+  }, [activeScript, loadedSurahs, loadingNext, requiredTranslations]);
 
   // Continuous anchor tracking & instant auto-save of lastRead + Recent Activity
   const handleScroll = useCallback(() => {
@@ -336,11 +352,12 @@ export function SurahReaderScreen() {
     : false;
 
   const copyAyahText = async (surahName: string, ayah: AyahItem, detail: SurahDetail) => {
+    const verseText = isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText;
     const trLines = requiredTranslations
       .map((code) => detail.translations[code]?.[ayah.numberInSurah - 1] ?? '')
       .filter(Boolean)
       .join('\n');
-    const payload = `${ayah.arabicText}\n${trLines ? trLines + '\n' : ''}— ${surahName} (${detail.summary.number}:${ayah.numberInSurah})`;
+    const payload = `${verseText}\n${trLines ? trLines + '\n' : ''}— ${surahName} (${detail.summary.number}:${ayah.numberInSurah})`;
     try {
       await navigator.clipboard.writeText(payload);
       showToast(t.copiedAyah);
@@ -350,11 +367,12 @@ export function SurahReaderScreen() {
   };
 
   const shareAyahText = async (surahName: string, ayah: AyahItem, detail: SurahDetail) => {
+    const verseText = isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText;
     const tr = requiredTranslations
       .map((code) => detail.translations[code]?.[ayah.numberInSurah - 1] ?? '')
       .filter(Boolean)
       .join('\n');
-    const text = `${ayah.arabicText}\n\n${tr}\n— ${surahName} ${detail.summary.number}:${ayah.numberInSurah} (Ibadia)`;
+    const text = `${verseText}\n\n${tr}\n— ${surahName} ${detail.summary.number}:${ayah.numberInSurah} (Ibadia)`;
     if (navigator.share) {
       await navigator.share({ title: `${surahName} ${detail.summary.number}:${ayah.numberInSurah}`, text }).catch(() => {});
     } else {
@@ -619,6 +637,7 @@ export function SurahReaderScreen() {
                     <p
                       dir="rtl"
                       className="text-center font-arabic text-2xl sm:text-3xl text-[var(--text-primary)] py-1"
+                      style={{ fontFamily: activeFont.cssFontFamily }}
                     >
                       {BISMILLAH_HEADER}
                     </p>
@@ -634,14 +653,21 @@ export function SurahReaderScreen() {
                         >
                           <div
                             dir="rtl"
-                            className="font-arabic text-justify leading-[2.35] text-[var(--text-primary)]"
-                            style={{ fontSize: `${settings.arabicFontSize}px` }}
+                            className="font-arabic text-justify text-[var(--text-primary)]"
+                            style={{
+                              fontFamily: activeFont.cssFontFamily,
+                              fontSize: `${Math.round(settings.arabicFontSize * activeFont.scaleFactor)}px`,
+                              lineHeight: activeFont.lineHeight,
+                            }}
                           >
                             {pg.items.map((ayah) => {
                               const isActiveAudio =
                                 audio.active &&
                                 audio.surahNumber === s.number &&
                                 audio.ayahNumber === ayah.numberInSurah;
+                              const verseText = isIndoPak
+                                ? ayah.indopakText || ayah.arabicText
+                                : ayah.arabicText;
                               return (
                                 <span
                                   key={ayah.globalNumber}
@@ -655,8 +681,8 @@ export function SurahReaderScreen() {
                                   }`}
                                 >
                                   <TajweedText
-                                    text={ayah.arabicText}
-                                    enabled={settings.tajweedEnabled}
+                                    text={verseText}
+                                    enabled={settings.tajweedEnabled && !isIndoPak}
                                     onSelectRule={setSelectedRule}
                                   />
                                   <button
@@ -798,12 +824,16 @@ export function SurahReaderScreen() {
                             {/* Arabic Verse */}
                             <div
                               dir="rtl"
-                              className="font-arabic leading-[2.2] text-right text-[var(--text-primary)]"
-                              style={{ fontSize: `${settings.arabicFontSize}px` }}
+                              className="font-arabic text-right text-[var(--text-primary)]"
+                              style={{
+                                fontFamily: activeFont.cssFontFamily,
+                                fontSize: `${Math.round(settings.arabicFontSize * activeFont.scaleFactor)}px`,
+                                lineHeight: activeFont.lineHeight,
+                              }}
                             >
                               <TajweedText
-                                text={ayah.arabicText}
-                                enabled={settings.tajweedEnabled}
+                                text={isIndoPak ? ayah.indopakText || ayah.arabicText : ayah.arabicText}
+                                enabled={settings.tajweedEnabled && !isIndoPak}
                                 onSelectRule={setSelectedRule}
                               />
                               <span className="text-[var(--gold-accent)]">
@@ -990,18 +1020,25 @@ export function SurahReaderScreen() {
             </div>
 
             {/* Tajweed Toggle */}
-            <label className="flex items-center justify-between py-1 cursor-pointer">
-              <span className="inline-flex items-center gap-2 text-sm font-bold">
-                <Palette className="w-4 h-4 text-[var(--emerald-primary)]" />
-                {t.tajweedColorCoding}
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.tajweedEnabled}
-                onChange={(e) => updateSettings({ tajweedEnabled: e.target.checked })}
-                className="w-4 h-4 accent-emerald-700"
-              />
-            </label>
+            <div>
+              <label className="flex items-center justify-between py-1 cursor-pointer">
+                <span className="inline-flex items-center gap-2 text-sm font-bold">
+                  <Palette className="w-4 h-4 text-[var(--emerald-primary)]" />
+                  {t.tajweedColorCoding}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settings.tajweedEnabled}
+                  onChange={(e) => updateSettings({ tajweedEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-emerald-700"
+                />
+              </label>
+              {isIndoPak && settings.tajweedEnabled && (
+                <p className="text-[11px] leading-snug text-[var(--text-muted)] mt-1">
+                  {t.indopakTajweedNote}
+                </p>
+              )}
+            </div>
 
             {/* Translation Toggle + Multi-Langs */}
             <label className="flex items-center justify-between py-1 cursor-pointer">

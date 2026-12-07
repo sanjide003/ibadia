@@ -44,6 +44,19 @@ flutter:
     - assets/data/ibadah/
     - assets/audio/ibadah/
     - assets/data/tajweed_ttq/
+  fonts:
+    - family: UthmanicHafs
+      fonts:
+        - asset: assets/fonts/UthmanicHafs.ttf
+    - family: AmiriQuran
+      fonts:
+        - asset: assets/fonts/AmiriQuran-Regular.ttf
+    - family: IndoPakNastaleeq
+      fonts:
+        - asset: assets/fonts/IndoPakNastaleeq.ttf
+    - family: AlQalamQuranMajeed
+      fonts:
+        - asset: assets/fonts/AlQalamQuranMajeed.ttf
 
 flutter_launcher_icons:
   android: true

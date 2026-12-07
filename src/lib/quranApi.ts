@@ -1,14 +1,30 @@
 import { QURAN_API_CONFIG } from '@/lib/apiConfig';
 import { idbGet, idbSet } from '@/lib/storage';
-import type { AyahItem, JuzAyahEntry, JuzDetail, SurahDetail, SurahSummary, TranslationCode } from '@/types';
+import type {
+  AyahItem,
+  JuzAyahEntry,
+  JuzDetail,
+  QuranScriptType,
+  SurahDetail,
+  SurahSummary,
+  TranslationCode,
+} from '@/types';
 
 let memSurahList: SurahSummary[] | null = null;
 const memArabicSurah = new Map<number, { summary: SurahSummary; ayahs: AyahItem[] }>();
 const memSurahTranslation = new Map<string, string[]>();
 const memJuzArabic = new Map<number, JuzAyahEntry[]>();
 const memJuzTranslation = new Map<string, string[]>();
+const memSurahIndoPak = new Map<number, Record<string, string>>();
+const memJuzIndoPak = new Map<number, Record<string, string>>();
 
 const BISMILLAH_PREFIX = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ';
+
+function cleanIndoPakText(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/[\u200E\u200F\u200B\uFEFF]+/g, '')
+    .trim();
+}
 
 function editionForCode(code: TranslationCode): string {
   if (code === 'ml') return QURAN_API_CONFIG.malayalamTranslationEdition;
@@ -112,23 +128,74 @@ async function fetchSurahTranslation(surahNumber: number, code: TranslationCode)
   }
 }
 
+async function fetchIndoPakSurahMap(surahNumber: number): Promise<Record<string, string>> {
+  const mem = memSurahIndoPak.get(surahNumber);
+  if (mem) return mem;
+
+  const key = `surah_indopak_v1_${surahNumber}`;
+  const cached = await idbGet<Record<string, string>>(key);
+  if (cached && Object.keys(cached).length > 0) {
+    memSurahIndoPak.set(surahNumber, cached);
+    return cached;
+  }
+
+  try {
+    const res = await fetch(
+      `${QURAN_API_CONFIG.quranComBaseUrl}/quran/verses/indopak?chapter_number=${surahNumber}`
+    );
+    if (!res.ok) return {};
+    const body = (await res.json()) as {
+      verses?: Array<{ verse_key?: string; text_indopak?: string }>;
+    };
+    const map: Record<string, string> = {};
+    for (const v of body.verses ?? []) {
+      const k = String(v.verse_key ?? '').trim();
+      const t = cleanIndoPakText(v.text_indopak);
+      if (k && t) map[k] = t;
+    }
+    if (Object.keys(map).length > 0) {
+      memSurahIndoPak.set(surahNumber, map);
+      await idbSet(key, map);
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchSurahDetail(
   surahNumber: number,
-  requiredTranslations: TranslationCode[]
+  requiredTranslations: TranslationCode[],
+  script: QuranScriptType = 'uthmani'
 ): Promise<SurahDetail> {
-  const base = await fetchArabicSurah(surahNumber);
+  const [base, indoPakMap, translationPairs] = await Promise.all([
+    fetchArabicSurah(surahNumber),
+    script === 'indopak' ? fetchIndoPakSurahMap(surahNumber) : Promise.resolve({} as Record<string, string>),
+    requiredTranslations.length > 0
+      ? Promise.all(
+          requiredTranslations.map(
+            async (code) => [code, await fetchSurahTranslation(surahNumber, code)] as const
+          )
+        )
+      : Promise.resolve([] as Array<readonly [TranslationCode, string[]]>),
+  ]);
+
   const translations: Partial<Record<TranslationCode, string[]>> = {};
-  if (requiredTranslations.length > 0) {
-    const pairs = await Promise.all(
-      requiredTranslations.map(async (code) => [code, await fetchSurahTranslation(surahNumber, code)] as const)
-    );
-    for (const [code, list] of pairs) {
-      translations[code] = list;
-    }
+  for (const [code, list] of translationPairs) {
+    translations[code] = list;
   }
+
+  const ayahs =
+    script === 'indopak' && Object.keys(indoPakMap).length > 0
+      ? base.ayahs.map((a) => {
+          const indo = indoPakMap[`${surahNumber}:${a.numberInSurah}`];
+          return indo ? { ...a, indopakText: indo } : a;
+        })
+      : base.ayahs;
+
   return {
     summary: base.summary,
-    ayahs: base.ayahs,
+    ayahs,
     translations,
   };
 }
@@ -205,19 +272,75 @@ async function fetchJuzTranslation(juzNumber: number, code: TranslationCode): Pr
   }
 }
 
+async function fetchIndoPakJuzMap(juzNumber: number): Promise<Record<string, string>> {
+  const mem = memJuzIndoPak.get(juzNumber);
+  if (mem) return mem;
+
+  const key = `juz_indopak_v1_${juzNumber}`;
+  const cached = await idbGet<Record<string, string>>(key);
+  if (cached && Object.keys(cached).length > 0) {
+    memJuzIndoPak.set(juzNumber, cached);
+    return cached;
+  }
+
+  try {
+    const res = await fetch(
+      `${QURAN_API_CONFIG.quranComBaseUrl}/quran/verses/indopak?juz_number=${juzNumber}`
+    );
+    if (!res.ok) return {};
+    const body = (await res.json()) as {
+      verses?: Array<{ verse_key?: string; text_indopak?: string }>;
+    };
+    const map: Record<string, string> = {};
+    for (const v of body.verses ?? []) {
+      const k = String(v.verse_key ?? '').trim();
+      const t = cleanIndoPakText(v.text_indopak);
+      if (k && t) map[k] = t;
+    }
+    if (Object.keys(map).length > 0) {
+      memJuzIndoPak.set(juzNumber, map);
+      await idbSet(key, map);
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchJuzDetail(
   juzNumber: number,
-  requiredTranslations: TranslationCode[]
+  requiredTranslations: TranslationCode[],
+  script: QuranScriptType = 'uthmani'
 ): Promise<JuzDetail> {
-  const entries = await fetchJuzArabic(juzNumber);
+  const [baseEntries, indoPakMap, translationPairs] = await Promise.all([
+    fetchJuzArabic(juzNumber),
+    script === 'indopak' ? fetchIndoPakJuzMap(juzNumber) : Promise.resolve({} as Record<string, string>),
+    requiredTranslations.length > 0
+      ? Promise.all(
+          requiredTranslations.map(
+            async (code) => [code, await fetchJuzTranslation(juzNumber, code)] as const
+          )
+        )
+      : Promise.resolve([] as Array<readonly [TranslationCode, string[]]>),
+  ]);
+
   const translations: Partial<Record<TranslationCode, string[]>> = {};
-  if (requiredTranslations.length > 0) {
-    const pairs = await Promise.all(
-      requiredTranslations.map(async (code) => [code, await fetchJuzTranslation(juzNumber, code)] as const)
-    );
-    for (const [code, list] of pairs) {
-      translations[code] = list;
-    }
+  for (const [code, list] of translationPairs) {
+    translations[code] = list;
   }
+
+  const entries =
+    script === 'indopak' && Object.keys(indoPakMap).length > 0
+      ? baseEntries.map((entry) => {
+          const indo = indoPakMap[`${entry.surah.number}:${entry.ayah.numberInSurah}`];
+          return indo
+            ? {
+                surah: entry.surah,
+                ayah: { ...entry.ayah, indopakText: indo },
+              }
+            : entry;
+        })
+      : baseEntries;
+
   return { juzNumber, entries, translations };
 }

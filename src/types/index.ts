@@ -2,6 +2,14 @@ export type AppLanguage = 'en' | 'ml' | 'ar';
 export type ReadingMode = 'mushaf' | 'verse';
 export type ThemeMode = 'light' | 'sepia' | 'dark';
 export type TranslationCode = 'en' | 'ml' | 'ar';
+export type QuranScriptType = 'uthmani' | 'indopak';
+export type QuranFontId =
+  | 'uthmanic_hafs'
+  | 'amiri_quran'
+  | 'scheherazade_new'
+  | 'noto_naskh'
+  | 'indopak_nastaleeq'
+  | 'al_qalam_majeed';
 
 export type MainTab = 'home' | 'quran' | 'settings';
 export type QuranSubTab = 'surah' | 'juz' | 'bookmarks';
@@ -30,6 +38,7 @@ export interface AyahItem {
   numberInSurah: number;
   globalNumber: number;
   arabicText: string;
+  indopakText?: string;
   juz: number;
   page: number;
 }
@@ -215,6 +224,7 @@ export interface AppSettings {
   translationFontSize: number;
   autoScrollSpeed: number;
   tajweedEnabled: boolean;
+  quranFontId: QuranFontId;
   reciterId: string;
   fabX: number | null;
   fabY: number | null;

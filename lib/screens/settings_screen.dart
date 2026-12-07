@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/theme/quran_fonts.dart';
 import '../models/islamic_features_model.dart';
 import '../providers/audio_provider.dart';
 import '../providers/islamic_features_providers.dart';
@@ -306,6 +307,17 @@ class QuranSettingsSection extends ConsumerWidget {
 
         const Divider(height: 24),
 
+        // 4b. Quran Font & Script Selector (Curated 4 Uthmani + 2 Indo-Pak)
+        _QuranFontSelectorCard(
+          selectedFontId: settings.quranFontId,
+          appLang: settings.appLanguage,
+          strings: t,
+          onSelect: (fontId) =>
+              notifier.updateWith((cur) => cur.copyWith(quranFontId: fontId)),
+        ),
+
+        const Divider(height: 24),
+
         // 5. Translation Toggle + Multi-Language Chips
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -388,6 +400,201 @@ class QuranSettingsSection extends ConsumerWidget {
         const SizedBox(height: 10),
         const QuickReaderControls(compact: true),
       ],
+    );
+  }
+}
+
+class _QuranFontSelectorCard extends StatelessWidget {
+  final String selectedFontId;
+  final String appLang;
+  final AppStrings strings;
+  final ValueChanged<String> onSelect;
+
+  const _QuranFontSelectorCard({
+    required this.selectedFontId,
+    required this.appLang,
+    required this.strings,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final activeFont = QuranFonts.resolve(selectedFontId);
+    final uthmaniFonts = QuranFonts.byScript(QuranScriptType.uthmani);
+    final indopakFonts = QuranFonts.byScript(QuranScriptType.indopak);
+    final sampleText = activeFont.isIndoPak
+        ? QuranFonts.sampleIndoPakText
+        : QuranFonts.sampleUthmaniText;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          strings.quranFontTitle,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          strings.uthmaniScriptGroup,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: cs.primary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildFontGrid(context, uthmaniFonts, activeFont.id),
+        const SizedBox(height: 12),
+        Text(
+          strings.indopakScriptGroup,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: cs.primary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        _buildFontGrid(context, indopakFonts, activeFont.id),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.7),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    strings.fontPreviewLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    activeFont.displayName(appLang),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Text(
+                  sampleText,
+                  textAlign: TextAlign.center,
+                  style: QuranFonts.buildTextStyle(
+                    activeFont.id,
+                    fontSize: 22,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ),
+              if (activeFont.isIndoPak) ...[
+                const SizedBox(height: 8),
+                Text(
+                  strings.indopakTajweedNote,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFontGrid(
+    BuildContext context,
+    List<QuranFontOption> options,
+    String activeId,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoCol = constraints.maxWidth >= 320;
+        final itemWidth = twoCol
+            ? (constraints.maxWidth - 8) / 2
+            : constraints.maxWidth;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: options.map((font) {
+            final selected = font.id == activeId;
+            return SizedBox(
+              width: itemWidth,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => onSelect(font.id),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? cs.primaryContainer.withValues(alpha: 0.48)
+                        : cs.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected
+                          ? cs.primary
+                          : cs.outlineVariant.withValues(alpha: 0.75),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        selected
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded,
+                        size: 18,
+                        color: selected ? cs.primary : cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          font.displayName(appLang),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w600,
+                            color: selected ? cs.primary : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }

@@ -141,6 +141,7 @@ class ApiConfig {
     'QURAN_API_BASE_URL',
     defaultValue: 'https://api.alquran.cloud/v1',
   );
+  static const String quranComBaseUrl = 'https://api.quran.com/api/v4';
   static const String alAdhanBaseUrl = 'https://api.aladhan.com/v1';
 
   static const String arabicEdition = 'quran-uthmani';

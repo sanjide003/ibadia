@@ -107,6 +107,15 @@ class AppStrings {
   String get langMalayalam => _p('Malayalam', 'മലയാളം', 'المالايالامية');
   String get langArabicTafsir => _p('Arabic (Al-Muyassar)', 'അറബിക് (തഫ്സീർ അൽ-മുയസ്സർ)', 'العربية (التفسير الميسر)');
   String get arabicFontSize => _p('Arabic Font Size', 'അറബിക് ഫോണ്ട് സൈസ്', 'حجم الخط العربي');
+  String get quranFontTitle => _p('Quran Font & Script', 'ഖുർആൻ ഫോണ്ടും സ്ക്രിപ്റ്റും', 'خط القرآن والرسم');
+  String get uthmaniScriptGroup => _p('Uthmani (Madani)', 'ഉസ്മാനി (മദനി)', 'الرسم العثماني');
+  String get indopakScriptGroup => _p('Indo-Pak', 'ഇന്തോ-പാക്', 'الخط الهندي والباكستاني');
+  String get fontPreviewLabel => _p('Live Sample Preview', 'തത്സമയ മാതൃക', 'معاينة فورية');
+  String get indopakTajweedNote => _p(
+        'Indo-Pak script renders clean monochrome verses; Tajweed color coding applies to Uthmani script.',
+        'ഇന്തോ-പാക് സ്ക്രിപ്റ്റിൽ തജ്‌വീദ് നിറങ്ങൾ ബാധകമല്ല (ഉസ്മാനി ഫോണ്ടുകളിൽ ലഭ്യമാണ്).',
+        'تلوين التجويد متاح مع خطوط الرسم العثماني فقط.',
+      );
   String get translationFontSize => _p('Translation Font Size', 'പരിഭാഷ ഫോണ്ട് സൈസ്', 'حجم خط الترجمة');
   String get fontSize => _p('Font Size', 'ഫോണ്ട് വലിപ്പം', 'حجم الخط');
   String get autoScrollSpeed => _p('Auto-Scroll Speed', 'ഓട്ടോ-സ്ക്രോൾ വേഗത', 'سرعة التمرير التلقائي');
