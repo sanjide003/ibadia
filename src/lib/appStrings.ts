@@ -134,6 +134,14 @@ export function getStrings(lang: AppLanguage) {
     nextAyah: p('Next Ayah', 'അടുത്ത ആയത്ത്', 'الآية التالية'),
     closePlayer: p('Close player', 'പ്ലെയർ അടയ്ക്കുക', 'إغلاق المشغل'),
     repeatAyah: p('Repeat Ayah', 'ആയത്ത് ആവർത്തിക്കുക', 'تكرار الآية'),
+    repeatModeNextAyah: p(
+      'Next Ayah (Continuous)',
+      'അടുത്ത ആയത്ത് (തുടർച്ച)',
+      'الآية التالية (مستمر)'
+    ),
+    repeatModeRepeatAyah: p('Repeat Ayah', 'ആയത്ത് ആവർത്തിക്കുക', 'تكرار الآية'),
+    repeatModeRepeatSurah: p('Repeat Surah', 'സൂറത്ത് ആവർത്തിക്കുക', 'تكرار السورة'),
+    seekAudio: p('Seek audio position', 'ഓഡിയോ സമയം നീക്കുക', 'تقديم أو تأخير التلاوة'),
     audioLoadError: p('Could not play audio. Try again.', 'ഓഡിയോ പ്ലേ ചെയ്യാനായില്ല.', 'تعذر تشغيل الصوت.'),
 
     // Export

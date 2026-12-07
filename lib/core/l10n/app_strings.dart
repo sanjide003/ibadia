@@ -313,6 +313,26 @@ class AppStrings {
   String get nextAyah => _p('Next Ayah', 'അടുത്ത ആയത്ത്', 'الآية التالية');
   String get closePlayer => _p('Close player', 'പ്ലെയർ അടയ്ക്കുക', 'إغلاق المشغل');
   String get repeatAyah => _p('Repeat Ayah', 'ആയത്ത് ആവർത്തിക്കുക', 'تكرار الآية');
+  String get repeatModeNextAyah => _p(
+        'Next Ayah (Continuous)',
+        'അടുത്ത ആയത്ത് (തുടർച്ച)',
+        'الآية التالية (مستمر)',
+      );
+  String get repeatModeRepeatAyah => _p(
+        'Repeat Ayah',
+        'ആയത്ത് ആവർത്തിക്കുക',
+        'تكرار الآية',
+      );
+  String get repeatModeRepeatSurah => _p(
+        'Repeat Surah',
+        'സൂറത്ത് ആവർത്തിക്കുക',
+        'تكرار السورة',
+      );
+  String get seekAudio => _p(
+        'Seek audio position',
+        'ഓഡിയോ സമയം നീക്കുക',
+        'تقديم أو تأخير التلاوة',
+      );
   String get audioLoadError => _p('Could not play audio. Try again.', 'ഓഡിയോ പ്ലേ ചെയ്യാനായില്ല.', 'تعذر تشغيل الصوت.');
 
   // Export

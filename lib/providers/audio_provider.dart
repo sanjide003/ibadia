@@ -7,6 +7,12 @@ import '../core/config/api_config.dart';
 import '../models/surah_model.dart';
 import 'quran_providers.dart';
 
+enum AudioRepeatMode {
+  nextAyah,
+  repeatAyah,
+  repeatSurah,
+}
+
 class QuranAudioState {
   final bool isVisible;
   final int? surahNumber;
@@ -15,7 +21,7 @@ class QuranAudioState {
   final SurahSummary? summary;
   final bool isPlaying;
   final bool isBuffering;
-  final bool repeatAyah;
+  final AudioRepeatMode repeatMode;
   final String? errorMessage;
   final Duration position;
   final Duration duration;
@@ -28,7 +34,7 @@ class QuranAudioState {
     this.summary,
     this.isPlaying = false,
     this.isBuffering = false,
-    this.repeatAyah = false,
+    this.repeatMode = AudioRepeatMode.nextAyah,
     this.errorMessage,
     this.position = Duration.zero,
     this.duration = Duration.zero,
@@ -42,7 +48,7 @@ class QuranAudioState {
     SurahSummary? summary,
     bool? isPlaying,
     bool? isBuffering,
-    bool? repeatAyah,
+    AudioRepeatMode? repeatMode,
     String? errorMessage,
     bool clearError = false,
     Duration? position,
@@ -56,7 +62,7 @@ class QuranAudioState {
       summary: summary ?? this.summary,
       isPlaying: isPlaying ?? this.isPlaying,
       isBuffering: isBuffering ?? this.isBuffering,
-      repeatAyah: repeatAyah ?? this.repeatAyah,
+      repeatMode: repeatMode ?? this.repeatMode,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       position: position ?? this.position,
       duration: duration ?? this.duration,
@@ -80,6 +86,8 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   }
 
   void _bindListeners() {
+    unawaited(_player.setReleaseMode(ReleaseMode.stop));
+
     _playerStateSub = _player.onPlayerStateChanged.listen((playerState) {
       if (!mounted) return;
       state = state.copyWith(
@@ -234,19 +242,39 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
 
   Future<void> _handleTrackCompleted() async {
     if (!state.isVisible) return;
-    if (state.repeatAyah &&
-        state.surahNumber != null &&
-        state.ayahNumber != null &&
-        state.globalAyahNumber != null) {
-      await _startAyahPlayback(
-        surahNumber: state.surahNumber!,
-        ayahNumber: state.ayahNumber!,
-        globalAyahNumber: state.globalAyahNumber!,
-        summary: state.summary,
-      );
-      return;
+    switch (state.repeatMode) {
+      case AudioRepeatMode.repeatAyah:
+        if (state.surahNumber != null &&
+            state.ayahNumber != null &&
+            state.globalAyahNumber != null) {
+          try {
+            state = state.copyWith(position: Duration.zero);
+            await _player.seek(Duration.zero);
+            await _player.resume();
+            if (mounted && _player.state == PlayerState.playing) {
+              state = state.copyWith(
+                isPlaying: true,
+                isBuffering: false,
+                position: Duration.zero,
+              );
+              return;
+            }
+          } catch (_) {}
+          await _startAyahPlayback(
+            surahNumber: state.surahNumber!,
+            ayahNumber: state.ayahNumber!,
+            globalAyahNumber: state.globalAyahNumber!,
+            summary: state.summary,
+          );
+        }
+        return;
+      case AudioRepeatMode.repeatSurah:
+        await playNextAyah(fromAutoAdvance: true, loopCurrentSurah: true);
+        return;
+      case AudioRepeatMode.nextAyah:
+        await playNextAyah(fromAutoAdvance: true, loopCurrentSurah: false);
+        return;
     }
-    await playNextAyah(fromAutoAdvance: true);
   }
 
   Future<SurahDetail?> _resolveSurahDetail(int surahNumber) async {
@@ -267,7 +295,10 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     }
   }
 
-  Future<void> playNextAyah({bool fromAutoAdvance = false}) async {
+  Future<void> playNextAyah({
+    bool fromAutoAdvance = false,
+    bool loopCurrentSurah = false,
+  }) async {
     final sNo = state.surahNumber;
     final aNo = state.ayahNumber;
     if (sNo == null || aNo == null) return;
@@ -285,9 +316,19 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
         );
         return;
       }
+      if (loopCurrentSurah && currentSurah.ayahs.isNotEmpty) {
+        final first = currentSurah.ayahs.first;
+        await _startAyahPlayback(
+          surahNumber: sNo,
+          ayahNumber: first.numberInSurah,
+          globalAyahNumber: first.globalNumber,
+          summary: currentSurah.summary,
+        );
+        return;
+      }
     }
 
-    if (sNo < 114) {
+    if (!loopCurrentSurah && sNo < 114) {
       final nextSurah = await _resolveSurahDetail(sNo + 1);
       if (nextSurah != null && nextSurah.ayahs.isNotEmpty) {
         final first = nextSurah.ayahs.first;
@@ -344,8 +385,13 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     }
   }
 
-  void toggleRepeatAyah() {
-    state = state.copyWith(repeatAyah: !state.repeatAyah);
+  void cycleRepeatMode() {
+    final nextMode = switch (state.repeatMode) {
+      AudioRepeatMode.nextAyah => AudioRepeatMode.repeatAyah,
+      AudioRepeatMode.repeatAyah => AudioRepeatMode.repeatSurah,
+      AudioRepeatMode.repeatSurah => AudioRepeatMode.nextAyah,
+    };
+    state = state.copyWith(repeatMode: nextMode);
   }
 
   Future<void> onReciterChanged(String reciterId) async {
@@ -364,8 +410,16 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   }
 
   Future<void> seekTo(Duration position) async {
+    final maxMs = state.duration.inMilliseconds;
+    final clampedMs = maxMs > 0
+        ? position.inMilliseconds.clamp(0, maxMs)
+        : (position.inMilliseconds < 0 ? 0 : position.inMilliseconds);
+    final clamped = Duration(milliseconds: clampedMs);
+    if (mounted) {
+      state = state.copyWith(position: clamped);
+    }
     try {
-      await _player.seek(position);
+      await _player.seek(clamped);
     } catch (_) {}
   }
 
@@ -375,7 +429,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
       await _player.stop();
     } catch (_) {}
     if (mounted) {
-      state = const QuranAudioState();
+      state = QuranAudioState(repeatMode: state.repeatMode);
     }
   }
 

@@ -43,6 +43,7 @@ import {
 } from '@/lib/storage';
 import type {
   AppSettings,
+  AudioRepeatMode,
   BookmarkItem,
   ComputedPrayerSlot,
   DailyPrayerData,
@@ -72,7 +73,9 @@ export interface AudioPlaybackState {
   surahName: string;
   ayahNumber: number;
   totalAyahs: number;
-  repeatOne: boolean;
+  repeatMode: AudioRepeatMode;
+  currentTimeSec: number;
+  durationSec: number;
   error: string | null;
 }
 
@@ -142,7 +145,8 @@ interface IbadiaContextValue {
   toggleAudioPlayPause: () => void;
   nextAudioAyah: () => Promise<void>;
   prevAudioAyah: () => Promise<void>;
-  toggleRepeatAudio: () => void;
+  cycleRepeatMode: () => void;
+  seekAudio: (seconds: number) => void;
   stopAudio: () => void;
 
   toastMessage: string | null;
@@ -206,6 +210,7 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
 
   const quranAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioObjectUrlRef = useRef<string | null>(null);
+  const audioPlaySerialRef = useRef(0);
   const [audio, setAudio] = useState<AudioPlaybackState>({
     active: false,
     isPlaying: false,
@@ -214,7 +219,9 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     surahName: 'Al-Fatihah',
     ayahNumber: 1,
     totalAyahs: 7,
-    repeatOne: false,
+    repeatMode: 'nextAyah',
+    currentTimeSec: 0,
+    durationSec: 0,
     error: null,
   });
   const audioRef = useRef(audio);
@@ -722,7 +729,12 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
 
   // Quran Audio Recitation Player with IndexedDB caching & fallback CDN
   const stopAudio = useCallback(() => {
+    audioPlaySerialRef.current += 1;
     if (quranAudioRef.current) {
+      quranAudioRef.current.onended = null;
+      quranAudioRef.current.ontimeupdate = null;
+      quranAudioRef.current.onloadedmetadata = null;
+      quranAudioRef.current.ondurationchange = null;
       quranAudioRef.current.pause();
       quranAudioRef.current.removeAttribute('src');
       quranAudioRef.current = null;
@@ -736,12 +748,15 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
       active: false,
       isPlaying: false,
       isLoading: false,
+      currentTimeSec: 0,
+      durationSec: 0,
       error: null,
     }));
   }, []);
 
   const playAyahAudio = useCallback(
     async (surahNumber: number, ayahNumber: number) => {
+      const serial = ++audioPlaySerialRef.current;
       const sSummary = surahs.find((s) => s.number === surahNumber);
       const surahName = sSummary?.englishName ?? `Surah ${surahNumber}`;
       const totalAyahs = sSummary?.numberOfAyahs ?? 7;
@@ -755,17 +770,21 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
         surahName,
         ayahNumber,
         totalAyahs,
+        currentTimeSec: 0,
+        durationSec: 0,
         error: null,
       }));
 
       try {
         const detail = await fetchSurahDetail(surahNumber, []);
+        if (serial !== audioPlaySerialRef.current) return;
         const ayahObj = detail.ayahs.find((a) => a.numberInSurah === ayahNumber);
         const globalNumber = ayahObj?.globalNumber ?? 1;
         const reciter = reciterById(settingsRef.current.reciterId);
 
         const cacheKey = `audio_v1_${reciter.id}_${surahNumber}_${ayahNumber}`;
         let blob = await idbGet<Blob>(cacheKey);
+        if (serial !== audioPlaySerialRef.current) return;
 
         if (!blob) {
           const primaryUrl = alQuranCloudAudioUrl(reciter, globalNumber);
@@ -778,6 +797,7 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
           blob = await res.blob();
           await idbSet(cacheKey, blob);
         }
+        if (serial !== audioPlaySerialRef.current) return;
 
         if (audioObjectUrlRef.current) {
           URL.revokeObjectURL(audioObjectUrlRef.current);
@@ -786,32 +806,78 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
         audioObjectUrlRef.current = objUrl;
 
         if (quranAudioRef.current) {
+          quranAudioRef.current.onended = null;
+          quranAudioRef.current.ontimeupdate = null;
+          quranAudioRef.current.onloadedmetadata = null;
+          quranAudioRef.current.ondurationchange = null;
           quranAudioRef.current.pause();
         }
         const player = new Audio(objUrl);
+
+        const syncTiming = () => {
+          if (serial !== audioPlaySerialRef.current) return;
+          const dur =
+            Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 0;
+          const cur =
+            Number.isFinite(player.currentTime) && player.currentTime >= 0
+              ? player.currentTime
+              : 0;
+          setAudio((prev) => ({
+            ...prev,
+            currentTimeSec: cur,
+            durationSec: dur > 0 ? dur : prev.durationSec,
+          }));
+        };
+
+        player.onloadedmetadata = syncTiming;
+        player.ondurationchange = syncTiming;
+        player.ontimeupdate = syncTiming;
         player.onended = () => {
+          if (serial !== audioPlaySerialRef.current) return;
           const cur = audioRef.current;
           if (!cur.active) return;
-          if (cur.repeatOne) {
-            void playAyahAudioRef.current(cur.surahNumber, cur.ayahNumber);
-          } else if (cur.ayahNumber < cur.totalAyahs) {
+
+          if (cur.repeatMode === 'repeatAyah') {
+            player.currentTime = 0;
+            setAudio((prev) => ({ ...prev, currentTimeSec: 0, isPlaying: true }));
+            player.play().catch(() => {
+              void playAyahAudioRef.current(cur.surahNumber, cur.ayahNumber);
+            });
+            return;
+          }
+
+          if (cur.repeatMode === 'repeatSurah') {
+            if (cur.ayahNumber < cur.totalAyahs) {
+              void playAyahAudioRef.current(cur.surahNumber, cur.ayahNumber + 1);
+            } else {
+              void playAyahAudioRef.current(cur.surahNumber, 1);
+            }
+            return;
+          }
+
+          if (cur.ayahNumber < cur.totalAyahs) {
             void playAyahAudioRef.current(cur.surahNumber, cur.ayahNumber + 1);
           } else if (cur.surahNumber < 114) {
             void playAyahAudioRef.current(cur.surahNumber + 1, 1);
           } else {
-            setAudio((prev) => ({ ...prev, isPlaying: false }));
+            setAudio((prev) => ({ ...prev, isPlaying: false, currentTimeSec: 0 }));
           }
         };
         quranAudioRef.current = player;
         await player.play();
+        if (serial !== audioPlaySerialRef.current) return;
+        const initialDur =
+          Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 0;
         setAudio((prev) => ({
           ...prev,
           active: true,
           isLoading: false,
           isPlaying: true,
+          durationSec: initialDur > 0 ? initialDur : prev.durationSec,
           error: null,
         }));
       } catch {
+        if (serial !== audioPlaySerialRef.current) return;
         setAudio((prev) => ({
           ...prev,
           active: true,
@@ -859,8 +925,29 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     }
   }, [playAyahAudio, surahs]);
 
-  const toggleRepeatAudio = useCallback(() => {
-    setAudio((prev) => ({ ...prev, repeatOne: !prev.repeatOne }));
+  const cycleRepeatMode = useCallback(() => {
+    setAudio((prev) => {
+      const nextMode: AudioRepeatMode =
+        prev.repeatMode === 'nextAyah'
+          ? 'repeatAyah'
+          : prev.repeatMode === 'repeatAyah'
+          ? 'repeatSurah'
+          : 'nextAyah';
+      return { ...prev, repeatMode: nextMode };
+    });
+  }, []);
+
+  const seekAudio = useCallback((seconds: number) => {
+    const el = quranAudioRef.current;
+    if (!el) return;
+    const dur =
+      Number.isFinite(el.duration) && el.duration > 0
+        ? el.duration
+        : audioRef.current.durationSec;
+    const clamped =
+      dur > 0 ? Math.max(0, Math.min(seconds, dur)) : Math.max(0, seconds);
+    el.currentTime = clamped;
+    setAudio((prev) => ({ ...prev, currentTimeSec: clamped }));
   }, []);
 
   const value: IbadiaContextValue = {
@@ -913,7 +1000,8 @@ export function IbadiaProvider({ children }: { children: React.ReactNode }) {
     toggleAudioPlayPause,
     nextAudioAyah,
     prevAudioAyah,
-    toggleRepeatAudio,
+    cycleRepeatMode,
+    seekAudio,
     stopAudio,
     toastMessage,
     showToast,

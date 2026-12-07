@@ -3,6 +3,7 @@ export type ReadingMode = 'mushaf' | 'verse';
 export type ThemeMode = 'light' | 'sepia' | 'dark';
 export type TranslationCode = 'en' | 'ml' | 'ar';
 export type QuranScriptType = 'uthmani' | 'indopak';
+export type AudioRepeatMode = 'nextAyah' | 'repeatAyah' | 'repeatSurah';
 export type QuranFontId =
   | 'uthmanic_hafs'
   | 'amiri_quran'
