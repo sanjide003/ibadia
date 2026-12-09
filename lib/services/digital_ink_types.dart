@@ -1,6 +1,6 @@
 enum WhiteboardLanguage {
-  arabic,
   arabiMalayalam,
+  arabic,
   malayalam,
   english;
 
@@ -9,7 +9,7 @@ enum WhiteboardLanguage {
       case WhiteboardLanguage.arabic:
         return 'ar';
       case WhiteboardLanguage.arabiMalayalam:
-        return 'ur';
+        return 'ar';
       case WhiteboardLanguage.malayalam:
         return 'ml';
       case WhiteboardLanguage.english:
@@ -49,29 +49,9 @@ class InkStrokeData {
   const InkStrokeData(this.points);
 }
 
-enum DigitalInkModelStatus {
-  unknown,
-  notDownloaded,
-  downloading,
-  ready,
-  unsupportedOnWeb,
-  error,
-}
-
 enum InkRecognitionSource {
   none,
-  mlKitOffline,
   cloudHandwritingApi,
-}
-
-class DigitalInkDownloadOutcome {
-  final DigitalInkModelStatus status;
-  final String? errorMessage;
-
-  const DigitalInkDownloadOutcome({
-    required this.status,
-    this.errorMessage,
-  });
 }
 
 class InkRecognitionOutcome {

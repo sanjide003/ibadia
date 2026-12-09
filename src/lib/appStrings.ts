@@ -277,6 +277,15 @@ export function getStrings(lang: AppLanguage) {
     arabiMalayalamHideKeyboard: p('Hide Keyboard', 'ചുരുക്കുക', 'إخفاء اللوحة'),
     whiteboardTitle: p('Whiteboard', 'വൈറ്റ്‌ബോർഡ്', 'السبورة'),
     whiteboardClearConfirm: p('Clear whiteboard content?', 'ബോർഡിലെ എല്ലാം മായ്ക്കണോ?', 'مسح محتوى السبورة؟'),
+    whiteboardAutoHarakat: p('Auto-Harakat', 'ഓട്ടോ-ഹർക്കത്ത്', 'تشكيل تلقائي'),
+    whiteboardAutoHarakatApplied: p('Harakat applied automatically', 'ഹർക്കത്ത് സ്വയം ചേർത്തു', 'تم تطبيق التشكيل تلقائياً'),
+    whiteboardAutoConvert: p('Auto-Convert', 'ഓട്ടോ-കൺവെർട്ട്', 'تحويل تلقائي'),
+    whiteboardBold: p('Bold', 'ബോൾഡ്', 'عريض'),
+    whiteboardPhoneticToggle: p('Phonetic & Phrases', 'ഫൊണറ്റിക് & വാചകങ്ങൾ', 'كتابة صوتية وعبارات'),
+    whiteboardPhoneticHint: p('Type Manglish or Malayalam...', 'മംഗ്ലീഷ് / മലയാളം ടൈപ്പ് ചെയ്യുക...', 'اكتب هنا...'),
+    whiteboardInsert: p('Insert', 'ചേർക്കുക', 'إدراج'),
+    whiteboardQuickPhrases: p('Quick Phrases', 'പ്രധാന വാചകങ്ങൾ', 'عبارات سريعة'),
+    whiteboardSmartWords: p('Smart Words', 'സ്മാർട്ട് വാക്കുകൾ', 'اقتراحات'),
     revelationLabel: (raw: string) =>
       raw.toLowerCase().includes('mecc') || raw.toLowerCase().includes('makk')
         ? p('Meccan', 'മക്കി', 'مكية')

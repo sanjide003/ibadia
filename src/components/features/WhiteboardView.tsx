@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
   Check,
   Copy,
   Delete,
@@ -16,9 +20,12 @@ import {
   PenTool,
   PencilLine,
   Plus,
+  Sparkles,
   Trash2,
   Undo2,
+  Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import { ArabiMalayalamKeyboard } from '@/components/ArabiMalayalamKeyboard';
 import { useIbadia } from '@/context/IbadiaProvider';
@@ -28,12 +35,32 @@ import {
   insertTextAtCursor,
 } from '@/lib/arabiMalayalamEngine';
 import {
+  HARAKAT_MARKS,
+  applyHarakatAtCluster,
   attachHandwrittenHarakat,
   isCombiningArabicString,
+  splitIntoClusters,
 } from '@/lib/arabicHarakatHelper';
+import {
+  BoardLang,
+  QUICK_PHRASES,
+  autoVocalizeHarakat,
+  convertPhoneticToArabiMalayalam,
+  getSmartSuggestionsForLanguage,
+} from '@/lib/whiteboardIntelligence';
 
-type BoardLang = 'arabiMalayalam' | 'arabic' | 'malayalam' | 'english';
 type ToolMode = 'type' | 'draw' | 'handwrite';
+type LineAlign = 'right' | 'center' | 'left';
+
+interface BoardLine {
+  id: string;
+  text: string;
+  language: BoardLang;
+  fontSize: number;
+  color: string;
+  isBold: boolean;
+  align: LineAlign;
+}
 
 interface StrokePointTimed {
   x: number;
@@ -54,6 +81,38 @@ const INK_COLORS = [
   '#1d4ed8',
   '#b45309',
 ];
+
+const QUICK_HARAKAT_STRIP: Array<{ label: string; mark: string; title: string }> = [
+  { label: 'ـَ', mark: HARAKAT_MARKS.FATHA, title: 'Fatha' },
+  { label: 'ـِ', mark: HARAKAT_MARKS.KASRA, title: 'Kasra' },
+  { label: 'ـُ', mark: HARAKAT_MARKS.DAMMA, title: 'Damma' },
+  { label: 'ـْ', mark: HARAKAT_MARKS.SUKUN, title: 'Sukun' },
+  { label: 'ـّ', mark: HARAKAT_MARKS.SHADDA, title: 'Shadda' },
+  { label: 'ـً', mark: HARAKAT_MARKS.FATHATAN, title: 'Fathatan' },
+  { label: 'ـٍ', mark: HARAKAT_MARKS.KASRATAN, title: 'Kasratan' },
+  { label: 'ـٌ', mark: HARAKAT_MARKS.DAMMATAN, title: 'Dammatan' },
+];
+
+let lineIdSeq = 1;
+function makeLineId(): string {
+  lineIdSeq += 1;
+  return `wb-line-${lineIdSeq}-${Date.now()}`;
+}
+
+function defaultAlignForLang(lang: BoardLang): LineAlign {
+  return lang === 'arabiMalayalam' || lang === 'arabic' ? 'right' : 'left';
+}
+
+function isRtlLang(lang: BoardLang): boolean {
+  return lang === 'arabiMalayalam' || lang === 'arabic';
+}
+
+function fontClassForLang(lang: BoardLang): string {
+  if (lang === 'arabiMalayalam') return 'font-arabi-malayalam';
+  if (lang === 'arabic') return 'font-arabic';
+  if (lang === 'malayalam') return 'font-malayalam';
+  return 'font-sans';
+}
 
 function drawStrokeOnCanvas(
   ctx: CanvasRenderingContext2D,
@@ -88,27 +147,60 @@ function drawStrokeOnCanvas(
   ctx.restore();
 }
 
+function buildInitialLines(seed: string): BoardLine[] {
+  const parts = seed ? seed.split('\n') : [''];
+  return parts.map((text) => ({
+    id: makeLineId(),
+    text,
+    language: 'arabiMalayalam',
+    fontSize: 34,
+    color: INK_COLORS[0],
+    isBold: false,
+    align: 'right',
+  }));
+}
+
 export function WhiteboardView() {
   const { t, whiteboardSeedText, consumeWhiteboardSeed, showToast } = useIbadia();
 
   const [language, setLanguage] = useState<BoardLang>('arabiMalayalam');
-  const [boardText, setBoardText] = useState(() => whiteboardSeedText);
+  const [lines, setLines] = useState<BoardLine[]>(() =>
+    buildInitialLines(whiteboardSeedText)
+  );
+  const [activeLineId, setActiveLineId] = useState<string>(
+    () => lines[0]?.id ?? makeLineId()
+  );
+  const [undoStack, setUndoStack] = useState<BoardLine[][]>([]);
+
   const [fontSize, setFontSize] = useState(34);
   const [inkColor, setInkColor] = useState(INK_COLORS[0]);
+  const [isBold, setIsBold] = useState(false);
+  const [textAlign, setTextAlign] = useState<LineAlign>('right');
   const [toolMode, setToolMode] = useState<ToolMode>('type');
-  const [showKeyboard, setShowKeyboard] = useState(true);
+
+  // Floating keyboard starts closed until tapped open by user
+  const [showKeyboard, setShowKeyboard] = useState(false);
   const [kbMinimized, setKbMinimized] = useState(false);
   const [kbSize, setKbSize] = useState<'S' | 'M' | 'L'>('M');
   const [kbWidthOverride, setKbWidthOverride] = useState<number | null>(null);
   const [kbPos, setKbPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Handwriting + Auto-Convert
+  const [autoConvert, setAutoConvert] = useState(true);
   const [strokes, setStrokes] = useState<DrawStroke[]>([]);
   const [pendingStrokes, setPendingStrokes] = useState<DrawStroke[]>([]);
   const [isRecognizing, setIsRecognizing] = useState(false);
   const [candidates, setCandidates] = useState<string[]>([]);
-  const [lastInsertRange, setLastInsertRange] = useState<{
+  const [lastInsertMeta, setLastInsertMeta] = useState<{
+    lineId: string;
     start: number;
     end: number;
   } | null>(null);
+
+  // 4-Language Phonetic + Smart Assist
+  const [showSmartBar, setShowSmartBar] = useState(false);
+  const [phoneticInput, setPhoneticInput] = useState('');
+  const [selectedClusterIdx, setSelectedClusterIdx] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
@@ -121,9 +213,12 @@ export function WhiteboardView() {
     origY: number;
     origW: number;
   } | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const lineInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const cursorMapRef = useRef<Record<string, number>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<DrawStroke | null>(null);
+  const convertHandwritingRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     if (whiteboardSeedText) {
@@ -146,41 +241,291 @@ export function WhiteboardView() {
     }
   }, [strokes, pendingStrokes]);
 
-  const isRtl = language === 'arabiMalayalam' || language === 'arabic';
+  const activeLine = useMemo(
+    () => lines.find((l) => l.id === activeLineId) ?? lines[0],
+    [lines, activeLineId]
+  );
 
-  const getCursorPos = () => {
-    const el = textareaRef.current;
-    if (!el || typeof el.selectionStart !== 'number') return boardText.length;
-    return el.selectionEnd ?? el.selectionStart;
+  const isRtl = isRtlLang(language);
+  const supportsArabicKeyboard =
+    language === 'arabiMalayalam' || language === 'arabic';
+  const hasAnyBoardText = lines.some((l) => l.text.trim().length > 0);
+  const fullBoardText = lines.map((l) => l.text).join('\n');
+
+  const activeClusters = useMemo(() => {
+    if (!activeLine || !supportsArabicKeyboard) return [];
+    return splitIntoClusters(activeLine.text);
+  }, [activeLine, supportsArabicKeyboard]);
+
+  const effectiveClusterIdx = useMemo(() => {
+    if (activeClusters.length === 0) return null;
+    if (
+      selectedClusterIdx !== null &&
+      selectedClusterIdx >= 0 &&
+      selectedClusterIdx < activeClusters.length &&
+      activeClusters[selectedClusterIdx].isArabicBase
+    ) {
+      return selectedClusterIdx;
+    }
+    for (let i = activeClusters.length - 1; i >= 0; i--) {
+      if (activeClusters[i].isArabicBase) return i;
+    }
+    return null;
+  }, [activeClusters, selectedClusterIdx]);
+
+  const phoneticConverted = useMemo(
+    () => convertPhoneticToArabiMalayalam(phoneticInput),
+    [phoneticInput]
+  );
+
+  const smartSuggestions = useMemo(
+    () =>
+      getSmartSuggestionsForLanguage(
+        language,
+        activeLine?.text ?? '',
+        phoneticInput
+      ),
+    [language, activeLine?.text, phoneticInput]
+  );
+
+  const quickPhrases = QUICK_PHRASES[language];
+
+  const pushUndo = (snapshot: BoardLine[]) => {
+    setUndoStack((prev) => [...prev.slice(-24), snapshot.map((l) => ({ ...l }))]);
   };
 
-  const commitEdit = (nextText: string, nextCursorPos: number) => {
-    setBoardText(nextText);
+  const handleUndoText = () => {
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const previous = prev[prev.length - 1];
+      setLines(previous);
+      if (previous.length > 0) {
+        setActiveLineId(previous[previous.length - 1].id);
+      }
+      return prev.slice(0, -1);
+    });
+  };
+
+  const getLineCursorPos = (line: BoardLine): number => {
+    const el = lineInputRefs.current[line.id];
+    if (el && typeof el.selectionStart === 'number') {
+      return el.selectionEnd ?? el.selectionStart;
+    }
+    const saved = cursorMapRef.current[line.id];
+    if (typeof saved === 'number') {
+      return Math.max(0, Math.min(saved, line.text.length));
+    }
+    return line.text.length;
+  };
+
+  const focusLineAt = (lineId: string, cursorPos: number) => {
+    cursorMapRef.current[lineId] = cursorPos;
     requestAnimationFrame(() => {
-      const el = textareaRef.current;
+      const el = lineInputRefs.current[lineId];
       if (el) {
         el.focus();
-        el.setSelectionRange(nextCursorPos, nextCursorPos);
+        el.setSelectionRange(cursorPos, cursorPos);
       }
     });
   };
 
+  const commitActiveLineEdit = (
+    lineId: string,
+    nextText: string,
+    nextCursorPos: number,
+    recordUndo = true
+  ) => {
+    if (recordUndo) {
+      pushUndo(lines);
+    }
+    setLines((prev) =>
+      prev.map((l) => (l.id === lineId ? { ...l, text: nextText } : l))
+    );
+    focusLineAt(lineId, nextCursorPos);
+  };
+
+  const updateActiveLineStyle = (patch: Partial<BoardLine>) => {
+    if (!activeLine) return;
+    setLines((prev) =>
+      prev.map((l) => (l.id === activeLine.id ? { ...l, ...patch } : l))
+    );
+  };
+
+  const handleSelectLanguage = (nextLang: BoardLang) => {
+    const nextAlign = defaultAlignForLang(nextLang);
+    setLanguage(nextLang);
+    setTextAlign(nextAlign);
+    setSelectedClusterIdx(null);
+    if (nextLang !== 'arabiMalayalam' && nextLang !== 'arabic') {
+      setShowKeyboard(false);
+      setKbMinimized(false);
+    }
+    if (activeLine && !activeLine.text.trim()) {
+      updateActiveLineStyle({ language: nextLang, align: nextAlign });
+    }
+  };
+
+  const handleAddLineBelow = (
+    afterLineId: string,
+    splitAtCursor?: number
+  ) => {
+    pushUndo(lines);
+    const idx = lines.findIndex((l) => l.id === afterLineId);
+    const source = idx >= 0 ? lines[idx] : activeLine;
+    const newId = makeLineId();
+
+    let updatedSourceText = source?.text ?? '';
+    let newLineText = '';
+    if (typeof splitAtCursor === 'number' && source) {
+      updatedSourceText = source.text.slice(0, splitAtCursor);
+      newLineText = source.text.slice(splitAtCursor);
+    }
+
+    const newLine: BoardLine = {
+      id: newId,
+      text: newLineText,
+      language,
+      fontSize,
+      color: inkColor,
+      isBold,
+      align: textAlign,
+    };
+
+    const nextLines = [...lines];
+    if (idx >= 0) {
+      nextLines[idx] = { ...nextLines[idx], text: updatedSourceText };
+      nextLines.splice(idx + 1, 0, newLine);
+    } else {
+      nextLines.push(newLine);
+    }
+    setLines(nextLines);
+    setActiveLineId(newId);
+    focusLineAt(newId, 0);
+  };
+
   const handleKeyDiacritic = (mark: string) => {
-    const res = insertSmartDiacriticAtCursor(boardText, getCursorPos(), mark);
-    commitEdit(res.text, res.cursorPos);
+    if (!activeLine) return;
+    const res = insertSmartDiacriticAtCursor(
+      activeLine.text,
+      getLineCursorPos(activeLine),
+      mark
+    );
+    commitActiveLineEdit(activeLine.id, res.text, res.cursorPos);
   };
 
   const handleKeyText = (txt: string) => {
-    const res = insertTextAtCursor(boardText, getCursorPos(), txt);
-    commitEdit(res.text, res.cursorPos);
+    if (!activeLine) return;
+    if (txt === '\n') {
+      handleAddLineBelow(activeLine.id, getLineCursorPos(activeLine));
+      return;
+    }
+    const res = insertTextAtCursor(
+      activeLine.text,
+      getLineCursorPos(activeLine),
+      txt
+    );
+    commitActiveLineEdit(activeLine.id, res.text, res.cursorPos);
   };
 
   const handleBackspace = () => {
-    const res = backspaceAtCursor(boardText, getCursorPos());
-    commitEdit(res.text, res.cursorPos);
+    if (!activeLine) return;
+    const cursor = getLineCursorPos(activeLine);
+    if (cursor === 0 && lines.length > 1) {
+      const idx = lines.findIndex((l) => l.id === activeLine.id);
+      if (idx > 0) {
+        pushUndo(lines);
+        const prevLine = lines[idx - 1];
+        const mergeCursor = prevLine.text.length;
+        const merged = prevLine.text + activeLine.text;
+        const nextLines = lines
+          .map((l, i) => (i === idx - 1 ? { ...l, text: merged } : l))
+          .filter((_, i) => i !== idx);
+        setLines(nextLines);
+        setActiveLineId(prevLine.id);
+        focusLineAt(prevLine.id, mergeCursor);
+        return;
+      }
+    }
+    const res = backspaceAtCursor(activeLine.text, cursor);
+    commitActiveLineEdit(activeLine.id, res.text, res.cursorPos);
   };
 
-  const pointerPos = (e: React.PointerEvent<HTMLCanvasElement>): StrokePointTimed => {
+  const handleApplyClusterHarakat = (mark: string) => {
+    if (!activeLine || effectiveClusterIdx === null) return;
+    const updated = applyHarakatAtCluster(
+      activeLine.text,
+      effectiveClusterIdx,
+      mark
+    );
+    commitActiveLineEdit(activeLine.id, updated, updated.length);
+  };
+
+  const handleClearClusterHarakat = () => {
+    if (!activeLine || effectiveClusterIdx === null) return;
+    const updated = activeClusters
+      .map((c, idx) =>
+        idx === effectiveClusterIdx ? c.baseText : `${c.baseText}${c.marks}`
+      )
+      .join('');
+    commitActiveLineEdit(activeLine.id, updated, updated.length);
+  };
+
+  const handleAutoHarakat = () => {
+    if (!supportsArabicKeyboard) return;
+    const isAM = language === 'arabiMalayalam';
+
+    if (activeLine && activeLine.text.trim()) {
+      const vocalized = autoVocalizeHarakat(activeLine.text, isAM);
+      commitActiveLineEdit(activeLine.id, vocalized, vocalized.length);
+      showToast(t.whiteboardAutoHarakatApplied);
+      return;
+    }
+
+    let changed = false;
+    const nextLines = lines.map((line) => {
+      if (!line.text.trim()) return line;
+      const v = autoVocalizeHarakat(line.text, line.language === 'arabiMalayalam');
+      if (v !== line.text) changed = true;
+      return { ...line, text: v };
+    });
+    if (changed) {
+      pushUndo(lines);
+      setLines(nextLines);
+      showToast(t.whiteboardAutoHarakatApplied);
+    }
+  };
+
+  const insertPhraseOrWord = (value: string) => {
+    if (!activeLine || !value.trim()) return;
+    const cursor = getLineCursorPos(activeLine);
+    const before = activeLine.text.slice(0, cursor);
+    const after = activeLine.text.slice(cursor);
+    const needsLeadingSpace = before.length > 0 && !/[\s\n]$/.test(before);
+    const needsTrailingSpace = after.length > 0 && !/^[\s\n]/.test(after);
+    const insertion = `${needsLeadingSpace ? ' ' : ''}${value}${
+      needsTrailingSpace ? ' ' : ''
+    }`;
+    const nextText = `${before}${insertion}${after}`;
+    const nextCursor =
+      before.length + (needsLeadingSpace ? 1 : 0) + value.length;
+    commitActiveLineEdit(activeLine.id, nextText, nextCursor);
+  };
+
+  const handleInsertPhonetic = () => {
+    const target =
+      language === 'arabiMalayalam'
+        ? phoneticConverted.arabiMalayalam
+        : language === 'malayalam'
+        ? phoneticConverted.malayalam
+        : phoneticInput.trim();
+    if (!target) return;
+    insertPhraseOrWord(target);
+    setPhoneticInput('');
+  };
+
+  const pointerPos = (
+    e: React.PointerEvent<HTMLCanvasElement>
+  ): StrokePointTimed => {
     const rect = e.currentTarget.getBoundingClientRect();
     const scaleX = e.currentTarget.width / Math.max(1, rect.width);
     const scaleY = e.currentTarget.height / Math.max(1, rect.height);
@@ -240,7 +585,10 @@ export function WhiteboardView() {
     const pts = finished.points;
     const isSingleDot =
       pts.length === 1 ||
-      Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) < 2.2;
+      Math.hypot(
+        pts[pts.length - 1].x - pts[0].x,
+        pts[pts.length - 1].y - pts[0].y
+      ) < 2.2;
     const normalized: DrawStroke = isSingleDot
       ? {
           ...finished,
@@ -259,7 +607,7 @@ export function WhiteboardView() {
   };
 
   const handleConvertHandwriting = async () => {
-    if (pendingStrokes.length === 0 || isRecognizing) return;
+    if (pendingStrokes.length === 0 || isRecognizing || !activeLine) return;
     setIsRecognizing(true);
     try {
       let minX = Infinity;
@@ -347,16 +695,16 @@ export function WhiteboardView() {
       ];
       setCandidates(mergedCandidates);
 
-      const cursor = getCursorPos();
-      const before = boardText.slice(0, cursor);
-      const after = boardText.slice(cursor);
+      const cursor = getLineCursorPos(activeLine);
+      const before = activeLine.text.slice(0, cursor);
+      const after = activeLine.text.slice(cursor);
       const needsSpace = before.length > 0 && !/[\s\n]$/.test(before);
       const insertion = `${needsSpace ? ' ' : ''}${bestMatch}`;
       const nextText = `${before}${insertion}${after}`;
       const startIdx = before.length + (needsSpace ? 1 : 0);
       const endIdx = startIdx + bestMatch.length;
-      setLastInsertRange({ start: startIdx, end: endIdx });
-      commitEdit(nextText, endIdx);
+      setLastInsertMeta({ lineId: activeLine.id, start: startIdx, end: endIdx });
+      commitActiveLineEdit(activeLine.id, nextText, endIdx);
       setPendingStrokes([]);
     } catch {
       showToast('No matching text recognized');
@@ -365,14 +713,38 @@ export function WhiteboardView() {
     }
   };
 
+  useEffect(() => {
+    convertHandwritingRef.current = handleConvertHandwriting;
+  });
+
+  // Auto-convert handwriting ~1.4s after last pen lift when Auto-Convert is enabled
+  useEffect(() => {
+    if (
+      toolMode !== 'handwrite' ||
+      !autoConvert ||
+      pendingStrokes.length === 0 ||
+      isRecognizing
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void convertHandwritingRef.current();
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [pendingStrokes, toolMode, autoConvert, isRecognizing]);
+
   const handlePickCandidate = (candidate: string) => {
-    if (!lastInsertRange) return;
-    const { start, end } = lastInsertRange;
-    if (start < 0 || end > boardText.length || start > end) return;
-    const nextText = `${boardText.slice(0, start)}${candidate}${boardText.slice(end)}`;
+    if (!lastInsertMeta) return;
+    const target = lines.find((l) => l.id === lastInsertMeta.lineId);
+    if (!target) return;
+    const { start, end } = lastInsertMeta;
+    if (start < 0 || end > target.text.length || start > end) return;
+    const nextText = `${target.text.slice(0, start)}${candidate}${target.text.slice(
+      end
+    )}`;
     const nextEnd = start + candidate.length;
-    setLastInsertRange({ start, end: nextEnd });
-    commitEdit(nextText, nextEnd);
+    setLastInsertMeta({ lineId: target.id, start, end: nextEnd });
+    commitActiveLineEdit(target.id, nextText, nextEnd);
   };
 
   const presetWidthPx = kbSize === 'S' ? 350 : kbSize === 'L' ? 580 : 460;
@@ -437,9 +809,9 @@ export function WhiteboardView() {
   };
 
   const handleCopy = async () => {
-    if (!boardText.trim()) return;
+    if (!hasAnyBoardText) return;
     try {
-      await navigator.clipboard.writeText(boardText);
+      await navigator.clipboard.writeText(fullBoardText);
       setCopied(true);
       showToast(t.arabiMalayalamCopied);
       setTimeout(() => setCopied(false), 1800);
@@ -449,7 +821,7 @@ export function WhiteboardView() {
   };
 
   const handleSavePng = async () => {
-    if (!boardText.trim() && strokes.length === 0) return;
+    if (!hasAnyBoardText && strokes.length === 0) return;
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       await document.fonts.ready;
     }
@@ -473,23 +845,32 @@ export function WhiteboardView() {
       ctx.stroke();
     }
 
-    if (boardText.trim()) {
-      ctx.fillStyle = inkColor;
-      const fontFamily =
-        language === 'arabiMalayalam'
-          ? '"Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
-          : language === 'arabic'
-          ? '"Amiri", "Noto Naskh Arabic", serif'
-          : '"Noto Sans Malayalam", system-ui, sans-serif';
-      ctx.font = `700 ${Math.round(fontSize * 1.4)}px ${fontFamily}`;
-      ctx.direction = isRtl ? 'rtl' : 'ltr';
-      ctx.textAlign = isRtl ? 'right' : 'left';
-      const lines = boardText.split('\n');
-      let y = 110;
-      for (const line of lines) {
-        ctx.fillText(line, isRtl ? out.width - 56 : 56, y);
-        y += Math.round(fontSize * 2.1);
+    let y = 104;
+    for (const line of lines) {
+      const step = Math.round(line.fontSize * 2.05);
+      if (line.text.trim()) {
+        const lineRtl = isRtlLang(line.language);
+        const fontFamily =
+          line.language === 'arabiMalayalam'
+            ? '"Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
+            : line.language === 'arabic'
+            ? '"Amiri", "Noto Naskh Arabic", serif'
+            : '"Noto Sans Malayalam", system-ui, sans-serif';
+        ctx.fillStyle = line.color;
+        ctx.font = `${line.isBold ? 700 : 400} ${Math.round(
+          line.fontSize * 1.4
+        )}px ${fontFamily}`;
+        ctx.direction = lineRtl ? 'rtl' : 'ltr';
+        ctx.textAlign = line.align;
+        const x =
+          line.align === 'center'
+            ? out.width / 2
+            : line.align === 'right'
+            ? out.width - 56
+            : 56;
+        ctx.fillText(line.text, x, y);
       }
+      y += step;
     }
 
     if (canvasRef.current) {
@@ -508,98 +889,178 @@ export function WhiteboardView() {
     }, 'image/png');
   };
 
-  const fontClass =
-    language === 'arabiMalayalam'
-      ? 'font-arabi-malayalam'
-      : language === 'arabic'
-      ? 'font-arabic'
-      : language === 'malayalam'
-      ? 'font-malayalam'
-      : 'font-sans';
+  const activeColor = activeLine?.color ?? inkColor;
+  const activeFontSize = activeLine?.fontSize ?? fontSize;
+  const activeIsBold = activeLine?.isBold ?? isBold;
+  const activeAlign = activeLine?.align ?? textAlign;
 
   return (
     <div className="mx-auto max-w-4xl px-4 pb-28 space-y-3">
-      {/* Toolbar: Language Mode, Ink Colors, Draw Toggle & Export */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2.5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ['arabiMalayalam', 'عربي-مل'],
-              ['arabic', 'العربية'],
-              ['malayalam', 'മലയാളം'],
-              ['english', 'English'],
-            ] as Array<[BoardLang, string]>
-          ).map(([id, label]) => (
+      {/* Toolbar: 4 Languages, Multi-Color, Size, Bold, Alignment, Auto-Harakat, Smart Assist, Handwrite & Auto-Convert */}
+      <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2.5 shadow-sm space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['arabiMalayalam', 'عربي-مل'],
+                ['arabic', 'العربية'],
+                ['malayalam', 'മലയാളം'],
+                ['english', 'English'],
+              ] as Array<[BoardLang, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleSelectLanguage(id)}
+                className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
+                  language === id
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Multi-Color Per-Line Swatches */}
+            <div className="flex items-center gap-1.5 px-1">
+              {INK_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setInkColor(c);
+                    updateActiveLineStyle({ color: c });
+                  }}
+                  style={{ backgroundColor: c }}
+                  className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
+                    activeColor === c
+                      ? 'border-emerald-500 scale-110'
+                      : 'border-white/70 dark:border-slate-700'
+                  }`}
+                  aria-label={`Select color ${c}`}
+                />
+              ))}
+            </div>
+
+            {/* Per-Line Font Size */}
+            <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = Math.max(20, activeFontSize - 4);
+                  setFontSize(next);
+                  updateActiveLineStyle({ fontSize: next });
+                }}
+                className="w-7 h-8 flex items-center justify-center cursor-pointer"
+                aria-label="Smaller"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1 text-xs font-bold tabular-nums">
+                {activeFontSize}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = Math.min(56, activeFontSize + 4);
+                  setFontSize(next);
+                  updateActiveLineStyle({ fontSize: next });
+                }}
+                className="w-7 h-8 flex items-center justify-center cursor-pointer"
+                aria-label="Larger"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Bold Toggle */}
             <button
-              key={id}
               type="button"
               onClick={() => {
-                setLanguage(id);
-                if (id === 'arabiMalayalam') {
-                  setShowKeyboard(true);
-                  setKbMinimized(false);
-                }
+                const next = !activeIsBold;
+                setIsBold(next);
+                updateActiveLineStyle({ isBold: next });
               }}
-              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-bold border transition cursor-pointer ${
-                language === id
+              title={t.whiteboardBold}
+              aria-label={t.whiteboardBold}
+              className={`min-h-[36px] w-9 inline-flex items-center justify-center rounded-xl border cursor-pointer transition ${
+                activeIsBold
                   ? 'border-emerald-600 bg-emerald-600 text-white'
                   : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
-              {label}
+              <Bold className="w-3.5 h-3.5" />
             </button>
-          ))}
+
+            {/* Text Alignment Group */}
+            <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-0.5">
+              {(
+                [
+                  ['left', AlignLeft],
+                  ['center', AlignCenter],
+                  ['right', AlignRight],
+                ] as const
+              ).map(([al, Icon]) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() => {
+                    setTextAlign(al);
+                    updateActiveLineStyle({ align: al });
+                  }}
+                  aria-label={`Align ${al}`}
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition ${
+                    activeAlign === al
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 px-1">
-            {INK_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setInkColor(c)}
-                style={{ backgroundColor: c }}
-                className={`w-6 h-6 rounded-full border-2 transition cursor-pointer ${
-                  inkColor === c
-                    ? 'border-emerald-500 scale-110'
-                    : 'border-white/70 dark:border-slate-700'
-                }`}
-                aria-label={`Select color ${c}`}
-              />
-            ))}
-          </div>
+        {/* Second Toolbar Row: Auto-Harakat, Phonetic & Phrases, Handwrite, Auto-Convert, Draw */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-color)]/60 pt-2">
+          {supportsArabicKeyboard && (
+            <button
+              type="button"
+              onClick={handleAutoHarakat}
+              disabled={!hasAnyBoardText}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 disabled:opacity-40 cursor-pointer transition"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>{t.whiteboardAutoHarakat}</span>
+            </button>
+          )}
 
-          <div className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-1">
-            <button
-              type="button"
-              onClick={() => setFontSize((s) => Math.max(20, s - 4))}
-              className="w-8 h-8 flex items-center justify-center cursor-pointer"
-              aria-label="Smaller"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-1.5 text-xs font-bold tabular-nums">
-              {fontSize}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFontSize((s) => Math.min(56, s + 4))}
-              className="w-8 h-8 flex items-center justify-center cursor-pointer"
-              aria-label="Larger"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowSmartBar((v) => !v)}
+            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
+              showSmartBar
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{t.whiteboardPhoneticToggle}</span>
+          </button>
 
           <button
             type="button"
             onClick={() =>
               setToolMode((m) => (m === 'handwrite' ? 'type' : 'handwrite'))
             }
-            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
               toolMode === 'handwrite'
                 ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
             <PencilLine className="w-3.5 h-3.5" />
@@ -608,11 +1069,25 @@ export function WhiteboardView() {
 
           <button
             type="button"
+            onClick={() => setAutoConvert((v) => !v)}
+            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer transition ${
+              autoConvert
+                ? 'border-emerald-600/45 bg-emerald-500/12 text-[var(--emerald-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-muted)]'
+            }`}
+            title={t.whiteboardAutoConvert}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>{t.whiteboardAutoConvert}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setToolMode((m) => (m === 'draw' ? 'type' : 'draw'))}
-            className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
               toolMode === 'draw'
                 ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
             <PenTool className="w-3.5 h-3.5" />
@@ -624,7 +1099,7 @@ export function WhiteboardView() {
               type="button"
               onClick={handleConvertHandwriting}
               disabled={isRecognizing}
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-60"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-60"
             >
               {isRecognizing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -637,21 +1112,101 @@ export function WhiteboardView() {
         </div>
       </div>
 
+      {/* Collapsible 4-Language Phonetic Converter, Smart Words & Quick Phrases */}
+      {showSmartBar && (
+        <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-3 shadow-sm space-y-2.5">
+          {(language === 'arabiMalayalam' || language === 'malayalam') && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={phoneticInput}
+                onChange={(e) => setPhoneticInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleInsertPhonetic();
+                  }
+                }}
+                placeholder={t.whiteboardPhoneticHint}
+                className="flex-1 min-w-[180px] rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-emerald-600 focus:outline-none"
+              />
+              {phoneticInput.trim() && (
+                <div
+                  dir={language === 'arabiMalayalam' ? 'rtl' : 'ltr'}
+                  className={`rounded-xl border border-emerald-600/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-bold text-[var(--emerald-primary)] ${
+                    language === 'arabiMalayalam'
+                      ? 'font-arabi-malayalam'
+                      : 'font-malayalam'
+                  }`}
+                >
+                  {language === 'arabiMalayalam'
+                    ? phoneticConverted.arabiMalayalam
+                    : phoneticConverted.malayalam}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleInsertPhonetic}
+                disabled={!phoneticInput.trim()}
+                className="min-h-[36px] rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
+              >
+                {t.whiteboardInsert}
+              </button>
+            </div>
+          )}
+
+          {/* Smart Words */}
+          {smartSuggestions.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="text-[11px] font-bold text-[var(--text-muted)] shrink-0">
+                {t.whiteboardSmartWords}:
+              </span>
+              {smartSuggestions.map((word) => (
+                <button
+                  key={word}
+                  type="button"
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  onClick={() => insertPhraseOrWord(word)}
+                  className={`shrink-0 rounded-lg border border-emerald-600/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 text-xs font-bold text-[var(--text-primary)] cursor-pointer transition ${fontClassForLang(
+                    language
+                  )}`}
+                >
+                  {word}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Quick Phrases */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <span className="text-[11px] font-bold text-[var(--text-muted)] shrink-0">
+              {t.whiteboardQuickPhrases}:
+            </span>
+            {quickPhrases.map((phrase) => (
+              <button
+                key={phrase.label}
+                type="button"
+                onClick={() => insertPhraseOrWord(phrase.text)}
+                className="shrink-0 rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition"
+              >
+                {phrase.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Candidate Suggestions Strip After Handwriting Conversion */}
-      {candidates.length > 0 && lastInsertRange && (
+      {candidates.length > 0 && lastInsertMeta && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5">
           {candidates.map((cand) => (
             <button
               key={cand}
               type="button"
               onClick={() => handlePickCandidate(cand)}
-              className={`min-h-[34px] rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-2.5 py-1 text-sm font-bold text-[var(--text-primary)] cursor-pointer ${
-                isRtl
-                  ? language === 'arabiMalayalam'
-                    ? 'font-arabi-malayalam'
-                    : 'font-arabic'
-                  : 'font-sans'
-              }`}
+              className={`min-h-[34px] rounded-lg border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-2.5 py-1 text-sm font-bold text-[var(--text-primary)] cursor-pointer ${fontClassForLang(
+                language
+              )}`}
               dir={isRtl ? 'rtl' : 'ltr'}
             >
               {cand}
@@ -668,27 +1223,133 @@ export function WhiteboardView() {
         </div>
       )}
 
-      {/* Interactive Ruled Board + Drawing Canvas + Floating Arabi-Malayalam Keyboard */}
+      {/* Interactive Multi-Line Styled Notebook + Drawing Canvas + Floating Arabi-Malayalam / Arabic Keyboard */}
       <div
         ref={boardContainerRef}
-        className="relative rounded-2xl border border-[var(--border-color)] bg-white dark:bg-[#111815] shadow-sm overflow-hidden min-h-[440px] sm:min-h-[500px]"
+        className="relative rounded-2xl border border-[var(--border-color)] bg-white dark:bg-[#111815] shadow-sm overflow-hidden min-h-[440px] sm:min-h-[500px] flex flex-col"
       >
-        <textarea
-          ref={textareaRef}
-          dir={isRtl ? 'rtl' : 'ltr'}
-          rows={8}
-          value={boardText}
-          onChange={(e) => setBoardText(e.target.value)}
-          placeholder={
-            language === 'arabiMalayalam'
-              ? t.arabiMalayalamOutputHint
-              : t.whiteboardTitle
-          }
-          style={{ fontSize: `${fontSize}px`, color: inkColor }}
-          className={`w-full min-h-[440px] sm:min-h-[500px] bg-transparent px-5 py-4 ${fontClass} font-bold leading-[1.85] ${
-            isRtl ? 'text-right' : 'text-left'
-          } focus:outline-none resize-y`}
-        />
+        <div
+          className="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(to bottom, transparent, transparent 62px, rgba(16, 185, 129, 0.12) 63px)',
+          }}
+        >
+          {lines.map((line, index) => {
+            const isActive = line.id === activeLine?.id;
+            const lineRtl = isRtlLang(line.language);
+            return (
+              <div
+                key={line.id}
+                onClick={() => {
+                  setActiveLineId(line.id);
+                  setFontSize(line.fontSize);
+                  setInkColor(line.color);
+                  setIsBold(line.isBold);
+                  setTextAlign(line.align);
+                }}
+                className={`group flex items-center gap-2 rounded-xl px-2 py-1 transition ${
+                  isActive && lines.length > 1
+                    ? 'bg-emerald-500/[0.04] ring-1 ring-emerald-500/25'
+                    : ''
+                }`}
+              >
+                <input
+                  ref={(el) => {
+                    lineInputRefs.current[line.id] = el;
+                  }}
+                  type="text"
+                  dir={lineRtl ? 'rtl' : 'ltr'}
+                  value={line.text}
+                  onFocus={() => {
+                    setActiveLineId(line.id);
+                    setFontSize(line.fontSize);
+                    setInkColor(line.color);
+                    setIsBold(line.isBold);
+                    setTextAlign(line.align);
+                  }}
+                  onSelect={(e) => {
+                    cursorMapRef.current[line.id] =
+                      e.currentTarget.selectionStart ?? line.text.length;
+                  }}
+                  onChange={(e) => {
+                    cursorMapRef.current[line.id] =
+                      e.currentTarget.selectionStart ?? e.target.value.length;
+                    const val = e.target.value;
+                    setLines((prev) =>
+                      prev.map((item) =>
+                        item.id === line.id ? { ...item, text: val } : item
+                      )
+                    );
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const pos =
+                        e.currentTarget.selectionStart ?? line.text.length;
+                      handleAddLineBelow(line.id, pos);
+                    } else if (
+                      e.key === 'Backspace' &&
+                      (e.currentTarget.selectionStart ?? 0) === 0 &&
+                      (e.currentTarget.selectionEnd ?? 0) === 0 &&
+                      index > 0
+                    ) {
+                      e.preventDefault();
+                      handleBackspace();
+                    }
+                  }}
+                  placeholder={
+                    index === 0
+                      ? language === 'arabiMalayalam'
+                        ? t.arabiMalayalamOutputHint
+                        : t.whiteboardTitle
+                      : ''
+                  }
+                  style={{
+                    fontSize: `${line.fontSize}px`,
+                    color: line.color,
+                    fontWeight: line.isBold ? 700 : 400,
+                    textAlign: line.align,
+                  }}
+                  className={`w-full bg-transparent leading-[1.7] ${fontClassForLang(
+                    line.language
+                  )} focus:outline-none`}
+                />
+                {lines.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      pushUndo(lines);
+                      const next = lines.filter((item) => item.id !== line.id);
+                      setLines(next);
+                      if (isActive && next.length > 0) {
+                        setActiveLineId(next[Math.max(0, index - 1)].id);
+                      }
+                    }}
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-md hover:bg-rose-500/15 text-[var(--text-muted)] hover:text-rose-600 flex items-center justify-center shrink-0 cursor-pointer transition"
+                    aria-label="Remove line"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="pt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                handleAddLineBelow(activeLine?.id ?? lines[lines.length - 1].id)
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[var(--border-color)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-emerald-500/40 cursor-pointer transition"
+            >
+              <Plus className="w-3 h-3" />
+              <span>New Line</span>
+            </button>
+          </div>
+        </div>
 
         <canvas
           ref={canvasRef}
@@ -699,12 +1360,14 @@ export function WhiteboardView() {
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={`absolute inset-0 w-full h-full touch-none ${
-            isCanvasActive ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
+            isCanvasActive
+              ? 'pointer-events-auto cursor-crosshair'
+              : 'pointer-events-none'
           }`}
         />
 
-        {/* Floating Movable / Resizable / Minimizable Arabi-Malayalam Keyboard Overlay */}
-        {language === 'arabiMalayalam' && showKeyboard && (
+        {/* Floating Movable / Resizable / Minimizable Arabi-Malayalam & Arabic+Harakat Keyboard Overlay */}
+        {supportsArabicKeyboard && showKeyboard && (
           <div
             ref={floatingKbRef}
             style={
@@ -713,7 +1376,7 @@ export function WhiteboardView() {
                     left: `${kbPos.x}px`,
                     top: `${kbPos.y}px`,
                     width: kbMinimized
-                      ? '226px'
+                      ? '240px'
                       : `${kbWidthOverride ?? presetWidthPx}px`,
                     maxWidth: 'calc(100% - 16px)',
                   }
@@ -722,7 +1385,7 @@ export function WhiteboardView() {
                     bottom: '10px',
                     transform: 'translateX(-50%)',
                     width: kbMinimized
-                      ? '226px'
+                      ? '240px'
                       : `${kbWidthOverride ?? presetWidthPx}px`,
                     maxWidth: 'calc(100% - 16px)',
                   }
@@ -741,17 +1404,23 @@ export function WhiteboardView() {
               >
                 <GripHorizontal className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                 <span className="font-arabi-malayalam text-sm font-bold text-[var(--emerald-primary)] shrink-0">
-                  عربي-مل
+                  {language === 'arabic' ? 'عربي · حركات' : 'عربي-مل'}
                 </span>
-                {!kbMinimized && (
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] truncate">
-                    Drag
-                  </span>
-                )}
               </div>
 
               {!kbMinimized && (
                 <>
+                  <button
+                    type="button"
+                    onClick={handleAutoHarakat}
+                    disabled={!hasAnyBoardText}
+                    title={t.whiteboardAutoHarakat}
+                    className="h-7 inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-2 text-[10px] font-extrabold text-amber-800 dark:text-amber-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span className="hidden sm:inline">{t.whiteboardAutoHarakat}</span>
+                  </button>
+
                   <div className="flex items-center gap-0.5">
                     {(['S', 'M', 'L'] as const).map((sz) => (
                       <button
@@ -813,8 +1482,59 @@ export function WhiteboardView() {
             </div>
 
             {!kbMinimized && (
-              <div className="overflow-y-auto p-1.5 space-y-1">
+              <div className="overflow-y-auto p-1.5 space-y-1.5">
+                {/* Per-Letter Harakat Cluster Strip when active line contains Arabic letters */}
+                {activeClusters.some((c) => c.isArabicBase) && (
+                  <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-2 py-1.5 space-y-1">
+                    <div
+                      dir="rtl"
+                      className="flex items-center gap-1 overflow-x-auto pb-0.5"
+                    >
+                      {activeClusters.map((cl) => {
+                        if (!cl.isArabicBase) return null;
+                        const selected = cl.index === effectiveClusterIdx;
+                        return (
+                          <button
+                            key={cl.index}
+                            type="button"
+                            onClick={() => setSelectedClusterIdx(cl.index)}
+                            className={`min-w-[28px] h-7 px-1.5 rounded-lg border text-sm font-bold font-arabi-malayalam cursor-pointer transition shrink-0 ${
+                              selected
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {`${cl.baseText}${cl.marks}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div dir="rtl" className="flex items-center gap-1 overflow-x-auto">
+                      {QUICK_HARAKAT_STRIP.map((h) => (
+                        <button
+                          key={h.title}
+                          type="button"
+                          title={h.title}
+                          onClick={() => handleApplyClusterHarakat(h.mark)}
+                          className="min-w-[30px] h-6 px-1.5 rounded-md border border-emerald-600/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold font-arabi-malayalam text-[var(--emerald-primary)] cursor-pointer shrink-0"
+                        >
+                          {h.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={handleClearClusterHarakat}
+                        title="Clear Harakat"
+                        className="h-6 px-2 rounded-md border border-[var(--border-color)] bg-[var(--bg-page)] text-[10px] font-bold text-[var(--text-muted)] hover:text-rose-600 cursor-pointer shrink-0"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <ArabiMalayalamKeyboard
+                  mode={language === 'arabic' ? 'arabic' : 'arabiMalayalam'}
                   compact={kbSize !== 'L'}
                   hideHeader
                   onTapDiacritic={handleKeyDiacritic}
@@ -848,7 +1568,7 @@ export function WhiteboardView() {
         <button
           type="button"
           onClick={handleCopy}
-          disabled={!boardText.trim()}
+          disabled={!hasAnyBoardText}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--emerald-primary)] px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
         >
           {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -858,11 +1578,21 @@ export function WhiteboardView() {
         <button
           type="button"
           onClick={handleSavePng}
-          disabled={!boardText.trim() && strokes.length === 0}
+          disabled={!hasAnyBoardText && strokes.length === 0}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           <span>{t.arabiMalayalamSavePng}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleUndoText}
+          disabled={undoStack.length === 0}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <Undo2 className="w-4 h-4" />
+          <span>Undo</span>
         </button>
 
         <button
@@ -897,20 +1627,37 @@ export function WhiteboardView() {
         <button
           type="button"
           onClick={() => {
-            setBoardText('');
+            pushUndo(lines);
+            const resetLine: BoardLine = {
+              id: makeLineId(),
+              text: '',
+              language,
+              fontSize,
+              color: inkColor,
+              isBold,
+              align: textAlign,
+            };
+            setLines([resetLine]);
+            setActiveLineId(resetLine.id);
             setStrokes([]);
             setPendingStrokes([]);
             setCandidates([]);
-            setLastInsertRange(null);
+            setLastInsertMeta(null);
+            setSelectedClusterIdx(null);
           }}
-          disabled={!boardText && strokes.length === 0 && pendingStrokes.length === 0}
+          disabled={
+            !hasAnyBoardText &&
+            lines.length <= 1 &&
+            strokes.length === 0 &&
+            pendingStrokes.length === 0
+          }
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 disabled:opacity-40 cursor-pointer"
         >
           <Trash2 className="w-4 h-4" />
           <span>{t.arabiMalayalamClearBtn}</span>
         </button>
 
-        {language === 'arabiMalayalam' && (
+        {supportsArabicKeyboard && (
           <button
             type="button"
             onClick={() => {

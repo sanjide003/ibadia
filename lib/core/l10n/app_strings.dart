@@ -993,22 +993,10 @@ class AppStrings {
   String get whiteboardClearConfirm => _p('Clear the entire whiteboard?', 'വൈറ്റ്‌ബോർഡ് പൂർണ്ണമായി മായ്ക്കണോ?', 'هل تريد مسح السبورة بالكامل؟');
   String get whiteboardEmptyHint => _p('Write or draw on the board...', 'ബോർഡിൽ കൈകൊണ്ട് എഴുതുകയോ വരയ്ക്കുകയോ ചെയ്യുക...', 'اكتب أو ارسم على السبورة...');
   String get whiteboardWebFallbackNote => _p(
-        'Web supports Freehand Drawing & Direct Typing. Offline handwriting conversion runs on Android.',
-        'വെബിൽ വരയ്ക്കാനും ടൈപ്പ് ചെയ്യാനും സാധിക്കും; കൈയെഴുത്ത് ഓട്ടോ-കൺവേർട്ട് ആൻഡ്രോയിഡ് ആപ്പിൽ ലഭ്യമാണ്.',
-        'يدعم الويب الرسم والكتابة المباشرة؛ التحويل التلقائي لخط اليد متاح على أندرويد.',
+        'Web supports Freehand Drawing, Rich Formatting, and Online Handwriting Conversion.',
+        'വെബിൽ വരയ്ക്കാനും ടൈപ്പ് ചെയ്യാനും ഓൺലൈൻ കൈയെഴുത്ത് കൺവെർട്ടറും ലഭ്യമാണ്.',
+        'يدعم الويب الرسم والكتابة والتعرف المباشر على خط اليد.',
       );
-  String get whiteboardDownloadingModel => _p(
-        'Downloading offline handwriting pack...',
-        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് ഭാഷാ പാക്ക് ഡൗൺലോഡ് ചെയ്യുന്നു...',
-        'جاري تنزيل حزمة التعرف على خط اليد...',
-      );
-  String get whiteboardModelNeedDownload => _p(
-        'Offline handwriting pack needed (~10 MB)',
-        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് പാക്ക് ആവശ്യമാണ് (~10 MB)',
-        'حزمة خط اليد مطلوبة للعمل بدون إنترنت (~10 MB)',
-      );
-  String get whiteboardModelReady => _p('Offline Ready', 'ഓഫ്‌ലൈൻ സജ്ജം', 'جاهز بدون إنترنت');
-  String get whiteboardDownloadPackBtn => _p('Download', 'ഡൗൺലോഡ്', 'تنزيل');
   String get whiteboardGridLabel => _p('Grid', 'ഗ്രിഡ്', 'شبكة');
   String get whiteboardDarkBoardLabel => _p('Dark Board', 'ഡാർക്ക് ബോർഡ്', 'سبورة داكنة');
   String get whiteboardTextHint => _p(
@@ -1025,30 +1013,15 @@ class AppStrings {
   String get whiteboardPenColorLabel => _p('Pen Color', 'പേനയുടെ നിറം', 'لون القلم');
   String get whiteboardThicknessLabel => _p('Thickness', 'വരയുടെ കട്ടി', 'سمك الخط');
   String get whiteboardBoardStyleLabel => _p('Board Surface', 'ബോർഡ് പശ്ചാത്തലം', 'خلفية السبورة');
-  String get whiteboardDownloadAllPacks => _p(
-        'Download All Offline Packs',
-        'എല്ലാ ഭാഷകളും ഡൗൺലോഡ്',
-        'تنزيل جميع اللغات',
-      );
-  String get whiteboardPackReadyNotice => _p(
-        'Offline handwriting pack ready',
-        'ഓഫ്‌ലൈൻ കൈയെഴുത്ത് പാക്ക് സജ്ജമായി',
-        'حزمة خط اليد جاهزة بدون إنترنت',
-      );
-  String get whiteboardPackFallbackNotice => _p(
-        'Offline download unavailable here — online recognition is active',
-        'ഓഫ്‌ലൈൻ ഡൗൺലോഡ് ലഭ്യമല്ല — ഓൺലൈൻ കൺവേർട്ട് പ്രവർത്തിക്കും',
-        'التنزيل غير متاح هنا — التعرف عبر الإنترنت مفعل',
-      );
-  String get whiteboardOnlineReady => _p('Online Ready', 'ഓൺലൈൻ സജ്ജം', 'متاح عبر الإنترنت');
+  String get whiteboardOnlineReady => _p('Online Recognition', 'ഓൺലൈൻ റെക്കഗ്നിഷൻ', 'متاح عبر الإنترنت');
   String get whiteboardEnterLabel => _p('Enter', 'എന്റർ', 'سطر جديد');
   String get whiteboardTabLabel => _p('Tab', 'ടാബ്', 'مسافة بادئة');
   String get whiteboardNumberListLabel => _p('Numbered List', 'നമ്പർ ലിസ്റ്റ്', 'قائمة مرقمة');
   String get whiteboardBulletListLabel => _p('Bullet List', 'ബുള്ളറ്റ് ലിസ്റ്റ്', 'قائمة نقطية');
-  String get whiteboardHarakatPadLabel => _p('Harakat', 'ഹർക്കത്ത്', 'التشكيل');
+  String get whiteboardHarakatPadLabel => _p('Arabic + Harakat', 'അറബി + ഹർക്കത്ത്', 'لوحة عربي والتشكيل');
   String get whiteboardArabiMalayalamPadLabel => _p(
-        'Arabi-Malayalam Pad',
-        'അറബി-മലയാളം കീപാഡ്',
+        'Arabi-Malayalam Keyboard',
+        'അറബി-മലയാളം കീബോർഡ്',
         'لوحة عربي مليالم',
       );
   String get whiteboardWordHarakatHint => _p(
@@ -1056,7 +1029,7 @@ class AppStrings {
         'ഹർക്കത്ത് ചേർക്കാൻ അക്ഷരത്തിൽ തൊടുക:',
         'اختر حرفاً لوضع التشكيل:',
       );
-  String get whiteboardExpandPadLabel => _p('More Keys', 'കൂടുതൽ അക്ഷരങ്ങൾ', 'المزيد');
+  String get whiteboardExpandPadLabel => _p('Expand', 'വികസിപ്പിക്കുക', 'توسيع');
   String get whiteboardCollapsePadLabel => _p('Compact', 'ചുരുക്കുക', 'تصغير');
   String get whiteboardClearHarakatLabel => _p('Clear Mark', 'ഹർക്കത്ത് നീക്കുക', 'مسح الحركة');
   String get whiteboardScrollUpLabel => _p('Scroll Up', 'മുകളിലേക്ക്', 'أعلى');
@@ -1065,6 +1038,22 @@ class AppStrings {
   String get whiteboardLayerArabicLabel => _p('Arabic [عربي]', 'അറബി [عربي]', 'عربي');
   String get whiteboardLayerArabiMalLabel =>
       _p('Arabi-Malayalam', 'അറബി-മലയാളം', 'عربي مليالم');
+  String get whiteboardAutoHarakatLabel => _p('Auto-Harakat', 'ഓട്ടോ-ഹർക്കത്ത്', 'تشكيل تلقائي');
+  String get whiteboardAutoHarakatApplied => _p('Harakat applied automatically', 'ഹർക്കത്ത് സ്വയം ചേർത്തു', 'تم تطبيق التشكيل تلقائياً');
+  String get whiteboardAutoConvertLabel => _p('Auto-Convert', 'ഓട്ടോ-കൺവെർട്ട്', 'تحويل تلقائي');
+  String get whiteboardBoldLabel => _p('Bold', 'ബോൾഡ്', 'عريض');
+  String get whiteboardAlignLeftLabel => _p('Align Left', 'ഇടത്തോട്ട്', 'محاذاة لليسار');
+  String get whiteboardAlignCenterLabel => _p('Center', 'മധ്യത്തിൽ', 'توسيط');
+  String get whiteboardAlignRightLabel => _p('Align Right', 'വലത്തോട്ട്', 'محاذاة لليمين');
+  String get whiteboardPhoneticLabel => _p('Phonetic / Phrases', 'ഫൊണറ്റിക് / വാചകങ്ങൾ', 'كتابة صوتية وعبارات');
+  String get whiteboardPhoneticHint => _p(
+        'Type Manglish or Malayalam to convert to Arabi-Malayalam...',
+        'മംഗ്ലീഷ് / മലയാളം ടൈപ്പ് ചെയ്താൽ അറബി-മലയാളം ലഭിക്കും...',
+        'اكتب لتظهر المقترحات والتحويل...',
+      );
+  String get whiteboardInsertLabel => _p('Insert', 'ചേർക്കുക', 'إدراج');
+  String get whiteboardPhrasesLabel => _p('Quick Phrases', 'പ്രധാന വാചകങ്ങൾ', 'عبارات سريعة');
+  String get whiteboardSuggestionsLabel => _p('Smart Words', 'സ്മാർട്ട് വാക്കുകൾ', 'اقتراحات ذكية');
 
   // Arabi-Malayalam Converter & Keyboard
   String get actionArabiMalayalam => _p(

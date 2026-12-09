@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/arabi_malayalam_engine.dart';
+import '../services/whiteboard_intelligence.dart';
 
-/// 7-row (10 keys/row RTL) Arabi-Malayalam phonetic keyboard + LTR ?123 layer.
-/// Every Arabic glyph prioritizes Scheherazade New with Noto Naskh Arabic & Amiri
-/// fallbacks so Shadda + E/O ticks (\u065A / \u065B) and extended Ponnani glyphs
-/// stack cleanly without collision.
+/// 7-row (10 keys/row RTL) Arabi-Malayalam phonetic keyboard + full Arabic
+/// alphabet + Harakat layout + LTR ?123 layer.
 class ArabiKeyboard extends StatefulWidget {
   final ValueChanged<String> onKey;
   final VoidCallback onBackspace;
   final VoidCallback onSpace;
   final VoidCallback onReturn;
   final bool? isDarkUi;
+  final bool isArabicOnly;
   final double keyHeight;
   final double glyphFontSize;
   final double hintFontSize;
@@ -25,6 +25,7 @@ class ArabiKeyboard extends StatefulWidget {
     required this.onSpace,
     required this.onReturn,
     this.isDarkUi,
+    this.isArabicOnly = false,
     this.keyHeight = 45.0,
     this.glyphFontSize = 19.0,
     this.hintFontSize = 9.5,
@@ -81,7 +82,9 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
 
     final rows = _symbolsLayer
         ? ArabiMalayalamEngine.numericSymbolRows
-        : ArabiMalayalamEngine.studioKeyboardRows;
+        : (widget.isArabicOnly
+            ? ArabicStudioKeyboardLayout.rows
+            : ArabiMalayalamEngine.studioKeyboardRows);
 
     final double utilityHeight =
         widget.keyHeight < 38 ? 36.0 : 44.0;
@@ -109,7 +112,11 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    _symbolsLayer ? '١٢٣ / Symbols' : 'عربي-مل · 70 Keys',
+                    _symbolsLayer
+                        ? '١٢٣ / Symbols'
+                        : (widget.isArabicOnly
+                            ? 'عربي · حركات'
+                            : 'عربي-مل · 70 Keys'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,

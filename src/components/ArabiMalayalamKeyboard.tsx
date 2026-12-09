@@ -8,7 +8,12 @@ import {
   STUDIO_KEYBOARD_ROWS,
 } from '@/lib/arabiMalayalamEngine';
 
+import {
+  ARABIC_STUDIO_KEYBOARD_ROWS,
+} from '@/lib/whiteboardIntelligence';
+
 interface ArabiMalayalamKeyboardProps {
+  mode?: 'arabiMalayalam' | 'arabic';
   onKey?: (value: string) => void;
   onTapDiacritic?: (mark: string) => void;
   onTapText?: (text: string) => void;
@@ -21,6 +26,7 @@ interface ArabiMalayalamKeyboardProps {
 }
 
 export function ArabiMalayalamKeyboard({
+  mode = 'arabiMalayalam',
   onKey,
   onTapDiacritic,
   onTapText,
@@ -53,7 +59,9 @@ export function ArabiMalayalamKeyboard({
     }
   };
 
-  const rows = symbolsLayer ? NUMERIC_SYMBOL_ROWS : STUDIO_KEYBOARD_ROWS;
+  const baseRows =
+    mode === 'arabic' ? ARABIC_STUDIO_KEYBOARD_ROWS : STUDIO_KEYBOARD_ROWS;
+  const rows = symbolsLayer ? NUMERIC_SYMBOL_ROWS : baseRows;
 
   return (
     <div
@@ -67,7 +75,11 @@ export function ArabiMalayalamKeyboard({
       {!hideHeader && (
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="text-[11px] font-bold tracking-wide text-[var(--text-muted)]">
-            {symbolsLayer ? '١٢٣ / Symbols' : 'عربي-مل · 70 Keys'}
+            {symbolsLayer
+              ? '١٢٣ / Symbols'
+              : mode === 'arabic'
+              ? 'عربي · حركات'
+              : 'عربي-مل · 70 Keys'}
           </span>
           <button
             type="button"

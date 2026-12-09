@@ -5,22 +5,6 @@ class _WebDigitalInkBridge implements DigitalInkBridge {
   bool get isRecognitionSupported => false;
 
   @override
-  Future<DigitalInkModelStatus> checkModelStatus(
-    WhiteboardLanguage lang,
-  ) async {
-    return DigitalInkModelStatus.unsupportedOnWeb;
-  }
-
-  @override
-  Future<DigitalInkDownloadOutcome> downloadModel(
-    WhiteboardLanguage lang,
-  ) async {
-    return const DigitalInkDownloadOutcome(
-      status: DigitalInkModelStatus.unsupportedOnWeb,
-    );
-  }
-
-  @override
   Future<InkRecognitionOutcome> recognize({
     required WhiteboardLanguage lang,
     required List<InkStrokeData> strokes,

@@ -186,10 +186,11 @@ class WhiteboardHarakatKeypad extends StatelessWidget {
   }
 }
 
-/// Movable, resizable, minimizable floating genuine Arabi-Malayalam keyboard
-/// (7 rows × 10 keys/row RTL + ?123 4×10 LTR) for the Whiteboard canvas.
+/// Movable, resizable, minimizable floating RTL keyboard for both
+/// Arabi-Malayalam (7x10) and Full Arabic + Harakat (5x10) + ?123 layer.
 class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
   final AppStrings strings;
+  final WhiteboardLanguage language;
   final bool isDarkUi;
   final String activeLineText;
   final int cursorClusterIndex;
@@ -206,6 +207,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
   final ValueChanged<String> onTapHarakat;
   final ValueChanged<String> onTapLetter;
   final VoidCallback onClearClusterHarakat;
+  final VoidCallback? onAutoHarakat;
   final VoidCallback onMovePrevCluster;
   final VoidCallback onMoveNextCluster;
   final VoidCallback onBackspace;
@@ -216,6 +218,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
   const WhiteboardArabiMalayalamFloatingKeyboard({
     super.key,
     required this.strings,
+    this.language = WhiteboardLanguage.arabiMalayalam,
     required this.isDarkUi,
     required this.activeLineText,
     required this.cursorClusterIndex,
@@ -232,6 +235,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
     required this.onTapHarakat,
     required this.onTapLetter,
     required this.onClearClusterHarakat,
+    this.onAutoHarakat,
     required this.onMovePrevCluster,
     required this.onMoveNextCluster,
     required this.onBackspace,
@@ -239,6 +243,8 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
     required this.onClose,
     required this.arabiMalayalamStyle,
   });
+
+  bool get _isArabicOnly => language == WhiteboardLanguage.arabic;
 
   double _presetWidth() {
     switch (sizeLevel) {
@@ -299,6 +305,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
         isDarkUi ? const Color(0xF0151C19) : const Color(0xF7FFFFFF);
     final Color borderColor =
         const Color(0xFFD9B26F).withValues(alpha: isDarkUi ? 0.52 : 0.85);
+    final String badgeTitle = _isArabicOnly ? 'عربي' : 'عربي-مل';
 
     if (isMinimized) {
       final double pillW = math.min(238.0, boardW - margin * 2);
@@ -348,7 +355,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'عربي-مل',
+                            badgeTitle,
                             style: arabiMalayalamStyle(14.5, cs.primary),
                           ),
                           const SizedBox(width: 5),
@@ -401,10 +408,11 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
     final double keyHeight = _presetKeyHeight();
     final double glyphSize = _presetGlyphSize();
     final double hintSize = _presetHintSize();
+    final int rowCount = _isArabicOnly ? 5 : 7;
 
     final double maxPanelH = math.max(170.0, boardH - margin * 2);
     final double estContentH = (clusters.isNotEmpty ? 92.0 : 48.0) +
-        (keyHeight * 7.0) +
+        (keyHeight * rowCount) +
         (keyHeight < 38 ? 64.0 : 76.0);
     final double estPanelH = math.min(maxPanelH, estContentH);
 
@@ -434,7 +442,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Draggable Header Bar (Move + S/M/L + Minimize + Close)
+                // Draggable Header Bar (Move + Auto-Harakat + S/M/L + Minimize + Close)
                 Container(
                   padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
                   decoration: BoxDecoration(
@@ -470,7 +478,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                               ),
                               const SizedBox(width: 3),
                               Text(
-                                'عربي-مل',
+                                badgeTitle,
                                 style: arabiMalayalamStyle(14, cs.primary),
                               ),
                               const SizedBox(width: 5),
@@ -489,6 +497,47 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onAutoHarakat != null) ...[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(7),
+                          onTap: onAutoHarakat,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppBranding.accentGold.withValues(
+                                alpha: isDarkUi ? 0.25 : 0.22,
+                              ),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: AppBranding.accentGold.withValues(alpha: 0.7),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.auto_fix_high_rounded,
+                                  size: 12,
+                                  color: cs.onSurface,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  strings.whiteboardAutoHarakatLabel,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       for (final (lvl, label) in const [
                         (0, 'S'),
                         (1, 'M'),
@@ -588,7 +637,9 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                                     horizontal: 4,
                                   ),
                                   child: Text(
-                                    '10-key genuine Arabi-Malayalam · ?123',
+                                    _isArabicOnly
+                                        ? 'Arabic Alphabet + Harakat · ?123'
+                                        : '10-key genuine Arabi-Malayalam · ?123',
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 10,
@@ -627,9 +678,10 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
 
-                        // Exact 7-row x 10-keys/row RTL + ?123 4x10 LTR Keyboard
+                        // RTL Arabi-Malayalam (7x10) OR Full Arabic+Harakat (5x10) + ?123
                         ArabiKeyboard(
                           isDarkUi: isDarkUi,
+                          isArabicOnly: _isArabicOnly,
                           keyHeight: keyHeight,
                           glyphFontSize: glyphSize,
                           hintFontSize: hintSize,

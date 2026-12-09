@@ -7,10 +7,6 @@ export 'digital_ink_types.dart';
 abstract class DigitalInkBridge {
   bool get isRecognitionSupported;
 
-  Future<DigitalInkModelStatus> checkModelStatus(WhiteboardLanguage lang);
-
-  Future<DigitalInkDownloadOutcome> downloadModel(WhiteboardLanguage lang);
-
   Future<InkRecognitionOutcome> recognize({
     required WhiteboardLanguage lang,
     required List<InkStrokeData> strokes,
