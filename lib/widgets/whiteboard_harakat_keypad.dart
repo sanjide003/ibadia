@@ -477,22 +477,28 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                                 color: cs.onSurfaceVariant,
                               ),
                               const SizedBox(width: 3),
-                              Text(
-                                badgeTitle,
-                                style: arabiMalayalamStyle(14, cs.primary),
-                              ),
-                              const SizedBox(width: 5),
                               Flexible(
                                 child: Text(
-                                  'Drag',
+                                  badgeTitle,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onSurfaceVariant,
-                                  ),
+                                  style: arabiMalayalamStyle(14, cs.primary),
                                 ),
                               ),
+                              if (panelW >= 400) ...[
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    'Drag',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -502,8 +508,8 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(7),
                           onTap: onAutoHarakat,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: panelW < 380 ? 5 : 7,
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
@@ -527,7 +533,7 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                                 Text(
                                   strings.whiteboardAutoHarakatLabel,
                                   style: TextStyle(
-                                    fontSize: 9.5,
+                                    fontSize: panelW < 380 ? 9 : 9.5,
                                     fontWeight: FontWeight.w800,
                                     color: cs.onSurface,
                                   ),
@@ -549,8 +555,8 @@ class WhiteboardArabiMalayalamFloatingKeyboard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => onSizeLevelChanged(lvl),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: panelW < 380 ? 5 : 6,
                                 vertical: 2.5,
                               ),
                               decoration: BoxDecoration(

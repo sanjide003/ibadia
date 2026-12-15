@@ -1306,7 +1306,12 @@ class _DashboardFloatingPrayerCardState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                padding: EdgeInsets.fromLTRB(
+                  MediaQuery.sizeOf(context).width < 370 ? 13 : 16,
+                  14,
+                  MediaQuery.sizeOf(context).width < 370 ? 13 : 16,
+                  12,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1343,7 +1348,10 @@ class _DashboardFloatingPrayerCardState
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 23,
+                                  fontSize:
+                                      MediaQuery.sizeOf(context).width < 370
+                                          ? 20
+                                          : 23,
                                   fontWeight: FontWeight.w900,
                                   color: accentColor,
                                   height: 1.12,
@@ -1360,8 +1368,11 @@ class _DashboardFloatingPrayerCardState
                               am: t.amLabel,
                               pm: t.pmLabel,
                             ),
+                            maxLines: 1,
                             style: TextStyle(
-                              fontSize: 23,
+                              fontSize: MediaQuery.sizeOf(context).width < 370
+                                  ? 20
+                                  : 23,
                               fontWeight: FontWeight.w800,
                               color: cs.onSurface,
                               height: 1.2,
@@ -1394,19 +1405,28 @@ class _DashboardFloatingPrayerCardState
                           ),
                         ),
                         if (nextInfo != null) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            t.remainingLabel,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurfaceVariant,
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 0,
+                            child: Text(
+                              t.remainingLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: MediaQuery.sizeOf(context).width < 370
+                                    ? 11
+                                    : 12,
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 5),
                           Text(
                             _formatCountdown(nextInfo.time.difference(_now)),
                             style: TextStyle(
-                              fontSize: 14.5,
+                              fontSize: MediaQuery.sizeOf(context).width < 370
+                                  ? 13.5
+                                  : 14.5,
                               fontWeight: FontWeight.w800,
                               color: cs.onSurface,
                               fontFeatures: const [
@@ -1567,6 +1587,7 @@ class _DashboardActionGrid extends StatelessWidget {
     final textScale = MediaQuery.textScalerOf(context)
         .scale(1.0)
         .clamp(0.85, 2.2);
+    final isCompactPhone = MediaQuery.sizeOf(context).width < 365;
     final double dynamicExtent = mainAxisExtent +
         math.max(0.0, textScale - 1.0) * (showSubtitle ? 52.0 : 48.0);
 
@@ -1575,8 +1596,8 @@ class _DashboardActionGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 11,
-        crossAxisSpacing: 11,
+        mainAxisSpacing: isCompactPhone ? 8 : 11,
+        crossAxisSpacing: isCompactPhone ? 8 : 11,
         mainAxisExtent: dynamicExtent,
       ),
       itemCount: actions.length,
@@ -1592,8 +1613,8 @@ class _DashboardActionGrid extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             onTap: action.onTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactPhone ? 6 : 8,
                 vertical: 10,
               ),
               decoration: BoxDecoration(

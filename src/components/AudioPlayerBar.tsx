@@ -77,15 +77,15 @@ export function AudioPlayerBar({
         elevatedAboveBottomNav ? 'bottom-20' : 'bottom-4'
       }`}
     >
-      <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-emerald-700/25 bg-[var(--bg-card)]/95 backdrop-blur-md shadow-xl px-3.5 pt-2.5 pb-2 space-y-2">
+      <div className="pointer-events-auto mx-auto max-w-2xl rounded-2xl border border-emerald-700/25 bg-[var(--bg-card)]/95 backdrop-blur-md shadow-xl px-3 sm:px-3.5 pt-2.5 pb-2 space-y-2">
         {/* Top Row: Info & Transport Controls */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-sm font-bold text-[var(--text-primary)]">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="truncate text-[13px] sm:text-sm font-bold text-[var(--text-primary)]">
                 {audio.surahName}
               </span>
-              <span className="text-xs font-bold text-[var(--emerald-primary)] tabular-nums shrink-0">
+              <span className="text-[11px] sm:text-xs font-bold text-[var(--emerald-primary)] tabular-nums shrink-0">
                 {t.ayahLabel} {audio.ayahNumber}/{audio.totalAyahs}
               </span>
             </div>
@@ -98,12 +98,12 @@ export function AudioPlayerBar({
             </p>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <button
               type="button"
               onClick={prevAudioAyah}
               title={t.previousAyah}
-              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+              className="p-1.5 sm:p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -112,7 +112,7 @@ export function AudioPlayerBar({
               <button
                 type="button"
                 onClick={() => playAyahAudio(audio.surahNumber, audio.ayahNumber)}
-                className="w-10 h-10 rounded-full bg-amber-600 text-white flex items-center justify-center shadow"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-amber-600 text-white flex items-center justify-center shadow"
                 title={t.retry}
               >
                 <RotateCw className="w-4 h-4" />
@@ -122,7 +122,7 @@ export function AudioPlayerBar({
                 type="button"
                 onClick={toggleAudioPlayPause}
                 title={audio.isPlaying ? t.pauseAyah : t.resumeAyah}
-                className="w-10 h-10 rounded-full bg-emerald-700 text-white flex items-center justify-center shadow hover:bg-emerald-800 transition"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-700 text-white flex items-center justify-center shadow hover:bg-emerald-800 transition"
               >
                 {audio.isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -138,7 +138,7 @@ export function AudioPlayerBar({
               type="button"
               onClick={nextAudioAyah}
               title={t.nextAyah}
-              className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+              className="p-1.5 sm:p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -148,7 +148,7 @@ export function AudioPlayerBar({
               onClick={cycleRepeatMode}
               title={activeRepeatLabel}
               aria-label={activeRepeatLabel}
-              className={`relative p-2 rounded-xl transition ${
+              className={`relative p-1.5 sm:p-2 rounded-xl transition ${
                 isRepeatHighlighted
                   ? 'bg-emerald-700/15 text-[var(--emerald-primary)]'
                   : 'text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]'
@@ -170,7 +170,7 @@ export function AudioPlayerBar({
               type="button"
               onClick={stopAudio}
               title={t.closePlayer}
-              className="p-2 rounded-xl text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-500"
+              className="p-1.5 sm:p-2 rounded-xl text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-500"
             >
               <X className="w-4 h-4" />
             </button>

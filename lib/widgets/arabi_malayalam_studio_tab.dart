@@ -1079,28 +1079,55 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
   }
 
   Widget _buildModeSegment(ColorScheme cs) {
-    return SegmentedButton<int>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment<int>(
-          value: 0,
-          icon: Icon(Icons.translate_rounded, size: 16),
-          label: Text('Manglish'),
-        ),
-        ButtonSegment<int>(
-          value: 1,
-          icon: Icon(Icons.edit_note_rounded, size: 16),
-          label: Text('Malayalam'),
-        ),
-        ButtonSegment<int>(
-          value: 2,
-          icon: Icon(Icons.keyboard_alt_outlined, size: 16),
-          label: Text('Keyboard'),
-        ),
-      ],
-      selected: {_tabIndex},
-      onSelectionChanged: (s) {
-        if (s.isNotEmpty) _onModeChanged(s.first);
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final bool compact = constraints.maxWidth < 380;
+        final labelStyle = TextStyle(fontSize: compact ? 12 : 13);
+        return SegmentedButton<int>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment<int>(
+              value: 0,
+              icon: compact
+                  ? null
+                  : const Icon(Icons.translate_rounded, size: 16),
+              label: Text(
+                'Manglish',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
+            ),
+            ButtonSegment<int>(
+              value: 1,
+              icon: compact
+                  ? null
+                  : const Icon(Icons.edit_note_rounded, size: 16),
+              label: Text(
+                'Malayalam',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
+            ),
+            ButtonSegment<int>(
+              value: 2,
+              icon: compact
+                  ? null
+                  : const Icon(Icons.keyboard_alt_outlined, size: 16),
+              label: Text(
+                'Keyboard',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
+            ),
+          ],
+          selected: {_tabIndex},
+          onSelectionChanged: (s) {
+            if (s.isNotEmpty) _onModeChanged(s.first);
+          },
+        );
       },
     );
   }

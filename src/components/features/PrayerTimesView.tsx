@@ -69,13 +69,15 @@ export function PrayerTimesView() {
       {/* Hero Next Prayer Card */}
       <div className="rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-emerald-900 text-white p-5 shadow-lg">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-wider text-emerald-100/80">
               {t.nextPrayerLabel}
             </p>
-            <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold">
-              {nextPrayerSlot ? prayerLabel(nextPrayerSlot.prayerKey) : '--'}{' '}
-              <span className="text-emerald-200 font-bold tabular-nums">
+            <h2 className="mt-1 text-xl sm:text-3xl font-extrabold flex flex-wrap items-baseline gap-x-2">
+              <span className="truncate">
+                {nextPrayerSlot ? prayerLabel(nextPrayerSlot.prayerKey) : '--'}
+              </span>
+              <span className="text-emerald-200 font-bold tabular-nums shrink-0">
                 {nextPrayerSlot ? format12Hour(nextPrayerSlot.adhanTime) : ''}
               </span>
             </h2>
@@ -88,7 +90,7 @@ export function PrayerTimesView() {
             type="button"
             onClick={() => refreshPrayerTimes(true)}
             disabled={prayerLoading}
-            className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 transition"
+            className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 transition shrink-0"
             title={t.refreshLabel}
           >
             <RefreshCw className={`w-4 h-4 ${prayerLoading ? 'animate-spin' : ''}`} />

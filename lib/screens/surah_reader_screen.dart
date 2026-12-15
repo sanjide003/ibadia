@@ -1653,9 +1653,15 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                             ? activeSummary.nameArabic
                             : '${activeSummary.number}. ${activeSummary.englishName}';
                       }
+                      final compactWidth = MediaQuery.sizeOf(context).width < 380;
                       return Text(
                         headerTitle,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: compactWidth ? 16.5 : 18.5,
+                        ),
                       );
                     },
                   ),

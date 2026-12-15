@@ -129,6 +129,8 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
     final repeatLabel = _audioRepeatModeLabel(t, audio.repeatMode);
     final isRepeatHighlighted = audio.repeatMode != AudioRepeatMode.nextAyah;
 
+    final isCompactPhone = MediaQuery.sizeOf(context).width < 400;
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -141,22 +143,27 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
           ),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+      padding: EdgeInsets.fromLTRB(
+        isCompactPhone ? 10 : 12,
+        8,
+        isCompactPhone ? 6 : 8,
+        6,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: isCompactPhone ? 30 : 34,
+                height: isCompactPhone ? 30 : 34,
                 decoration: BoxDecoration(
                   color: cs.primary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: audio.isBuffering
                     ? Padding(
-                        padding: const EdgeInsets.all(8),
+                        padding: EdgeInsets.all(isCompactPhone ? 7 : 8),
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: cs.primary,
@@ -164,11 +171,11 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
                       )
                     : Icon(
                         Icons.graphic_eq_rounded,
-                        size: 18,
+                        size: isCompactPhone ? 17 : 18,
                         color: cs.primary,
                       ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: isCompactPhone ? 8 : 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,7 +185,7 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: isCompactPhone ? 13 : 13.5,
                         fontWeight: FontWeight.w700,
                         color: cs.onSurface,
                       ),
@@ -200,8 +207,16 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
               ),
               IconButton(
                 tooltip: t.previousAyah,
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints.tightFor(
+                  width: isCompactPhone ? 32 : 36,
+                  height: isCompactPhone ? 32 : 36,
+                ),
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_previous_rounded, size: 22),
+                icon: Icon(
+                  Icons.skip_previous_rounded,
+                  size: isCompactPhone ? 20 : 22,
+                ),
                 onPressed: () =>
                     ref.read(quranAudioProvider.notifier).playPreviousAyah(),
               ),
@@ -209,8 +224,10 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
                 onPressed: () =>
                     ref.read(quranAudioProvider.notifier).togglePlayPause(),
                 style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(40, 34),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCompactPhone ? 8 : 10,
+                  ),
+                  minimumSize: Size(isCompactPhone ? 36 : 40, 34),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -224,8 +241,16 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
               ),
               IconButton(
                 tooltip: t.nextAyah,
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints.tightFor(
+                  width: isCompactPhone ? 32 : 36,
+                  height: isCompactPhone ? 32 : 36,
+                ),
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_next_rounded, size: 22),
+                icon: Icon(
+                  Icons.skip_next_rounded,
+                  size: isCompactPhone ? 20 : 22,
+                ),
                 onPressed: () =>
                     ref.read(quranAudioProvider.notifier).playNextAyah(),
               ),
@@ -242,7 +267,7 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
                         .read(quranAudioProvider.notifier)
                         .cycleRepeatMode(),
                     child: Padding(
-                      padding: const EdgeInsets.all(8),
+                      padding: EdgeInsets.all(isCompactPhone ? 6 : 8),
                       child: _buildRepeatIcon(audio.repeatMode, cs),
                     ),
                   ),
@@ -250,8 +275,16 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
               ),
               IconButton(
                 tooltip: t.closePlayer,
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints.tightFor(
+                  width: isCompactPhone ? 30 : 34,
+                  height: isCompactPhone ? 30 : 34,
+                ),
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: isCompactPhone ? 19 : 20,
+                ),
                 onPressed: () =>
                     ref.read(quranAudioProvider.notifier).stopAndClose(),
               ),

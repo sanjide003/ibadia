@@ -145,6 +145,7 @@ class AppBarFontSizeControls extends ConsumerWidget {
     final t = ref.watch(stringsProvider);
     final bool canDecrease = AppTypography.canStepDown(settings);
     final bool canIncrease = AppTypography.canStepUp(settings);
+    final bool isCompact = MediaQuery.sizeOf(context).width < 385;
     final Color chipBg =
         backgroundColor ?? foregroundColor.withValues(alpha: 0.14);
 
@@ -170,14 +171,14 @@ class AppBarFontSizeControls extends ConsumerWidget {
                   ),
                   onTap: canDecrease ? () => stepAppFontSize(ref, -1) : null,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isCompact ? 6.5 : 8,
                       vertical: 6,
                     ),
                     child: Text(
                       'A-',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: isCompact ? 11.5 : 12,
                         fontWeight: FontWeight.w800,
                         color: canDecrease
                             ? foregroundColor
@@ -200,14 +201,14 @@ class AppBarFontSizeControls extends ConsumerWidget {
                   ),
                   onTap: canIncrease ? () => stepAppFontSize(ref, 1) : null,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isCompact ? 6.5 : 8,
                       vertical: 6,
                     ),
                     child: Text(
                       'A+',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: isCompact ? 11.5 : 12,
                         fontWeight: FontWeight.w800,
                         color: canIncrease
                             ? foregroundColor
@@ -257,7 +258,7 @@ class TvModeActionButton extends ConsumerWidget {
               message: t.tvModeTitle,
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: isNarrow ? 7 : 10,
+                  horizontal: isNarrow ? 6 : 10,
                   vertical: 6,
                 ),
                 child: Row(
@@ -265,10 +266,10 @@ class TvModeActionButton extends ConsumerWidget {
                   children: [
                     Icon(
                       tvMode ? Icons.connected_tv_rounded : Icons.tv_rounded,
-                      size: isNarrow ? 17 : 18,
+                      size: isNarrow ? 16 : 18,
                       color: tvMode ? const Color(0xFF1A1400) : iconColor,
                     ),
-                    const SizedBox(width: 4),
+                    SizedBox(width: isNarrow ? 3 : 4),
                     Text(
                       isNarrow ? 'TV' : t.tvModeShort,
                       style: TextStyle(

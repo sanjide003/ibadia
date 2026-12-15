@@ -459,13 +459,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               fit: BoxFit.cover,
                             ),
                           ),
-                          const SizedBox(width: 9),
-                          Text(
-                            _tabIndex == 0 ? t.appTitle : t.settingsTab,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 20,
-                              color: Colors.white,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              _tabIndex == 0 ? t.appTitle : t.settingsTab,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: MediaQuery.sizeOf(context).width < 380
+                                    ? 17.5
+                                    : 20,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ],
@@ -1834,9 +1840,12 @@ class _StandaloneFeatureScreenState
                 )
               : Text(
                   _titleFor(t),
-                  style: const TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 18.5,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 18.5,
                     color: Colors.white,
                   ),
                 ),

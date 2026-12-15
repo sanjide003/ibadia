@@ -2187,8 +2187,9 @@ class _PrayerTimesViewState extends ConsumerState<PrayerTimesView> {
                 const SizedBox(height: 16),
                 if (nextInfo != null)
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                    padding: EdgeInsets.symmetric(
+                      horizontal:
+                          MediaQuery.sizeOf(context).width < 370 ? 11 : 14,
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
@@ -2206,6 +2207,8 @@ class _PrayerTimesViewState extends ConsumerState<PrayerTimesView> {
                             children: [
                               Text(
                                 t.nextPrayerLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.78),
                                   fontSize: 11.5,
@@ -2215,16 +2218,24 @@ class _PrayerTimesViewState extends ConsumerState<PrayerTimesView> {
                               const SizedBox(height: 2),
                               Text(
                                 '${nextInfo.name} • ${DailyPrayerData.format12Hour(nextInfo.time, am: t.amLabel, pm: t.pmLabel)}',
-                                style: const TextStyle(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 17,
+                                  fontSize:
+                                      MediaQuery.sizeOf(context).width < 370
+                                          ? 15
+                                          : 17,
                                   fontWeight: FontWeight.w800,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
@@ -2237,11 +2248,16 @@ class _PrayerTimesViewState extends ConsumerState<PrayerTimesView> {
                             ),
                             Text(
                               _formatCountdown(nextInfo.time.difference(_now)),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppBranding.accentGold,
-                                fontSize: 20,
+                                fontSize:
+                                    MediaQuery.sizeOf(context).width < 370
+                                        ? 18
+                                        : 20,
                                 fontWeight: FontWeight.w800,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
                               ),
                             ),
                           ],
@@ -2705,21 +2721,30 @@ class _PrayerTimesViewState extends ConsumerState<PrayerTimesView> {
                 Expanded(
                   child: Text(
                     '${methodObj.displayName(settings.appLanguage)} • $schoolLabel',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       color: cs.onSurfaceVariant,
                     ),
                   ),
                 ),
-                if (data.loadedFromCache)
-                  Text(
-                    t.offlineCachedNote,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: cs.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                if (data.loadedFromCache) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 0,
+                    child: Text(
+                      t.offlineCachedNote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                ],
               ],
             ),
           ),

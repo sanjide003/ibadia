@@ -136,31 +136,43 @@ class QuranSettingsSection extends ConsumerWidget {
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<String>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: 'mushaf',
-                icon: const Icon(Icons.menu_book_rounded, size: 16),
-                label: Text(
-                  t.modeMushaf,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5),
+          child: LayoutBuilder(
+            builder: (_, constraints) {
+              final bool compactSeg = constraints.maxWidth < 310;
+              return SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: 'mushaf',
+                    icon: compactSeg
+                        ? null
+                        : const Icon(Icons.menu_book_rounded, size: 16),
+                    label: Text(
+                      t.modeMushaf,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: compactSeg ? 12 : 12.5),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: 'verse',
+                    icon: compactSeg
+                        ? null
+                        : const Icon(Icons.view_agenda_outlined, size: 16),
+                    label: Text(
+                      t.modeVerse,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: compactSeg ? 12 : 12.5),
+                    ),
+                  ),
+                ],
+                selected: {settings.readingMode},
+                onSelectionChanged: (s) => notifier.updateWith(
+                  (cur) => cur.copyWith(readingMode: s.first),
                 ),
-              ),
-              ButtonSegment(
-                value: 'verse',
-                icon: const Icon(Icons.view_agenda_outlined, size: 16),
-                label: Text(
-                  t.modeVerse,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-            ],
-            selected: {settings.readingMode},
-            onSelectionChanged: (s) =>
-                notifier.updateWith((cur) => cur.copyWith(readingMode: s.first)),
+              );
+            },
           ),
         ),
 
@@ -184,21 +196,27 @@ class QuranSettingsSection extends ConsumerWidget {
                 value: 'light',
                 label: Text(
                   t.themeLight,
-                  style: const TextStyle(fontSize: 12.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
               ButtonSegment(
                 value: 'sepia',
                 label: Text(
                   t.themeSepia,
-                  style: const TextStyle(fontSize: 12.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
               ButtonSegment(
                 value: 'dark',
                 label: Text(
                   t.themeDark,
-                  style: const TextStyle(fontSize: 12.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             ],
@@ -226,15 +244,30 @@ class QuranSettingsSection extends ConsumerWidget {
             segments: const [
               ButtonSegment(
                 value: 'en',
-                label: Text('English', style: TextStyle(fontSize: 12)),
+                label: Text(
+                  'English',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               ButtonSegment(
                 value: 'ml',
-                label: Text('മലയാളം', style: TextStyle(fontSize: 12)),
+                label: Text(
+                  'മലയാളം',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
               ButtonSegment(
                 value: 'ar',
-                label: Text('العربية', style: TextStyle(fontSize: 12)),
+                label: Text(
+                  'العربية',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12),
+                ),
               ),
             ],
             selected: {settings.appLanguage},

@@ -460,8 +460,8 @@ export function SurahReaderScreen() {
   return (
     <div className="fixed inset-0 z-30 flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       {/* Compact Sticky Reader Top Bar (zero clutter, zero app branding) */}
-      <header className="shrink-0 border-b border-[var(--border-color)] bg-[var(--bg-card)]/95 backdrop-blur-md px-3 py-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="shrink-0 border-b border-[var(--border-color)] bg-[var(--bg-card)]/95 backdrop-blur-md px-2.5 sm:px-3 py-2 flex items-center justify-between gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -475,7 +475,7 @@ export function SurahReaderScreen() {
               }
               closeReader();
             }}
-            className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] shrink-0"
+            className="p-1.5 sm:p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -483,22 +483,22 @@ export function SurahReaderScreen() {
 
           {activeSurahObj && (
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <span className="font-bold text-xs sm:text-sm truncate">
                   {activeSurahObj.summary.number}. {activeSurahObj.summary.englishName}
                 </span>
-                <span className="font-arabic text-base text-[var(--emerald-primary)] shrink-0">
+                <span className="font-arabic text-sm sm:text-base text-[var(--emerald-primary)] truncate max-w-[84px] sm:max-w-none shrink-0">
                   {activeSurahObj.summary.nameArabic.replace('سُورَةُ ', '')}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              <p className="text-[10.5px] sm:text-[11px] text-[var(--text-muted)] tabular-nums truncate">
                 {t.pageLabel} {currentPageNum} · {t.ayahLabel} {currentAyahNum}/{activeSurahObj.summary.numberOfAyahs}
               </p>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           {/* Quick Mode Toggle: Mushaf / Verse */}
           <button
             type="button"
@@ -517,7 +517,7 @@ export function SurahReaderScreen() {
                 }
               });
             }}
-            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-bold text-[var(--emerald-primary)]"
+            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-[var(--emerald-primary)]"
           >
             {settings.readingMode === 'mushaf' ? t.modeMushaf : t.modeVerse}
           </button>
@@ -539,7 +539,7 @@ export function SurahReaderScreen() {
                 showToast(saved ? t.bookmarkSaved : t.bookmarkRemoved);
               }}
               title={t.bookmarkSurah}
-              className={`p-2 rounded-xl transition ${
+              className={`p-1.5 sm:p-2 rounded-xl transition ${
                 wholeSurahBookmarked
                   ? 'text-[var(--gold-accent)] bg-amber-500/10'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
@@ -554,7 +554,7 @@ export function SurahReaderScreen() {
             type="button"
             onClick={() => setShowQuickControls(true)}
             title={t.settings}
-            className="p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+            className="p-1.5 sm:p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>

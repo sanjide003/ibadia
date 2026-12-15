@@ -447,18 +447,18 @@ export function HomeTabView() {
               className="rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-800 text-white p-5 text-left shadow-md hover:brightness-105 transition flex flex-col justify-between"
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0 flex-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/80">
                     {t.nextPrayerLabel}
                   </span>
-                  <h2 className="mt-1 text-2xl font-extrabold flex items-baseline gap-2">
-                    <span>{prayerNameFor(nextPrayerSlot?.prayerKey)}</span>
-                    <span className="text-lg font-bold text-amber-300 tabular-nums">
+                  <h2 className="mt-1 text-xl sm:text-2xl font-extrabold flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="truncate">{prayerNameFor(nextPrayerSlot?.prayerKey)}</span>
+                    <span className="text-base sm:text-lg font-bold text-amber-300 tabular-nums shrink-0">
                       {nextPrayerSlot ? format12Hour(nextPrayerSlot.adhanTime) : '--:--'}
                     </span>
                   </h2>
                 </div>
-                <span className="rounded-xl bg-white/15 px-2.5 py-1 text-xs font-bold tabular-nums">
+                <span className="rounded-xl bg-white/15 px-2.5 py-1 text-xs font-bold tabular-nums shrink-0">
                   {countdownLabel}
                 </span>
               </div>

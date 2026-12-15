@@ -1127,6 +1127,12 @@ class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
                                     children: [
                                       Expanded(
                                         child: OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 8,
+                                            ),
+                                          ),
                                           onPressed: () => _showTargetSheet(
                                               context, tasbih, t),
                                           icon: const Icon(
@@ -1135,18 +1141,30 @@ class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
                                           ),
                                           label: Text(
                                             '${t.targetLabel}: ${target == 0 ? t.unlimitedLabel : target}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 8,
+                                            ),
+                                          ),
                                           onPressed: notifier.resetCycle,
                                           icon: const Icon(
                                             Icons.refresh_rounded,
                                             size: 18,
                                           ),
-                                          label: Text(t.resetCycleLabel),
+                                          label: Text(
+                                            t.resetCycleLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1258,31 +1276,39 @@ class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
                                 const SizedBox(height: 12),
 
                                 // Interactive Circular Counter Orb (raised into comfortable thumb arc)
-                                GestureDetector(
-                                  onTap: () => _handleTap(tasbih),
-                                  child: SizedBox(
-                                    width: 210,
-                                    height: 210,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        SizedBox(
-                                          width: 204,
-                                          height: 204,
-                                          child: CircularProgressIndicator(
-                                            value: target > 0 ? progress : 1.0,
-                                            strokeWidth: 10,
-                                            backgroundColor: cs.outlineVariant
-                                                .withValues(alpha: 0.3),
-                                            color: target > 0 && cycle == target
-                                                ? AppBranding.accentGold
-                                                : cs.primary,
-                                          ),
-                                        ),
-                                        Container(
-                                          width: 174,
-                                          height: 174,
-                                          decoration: BoxDecoration(
+                                Builder(
+                                  builder: (ctx) {
+                                    final double orbOuter = math.min(
+                                      210.0,
+                                      MediaQuery.sizeOf(ctx).width * 0.56,
+                                    );
+                                    final double orbRing = orbOuter - 6.0;
+                                    final double orbInner = orbOuter - 36.0;
+                                    return GestureDetector(
+                                      onTap: () => _handleTap(tasbih),
+                                      child: SizedBox(
+                                        width: orbOuter,
+                                        height: orbOuter,
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            SizedBox(
+                                              width: orbRing,
+                                              height: orbRing,
+                                              child: CircularProgressIndicator(
+                                                value: target > 0 ? progress : 1.0,
+                                                strokeWidth: 10,
+                                                backgroundColor: cs.outlineVariant
+                                                    .withValues(alpha: 0.3),
+                                                color: target > 0 && cycle == target
+                                                    ? AppBranding.accentGold
+                                                    : cs.primary,
+                                              ),
+                                            ),
+                                            Container(
+                                              width: orbInner,
+                                              height: orbInner,
+                                              decoration: BoxDecoration(
                                             shape: BoxShape.circle,
                                             gradient: LinearGradient(
                                               begin: Alignment.topLeft,

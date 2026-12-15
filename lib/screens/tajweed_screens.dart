@@ -103,9 +103,12 @@ class TajweedHubScreen extends ConsumerWidget {
                   )
                 : Text(
                     t.tajweedGuideTitle,
-                    style: const TextStyle(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 19,
+                      fontSize:
+                          MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
                     ),
                   ),
             actions: settings.tvModeEnabled
@@ -581,15 +584,22 @@ class _TajweedChartRuleRowCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Text(
-                            row.ruleAr,
-                            style: GoogleFonts.amiri(
-                              fontSize: AppTypography.scaled(21, scale),
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                              height: 1.4,
+                        Flexible(
+                          child: Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                row.ruleAr,
+                                maxLines: 1,
+                                style: GoogleFonts.amiri(
+                                  fontSize: AppTypography.scaled(21, scale),
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.primary,
+                                  height: 1.4,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -970,9 +980,12 @@ class TajweedColorPaletteScreen extends ConsumerWidget {
                 )
               : Text(
                   t.tajweedColorPaletteTab,
-                  style: const TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 19,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
                   ),
                 ),
           actions: settings.tvModeEnabled
@@ -1046,9 +1059,12 @@ class TajweedBriefGuideScreen extends ConsumerWidget {
                 )
               : Text(
                   t.tajweedBriefGuideTab,
-                  style: const TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 19,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
                   ),
                 ),
           actions: settings.tvModeEnabled
@@ -1411,9 +1427,12 @@ class TtqCourseScreen extends ConsumerWidget {
                 )
               : Text(
                   t.tajweedTtqTitle,
-                  style: const TextStyle(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 18.5,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 18.5,
                   ),
                 ),
           actions: settings.tvModeEnabled

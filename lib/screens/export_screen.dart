@@ -378,41 +378,74 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
-                      child: SegmentedButton<ExportScope>(
-                        segments: [
-                          ButtonSegment(
-                            value: ExportScope.range,
-                            label: Text(
-                              t.scopeRange,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            icon: const Icon(Icons.format_list_numbered_rounded,
-                                size: 18),
-                          ),
-                          ButtonSegment(
-                            value: ExportScope.surah,
-                            label: Text(
-                              t.scopeSurah,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            icon: const Icon(Icons.menu_book_rounded, size: 18),
-                          ),
-                          ButtonSegment(
-                            value: ExportScope.juz,
-                            label: Text(
-                              t.scopeJuz,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            icon: const Icon(Icons.layers_rounded, size: 18),
-                          ),
-                        ],
-                        selected: {_scope},
-                        onSelectionChanged: (sel) {
-                          setState(() {
-                            _scope = sel.first;
-                            _errorMessage = null;
-                          });
-                          _persistExportSettings();
+                      child: Builder(
+                        builder: (ctx) {
+                          final bool compactSeg =
+                              MediaQuery.sizeOf(ctx).width < 430;
+                          return SegmentedButton<ExportScope>(
+                            showSelectedIcon: !compactSeg,
+                            segments: [
+                              ButtonSegment(
+                                value: ExportScope.range,
+                                label: Text(
+                                  t.scopeRange,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: compactSeg ? 12 : 13,
+                                  ),
+                                ),
+                                icon: compactSeg
+                                    ? null
+                                    : const Icon(
+                                        Icons.format_list_numbered_rounded,
+                                        size: 18,
+                                      ),
+                              ),
+                              ButtonSegment(
+                                value: ExportScope.surah,
+                                label: Text(
+                                  t.scopeSurah,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: compactSeg ? 12 : 13,
+                                  ),
+                                ),
+                                icon: compactSeg
+                                    ? null
+                                    : const Icon(
+                                        Icons.menu_book_rounded,
+                                        size: 18,
+                                      ),
+                              ),
+                              ButtonSegment(
+                                value: ExportScope.juz,
+                                label: Text(
+                                  t.scopeJuz,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: compactSeg ? 12 : 13,
+                                  ),
+                                ),
+                                icon: compactSeg
+                                    ? null
+                                    : const Icon(
+                                        Icons.layers_rounded,
+                                        size: 18,
+                                      ),
+                              ),
+                            ],
+                            selected: {_scope},
+                            onSelectionChanged: (sel) {
+                              setState(() {
+                                _scope = sel.first;
+                                _errorMessage = null;
+                              });
+                              _persistExportSettings();
+                            },
+                          );
                         },
                       ),
                     ),
