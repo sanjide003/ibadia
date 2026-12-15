@@ -286,6 +286,20 @@ export function getStrings(lang: AppLanguage) {
     whiteboardInsert: p('Insert', 'ചേർക്കുക', 'إدراج'),
     whiteboardQuickPhrases: p('Quick Phrases', 'പ്രധാന വാചകങ്ങൾ', 'عبارات سريعة'),
     whiteboardSmartWords: p('Smart Words', 'സ്മാർട്ട് വാക്കുകൾ', 'اقتراحات'),
+    whiteboardSaveBtn: p('Save', 'സേവ്', 'حفظ'),
+    whiteboardSavedNotesBtn: p('Saved', 'സേവ് ചെയ്തവ', 'المحفوظات'),
+    whiteboardSaveDialogTitle: p('Save Whiteboard', 'വൈറ്റ്ബോർഡ് സേവ് ചെയ്യുക', 'حفظ السبورة'),
+    whiteboardNoteNameLabel: p('Board Name', 'പേര് നൽകുക', 'اسم اللوحة'),
+    whiteboardNoteNameHint: p('Leave blank for Untitled 1...', 'പേര് നൽകിയില്ലെങ്കിൽ Untitled 1...', 'اتركه فارغاً للتسمية التلقائية...'),
+    whiteboardUpdateCurrentBtn: p('Update', 'അപ്ഡേറ്റ്', 'تحديث'),
+    whiteboardSaveAsNewBtn: p('Save as New', 'പുതിയതായി സേവ്', 'حفظ كجديد'),
+    whiteboardSavedSuccess: p('Whiteboard saved', 'വൈറ്റ്ബോർഡ് സേവ് ചെയ്തു', 'تم حفظ السبورة'),
+    whiteboardUpdatedSuccess: p('Whiteboard updated', 'വൈറ്റ്ബോർഡ് അപ്ഡേറ്റ് ചെയ്തു', 'تم تحديث السبورة'),
+    whiteboardLoadedSuccess: p('Whiteboard opened', 'വൈറ്റ്ബോർഡ് തുറന്നു', 'تم فتح السبورة'),
+    whiteboardDeletedSuccess: p('Saved whiteboard deleted', 'സേവ് ചെയ്തത് നീക്കം ചെയ്തു', 'تم حذف السبورة'),
+    whiteboardNoSavedNotes: p('No saved whiteboards yet.', 'സേവ് ചെയ്തവയൊന്നും ഇല്ല.', 'لا توجد ألواح محفوظة بعد.'),
+    whiteboardRenameLabel: p('Rename', 'പേര് മാറ്റുക', 'إعادة تسمية'),
+    whiteboardDeleteLabel: p('Delete', 'നീക്കം ചെയ്യുക', 'حذف'),
     revelationLabel: (raw: string) =>
       raw.toLowerCase().includes('mecc') || raw.toLowerCase().includes('makk')
         ? p('Meccan', 'മക്കി', 'مكية')

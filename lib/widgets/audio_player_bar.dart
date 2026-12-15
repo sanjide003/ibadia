@@ -2,9 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/api_config.dart';
+import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/audio_provider.dart';
 import '../providers/quran_providers.dart';
+import 'tv_mode_widgets.dart';
+
+String _formatAudioDuration(Duration d) {
+  final totalSec = d.inSeconds < 0 ? 0 : d.inSeconds;
+  final mins = (totalSec ~/ 60).toString().padLeft(1, '0');
+  final secs = (totalSec % 60).toString().padLeft(2, '0');
+  return '$mins:$secs';
+}
+
+String _audioRepeatModeLabel(AppStrings t, AudioRepeatMode mode) {
+  return switch (mode) {
+    AudioRepeatMode.nextAyah => t.repeatModeNextAyah,
+    AudioRepeatMode.repeatAyah => t.repeatModeRepeatAyah,
+    AudioRepeatMode.repeatSurah => t.repeatModeRepeatSurah,
+  };
+}
 
 class ReaderAudioPlayerBar extends ConsumerStatefulWidget {
   const ReaderAudioPlayerBar({super.key});
@@ -19,21 +36,6 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
   bool _isDragging = false;
   int? _trackedSurahNumber;
   int? _trackedAyahNumber;
-
-  String _formatDuration(Duration d) {
-    final totalSec = d.inSeconds < 0 ? 0 : d.inSeconds;
-    final mins = (totalSec ~/ 60).toString().padLeft(1, '0');
-    final secs = (totalSec % 60).toString().padLeft(2, '0');
-    return '$mins:$secs';
-  }
-
-  String _repeatModeLabel(AppStrings t, AudioRepeatMode mode) {
-    return switch (mode) {
-      AudioRepeatMode.nextAyah => t.repeatModeNextAyah,
-      AudioRepeatMode.repeatAyah => t.repeatModeRepeatAyah,
-      AudioRepeatMode.repeatSurah => t.repeatModeRepeatSurah,
-    };
-  }
 
   Widget _buildRepeatIcon(AudioRepeatMode mode, ColorScheme cs) {
     switch (mode) {
@@ -86,6 +88,11 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    if (settings.tvModeEnabled) {
+      return const SizedBox.shrink();
+    }
+
     final audio = ref.watch(quranAudioProvider);
     if (!audio.isVisible) {
       _dragPositionMs = null;
@@ -102,7 +109,6 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
     }
 
     final t = ref.watch(stringsProvider);
-    final settings = ref.watch(settingsProvider);
     final reciter = ApiConfig.reciterById(settings.reciterId);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -120,7 +126,7 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
         : audio.position.inMilliseconds;
     final clampedPosMs = totalMs > 0 ? rawPosMs.clamp(0, totalMs) : 0;
     final displayPosition = Duration(milliseconds: clampedPosMs);
-    final repeatLabel = _repeatModeLabel(t, audio.repeatMode);
+    final repeatLabel = _audioRepeatModeLabel(t, audio.repeatMode);
     final isRepeatHighlighted = audio.repeatMode != AudioRepeatMode.nextAyah;
 
     return Container(
@@ -332,7 +338,9 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
               child: Row(
                 children: [
                   Text(
-                    totalMs > 0 ? _formatDuration(displayPosition) : '0:00',
+                    totalMs > 0
+                        ? _formatAudioDuration(displayPosition)
+                        : '0:00',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
@@ -371,7 +379,7 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
                   ),
                   const Spacer(),
                   Text(
-                    totalMs > 0 ? _formatDuration(audio.duration) : '--:--',
+                    totalMs > 0 ? _formatAudioDuration(audio.duration) : '--:--',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
@@ -384,6 +392,376 @@ class _ReaderAudioPlayerBarState extends ConsumerState<ReaderAudioPlayerBar> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact inline Quran audio player embedded directly inside the emerald
+/// top header bar when TV Mode is active (prevents wasting vertical space).
+class TvHeaderAudioPlayerInline extends ConsumerStatefulWidget {
+  const TvHeaderAudioPlayerInline({super.key});
+
+  @override
+  ConsumerState<TvHeaderAudioPlayerInline> createState() =>
+      _TvHeaderAudioPlayerInlineState();
+}
+
+class _TvHeaderAudioPlayerInlineState
+    extends ConsumerState<TvHeaderAudioPlayerInline> {
+  double? _dragPositionMs;
+  bool _isDragging = false;
+  int? _trackedSurahNumber;
+  int? _trackedAyahNumber;
+
+  Widget _buildHeaderRepeatIcon(AudioRepeatMode mode) {
+    switch (mode) {
+      case AudioRepeatMode.nextAyah:
+        return const Icon(
+          Icons.repeat_rounded,
+          size: 16,
+          color: Colors.white,
+        );
+      case AudioRepeatMode.repeatAyah:
+        return const Icon(
+          Icons.repeat_one_rounded,
+          size: 16,
+          color: Color(0xFF1A1400),
+        );
+      case AudioRepeatMode.repeatSurah:
+        return Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            const Icon(
+              Icons.repeat_rounded,
+              size: 16,
+              color: Color(0xFF1A1400),
+            ),
+            Positioned(
+              right: -4,
+              top: -3,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 0.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1400),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'S',
+                  style: TextStyle(
+                    fontSize: 7.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.0,
+                    color: AppBranding.accentGold,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    if (!settings.tvModeEnabled) {
+      return const SizedBox.shrink();
+    }
+
+    final audio = ref.watch(quranAudioProvider);
+    if (!audio.isVisible) {
+      _dragPositionMs = null;
+      _isDragging = false;
+      return const SizedBox.shrink();
+    }
+
+    if (_trackedSurahNumber != audio.surahNumber ||
+        _trackedAyahNumber != audio.ayahNumber) {
+      _trackedSurahNumber = audio.surahNumber;
+      _trackedAyahNumber = audio.ayahNumber;
+      _dragPositionMs = null;
+      _isDragging = false;
+    }
+
+    final t = ref.watch(stringsProvider);
+    final surahTitle = audio.summary == null
+        ? '${t.surahLabel} ${audio.surahNumber ?? 1}'
+        : ((settings.appLanguage == 'ar' || settings.appLanguage == 'ml')
+            ? audio.summary!.nameArabic
+            : '${audio.summary!.number}. ${audio.summary!.englishName}');
+
+    final totalMs = audio.duration.inMilliseconds;
+    final canSeek = totalMs > 0 && !audio.isBuffering;
+    final rawPosMs = _isDragging && _dragPositionMs != null
+        ? _dragPositionMs!.round()
+        : audio.position.inMilliseconds;
+    final clampedPosMs = totalMs > 0 ? rawPosMs.clamp(0, totalMs) : 0;
+    final displayPosition = Duration(milliseconds: clampedPosMs);
+    final repeatLabel = _audioRepeatModeLabel(t, audio.repeatMode);
+    final isRepeatHighlighted = audio.repeatMode != AudioRepeatMode.nextAyah;
+
+    return NoTextScaling(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.26),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (audio.isBuffering)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                Icon(
+                  Icons.graphic_eq_rounded,
+                  size: 16,
+                  color: audio.isPlaying
+                      ? AppBranding.accentGold
+                      : Colors.white,
+                ),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: Tooltip(
+                  message: audio.errorMessage ??
+                      '$surahTitle • ${t.ayahLabel} ${audio.ayahNumber ?? 1}',
+                  child: Text(
+                    '$surahTitle • ${audio.ayahNumber ?? 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: audio.errorMessage != null
+                          ? const Color(0xFFFDE68A)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: t.previousAyah,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () =>
+                      ref.read(quranAudioProvider.notifier).playPreviousAyah(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.skip_previous_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Material(
+                color: AppBranding.accentGold,
+                borderRadius: BorderRadius.circular(7),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(7),
+                  onTap: () =>
+                      ref.read(quranAudioProvider.notifier).togglePlayPause(),
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Icon(
+                      audio.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 17,
+                      color: const Color(0xFF1A1400),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Tooltip(
+                message: t.nextAyah,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () =>
+                      ref.read(quranAudioProvider.notifier).playNextAyah(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.skip_next_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Tooltip(
+                message: repeatLabel,
+                child: Material(
+                  color: isRepeatHighlighted
+                      ? AppBranding.accentGold
+                      : Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(7),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(7),
+                    onTap: () => ref
+                        .read(quranAudioProvider.notifier)
+                        .cycleRepeatMode(),
+                    child: SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: Center(
+                        child: _buildHeaderRepeatIcon(audio.repeatMode),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      totalMs > 0
+                          ? _formatAudioDuration(displayPosition)
+                          : '0:00',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: _isDragging
+                            ? AppBranding.accentGold
+                            : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (audio.isBuffering && totalMs <= 0)
+                      SizedBox(
+                        width: 90,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: const LinearProgressIndicator(
+                            value: null,
+                            minHeight: 3,
+                            backgroundColor: Colors.white24,
+                            color: AppBranding.accentGold,
+                          ),
+                        ),
+                      )
+                    else
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 5,
+                            disabledThumbRadius: 3.5,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 11,
+                          ),
+                          activeTrackColor: AppBranding.accentGold,
+                          inactiveTrackColor: Colors.white24,
+                          thumbColor: Colors.white,
+                          overlayColor: Colors.white24,
+                          disabledActiveTrackColor: Colors.white30,
+                          disabledInactiveTrackColor: Colors.white12,
+                          disabledThumbColor: Colors.white54,
+                        ),
+                        child: SizedBox(
+                          width: 104,
+                          height: 24,
+                          child: Slider(
+                            min: 0,
+                            max: totalMs > 0 ? totalMs.toDouble() : 1.0,
+                            value: totalMs > 0 ? clampedPosMs.toDouble() : 0.0,
+                            allowedInteraction: SliderInteraction.tapAndSlide,
+                            onChangeStart: canSeek
+                                ? (value) {
+                                    setState(() {
+                                      _isDragging = true;
+                                      _dragPositionMs = value;
+                                    });
+                                  }
+                                : null,
+                            onChanged: canSeek
+                                ? (value) {
+                                    setState(() {
+                                      _isDragging = true;
+                                      _dragPositionMs = value;
+                                    });
+                                  }
+                                : null,
+                            onChangeEnd: canSeek
+                                ? (value) {
+                                    setState(() {
+                                      _isDragging = false;
+                                      _dragPositionMs = null;
+                                    });
+                                    ref
+                                        .read(quranAudioProvider.notifier)
+                                        .seekTo(
+                                          Duration(
+                                            milliseconds: value.round(),
+                                          ),
+                                        );
+                                  }
+                                : null,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 4),
+                    Text(
+                      totalMs > 0
+                          ? _formatAudioDuration(audio.duration)
+                          : '--:--',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: t.closePlayer,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () =>
+                      ref.read(quranAudioProvider.notifier).stopAndClose(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

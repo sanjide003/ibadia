@@ -15,6 +15,7 @@ import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../services/whiteboard_intelligence.dart';
+import '../services/whiteboard_storage_service.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import '../widgets/whiteboard_harakat_keypad.dart';
@@ -291,6 +292,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   double _extraBottomSpace = 0.0;
   bool _isSavingPng = false;
   int _lineIdCounter = 0;
+  String? _currentSavedNoteId;
+  String? _currentSavedNoteTitle;
 
   @override
   void initState() {
@@ -448,10 +451,497 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _lastCandidates = const [];
       _lastConversionTarget = null;
       _extraBottomSpace = 0.0;
+      _currentSavedNoteId = null;
+      _currentSavedNoteTitle = null;
     });
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0.0);
     }
+  }
+
+  List<SavedWhiteboardLine> _serializeLinesForStorage() {
+    return _lines
+        .map(
+          (line) => SavedWhiteboardLine(
+            id: line.id,
+            indentLevel: line.indentLevel,
+            listKind: line.listKind.name,
+            listNumber: line.listNumber,
+            primaryLanguage: line.primaryLanguage.name,
+            textAlign: line.textAlign?.name,
+            spans: line.spans
+                .map(
+                  (s) => SavedWhiteboardSpan(
+                    text: s.text,
+                    language: s.language.name,
+                    fontSize: s.fontSize,
+                    colorValue: s.color.toARGB32(),
+                    isBold: s.isBold,
+                  ),
+                )
+                .toList(),
+          ),
+        )
+        .toList();
+  }
+
+  List<SavedWhiteboardStroke> _serializeStrokesForStorage() {
+    return _strokes
+        .map(
+          (st) => SavedWhiteboardStroke(
+            points: st.points.map((p) => [p.dx, p.dy]).toList(),
+            colorValue: st.color.toARGB32(),
+            width: st.width,
+          ),
+        )
+        .toList();
+  }
+
+  _NotebookListKind _parseListKind(String raw) {
+    for (final kind in _NotebookListKind.values) {
+      if (kind.name == raw) return kind;
+    }
+    return _NotebookListKind.none;
+  }
+
+  TextAlign? _parseTextAlign(String? raw) {
+    if (raw == null) return null;
+    for (final a in TextAlign.values) {
+      if (a.name == raw) return a;
+    }
+    return null;
+  }
+
+  void _hydrateFromSavedNote(SavedWhiteboardNote note, AppStrings t) {
+    _pushUndoSnapshot();
+    final nextLang = WhiteboardStorageService.parseLanguage(note.activeLanguage);
+    final hydratedLines = note.lines.map((sl) {
+      final lineLang = WhiteboardStorageService.parseLanguage(sl.primaryLanguage);
+      return _NotebookLine(
+        id: _nextLineId(),
+        indentLevel: sl.indentLevel,
+        listKind: _parseListKind(sl.listKind),
+        listNumber: sl.listNumber,
+        primaryLanguage: lineLang,
+        textAlign: _parseTextAlign(sl.textAlign),
+        spans: sl.spans
+            .map(
+              (sp) => _NotebookSpan(
+                text: sp.text,
+                language: WhiteboardStorageService.parseLanguage(sp.language),
+                fontSize: sp.fontSize,
+                color: Color(sp.colorValue),
+                isBold: sp.isBold,
+              ),
+            )
+            .toList(),
+      );
+    }).toList();
+
+    final hydratedStrokes = note.strokes
+        .where((st) => st.points.isNotEmpty)
+        .map(
+          (st) => _BoardStroke(
+            points: st.points
+                .map((p) => Offset(p[0], p[1]))
+                .toList(),
+            color: Color(st.colorValue),
+            width: st.width,
+          ),
+        )
+        .toList();
+
+    _bumpState(() {
+      _language = nextLang;
+      _darkBoard = note.darkBoard;
+      _showGrid = note.showGrid;
+      _inkColor = note.darkBoard
+          ? _darkBoardColors.first
+          : _lightBoardColors.first;
+      _lines = hydratedLines;
+      _strokes = hydratedStrokes;
+      _appendLineIndex =
+          hydratedLines.isEmpty ? 0 : hydratedLines.length - 1;
+      _selectedLineIndex = null;
+      _cursorClusterIndex = 0;
+      _pendingHandwriting = const [];
+      _activeStroke = null;
+      _activePendingStroke = null;
+      _lastCandidates = const [];
+      _lastConversionTarget = null;
+      _floatingKbMinimized = false;
+      if (!nextLang.isRtl) {
+        _showHarakatPad = false;
+      }
+      _currentSavedNoteId = note.id;
+      _currentSavedNoteTitle = note.title;
+    });
+
+    showTopForegroundNotice(
+      context,
+      message: '${t.whiteboardLoadedSuccess}: ${note.title}',
+      textDirection: t.textDirection,
+      icon: Icons.folder_open_rounded,
+    );
+  }
+
+  Future<void> _openSaveNoteDialog(AppStrings t) async {
+    final existing = await WhiteboardStorageService.loadNotes();
+    if (!mounted) return;
+    final nextUntitled = WhiteboardStorageService.nextUntitledTitle(existing);
+    final bool hasLoadedNote = _currentSavedNoteId != null;
+    final ctrl = TextEditingController(text: _currentSavedNoteTitle ?? '');
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.whiteboardSaveDialogTitle),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) =>
+              Navigator.pop(ctx, hasLoadedNote ? 'update' : 'new'),
+          decoration: InputDecoration(
+            labelText: t.whiteboardNoteNameLabel,
+            hintText: nextUntitled,
+            helperText: t.whiteboardNoteNameHint,
+            helperMaxLines: 2,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t.closeLabel),
+          ),
+          if (hasLoadedNote)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, 'new'),
+              child: Text(t.whiteboardSaveAsNewBtn),
+            ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(ctx, hasLoadedNote ? 'update' : 'new'),
+            child: Text(
+              hasLoadedNote
+                  ? t.whiteboardUpdateCurrentBtn
+                  : t.whiteboardSaveLabel,
+            ),
+          ),
+        ],
+      ),
+    );
+    final rawTitle = ctrl.text;
+    ctrl.dispose();
+    if (!mounted || action == null) return;
+
+    final serializedLines = _serializeLinesForStorage();
+    final serializedStrokes = _serializeStrokesForStorage();
+
+    if (action == 'update' && _currentSavedNoteId != null) {
+      final updated = await WhiteboardStorageService.updateNote(
+        id: _currentSavedNoteId!,
+        rawTitle: rawTitle,
+        activeLanguage: _language,
+        darkBoard: _darkBoard,
+        showGrid: _showGrid,
+        lines: serializedLines,
+        strokes: serializedStrokes,
+      );
+      if (!mounted) return;
+      _bumpState(() {
+        _currentSavedNoteId = updated.id;
+        _currentSavedNoteTitle = updated.title;
+      });
+      showTopForegroundNotice(
+        context,
+        message: '${t.whiteboardUpdatedSuccess}: ${updated.title}',
+        textDirection: t.textDirection,
+        icon: Icons.check_circle_rounded,
+      );
+    } else {
+      final String titleForNew = (action == 'new' &&
+              hasLoadedNote &&
+              rawTitle.trim() == (_currentSavedNoteTitle ?? '').trim())
+          ? ''
+          : rawTitle;
+      final saved = await WhiteboardStorageService.saveNewNote(
+        rawTitle: titleForNew,
+        activeLanguage: _language,
+        darkBoard: _darkBoard,
+        showGrid: _showGrid,
+        lines: serializedLines,
+        strokes: serializedStrokes,
+      );
+      if (!mounted) return;
+      _bumpState(() {
+        _currentSavedNoteId = saved.id;
+        _currentSavedNoteTitle = saved.title;
+      });
+      showTopForegroundNotice(
+        context,
+        message: '${t.whiteboardSavedSuccess}: ${saved.title}',
+        textDirection: t.textDirection,
+        icon: Icons.save_rounded,
+      );
+    }
+  }
+
+  String _formatSavedTimestamp(int ms) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final mm = dt.month.toString().padLeft(2, '0');
+    final dd = dt.day.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '${dt.year}-$mm-$dd $hh:$min';
+  }
+
+  Future<void> _openSavedNotesSheet(AppStrings t) async {
+    var notes = await WhiteboardStorageService.loadNotes();
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final cs = Theme.of(ctx).colorScheme;
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.65,
+            minChildSize: 0.4,
+            maxChildSize: 0.9,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_open_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.whiteboardSavedNotesLabel,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: t.closeLabel,
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: notes.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              t.whiteboardNoSavedNotes,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          padding: const EdgeInsets.all(12),
+                          itemCount: notes.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, idx) {
+                            final note = notes[idx];
+                            final lang = WhiteboardStorageService.parseLanguage(
+                              note.activeLanguage,
+                            );
+                            final preview = note.previewText;
+                            final isCurrent = note.id == _currentSavedNoteId;
+                            return Material(
+                              color: isCurrent
+                                  ? cs.primaryContainer.withValues(alpha: 0.35)
+                                  : cs.surfaceContainerLow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color: isCurrent
+                                      ? cs.primary.withValues(alpha: 0.5)
+                                      : cs.outlineVariant.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  Navigator.pop(sheetCtx);
+                                  _hydrateFromSavedNote(note, t);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    10,
+                                    6,
+                                    10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              note.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${lang.nativeLabel} · ${_formatSavedTimestamp(note.updatedAtMs)}',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: cs.onSurfaceVariant,
+                                              ),
+                                            ),
+                                            if (preview.isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                preview,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textDirection: lang.isRtl
+                                                    ? TextDirection.rtl
+                                                    : TextDirection.ltr,
+                                                style: _textStyleFor(
+                                                  lang,
+                                                  13.5,
+                                                  cs.onSurface,
+                                                  isBold: false,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: t.whiteboardRenameLabel,
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 20,
+                                        ),
+                                        onPressed: () async {
+                                          final rCtrl = TextEditingController(
+                                            text: note.title,
+                                          );
+                                          final newTitle =
+                                              await showDialog<String>(
+                                            context: ctx,
+                                            builder: (dCtx) => AlertDialog(
+                                              title: Text(t.whiteboardRenameLabel),
+                                              content: TextField(
+                                                controller: rCtrl,
+                                                autofocus: true,
+                                                decoration: InputDecoration(
+                                                  labelText:
+                                                      t.whiteboardNoteNameLabel,
+                                                ),
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(dCtx),
+                                                  child: Text(t.closeLabel),
+                                                ),
+                                                FilledButton(
+                                                  onPressed: () => Navigator.pop(
+                                                    dCtx,
+                                                    rCtrl.text,
+                                                  ),
+                                                  child: Text(t.done),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          rCtrl.dispose();
+                                          if (newTitle == null ||
+                                              newTitle.trim().isEmpty) {
+                                            return;
+                                          }
+                                          final updatedList =
+                                              await WhiteboardStorageService
+                                                  .renameNote(
+                                            id: note.id,
+                                            newTitle: newTitle,
+                                          );
+                                          if (!mounted) return;
+                                          if (_currentSavedNoteId == note.id) {
+                                            setState(() {
+                                              _currentSavedNoteTitle =
+                                                  newTitle.trim();
+                                            });
+                                          }
+                                          setSheetState(() {
+                                            notes = updatedList;
+                                          });
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: t.whiteboardDeleteLabel,
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 20,
+                                          color: cs.error,
+                                        ),
+                                        onPressed: () async {
+                                          final updatedList =
+                                              await WhiteboardStorageService
+                                                  .deleteNote(note.id);
+                                          if (!mounted) return;
+                                          if (_currentSavedNoteId == note.id) {
+                                            setState(() {
+                                              _currentSavedNoteId = null;
+                                              _currentSavedNoteTitle = null;
+                                            });
+                                          }
+                                          setSheetState(() {
+                                            notes = updatedList;
+                                          });
+                                          showTopForegroundNotice(
+                                            context,
+                                            message: t.whiteboardDeletedSuccess,
+                                            textDirection: t.textDirection,
+                                            icon: Icons.delete_rounded,
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _stepFontSize(double delta) {
@@ -3105,6 +3595,20 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               onTap: () => _confirmClearBoard(t),
             ),
             const SizedBox(width: 4),
+            _HeaderActionChip(
+              icon: Icons.save_rounded,
+              label: t.whiteboardSaveLabel,
+              selected: false,
+              onTap: () => unawaited(_openSaveNoteDialog(t)),
+            ),
+            const SizedBox(width: 4),
+            _HeaderActionChip(
+              icon: Icons.folder_open_rounded,
+              label: t.whiteboardSavedNotesLabel,
+              selected: false,
+              onTap: () => unawaited(_openSavedNotesSheet(t)),
+            ),
+            const SizedBox(width: 4),
             _buildPngPopupButton(t),
             const SizedBox(width: 5),
             _HeaderActionChip(
@@ -3160,6 +3664,27 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                _MobileBarChip(
+                  icon: Icons.save_rounded,
+                  label: t.whiteboardSaveLabel,
+                  selected: false,
+                  accent: cs.primary,
+                  onTap: () => unawaited(_openSaveNoteDialog(t)),
+                ),
+                const SizedBox(width: 4),
+                _MobileBarChip(
+                  icon: Icons.folder_open_rounded,
+                  label: t.whiteboardSavedNotesLabel,
+                  selected: false,
+                  accent: cs.primary,
+                  onTap: () => unawaited(_openSavedNotesSheet(t)),
+                ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  color: borderColor,
+                ),
                 if (supportsRecognition) ...[
                   _MobileBarChip(
                     icon: Icons.draw_rounded,

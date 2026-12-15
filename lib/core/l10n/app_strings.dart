@@ -1054,6 +1054,48 @@ class AppStrings {
   String get whiteboardInsertLabel => _p('Insert', 'ചേർക്കുക', 'إدراج');
   String get whiteboardPhrasesLabel => _p('Quick Phrases', 'പ്രധാന വാചകങ്ങൾ', 'عبارات سريعة');
   String get whiteboardSuggestionsLabel => _p('Smart Words', 'സ്മാർട്ട് വാക്കുകൾ', 'اقتراحات ذكية');
+  String get whiteboardSaveLabel => _p('Save', 'സേവ്', 'حفظ');
+  String get whiteboardSavedNotesLabel => _p('Saved', 'സേവ് ചെയ്തവ', 'المحفوظات');
+  String get whiteboardSaveDialogTitle => _p(
+        'Save Whiteboard',
+        'വൈറ്റ്ബോർഡ് സേവ് ചെയ്യുക',
+        'حفظ السبورة',
+      );
+  String get whiteboardNoteNameLabel => _p('Board Name', 'പേര് നൽകുക', 'اسم اللوحة');
+  String get whiteboardNoteNameHint => _p(
+        'Leave blank for auto name (e.g. Untitled 1)',
+        'പേര് നൽകിയില്ലെങ്കിൽ Untitled 1 എന്ന് സേവ് ആകും',
+        'اتركه فارغاً للتسمية التلقائية',
+      );
+  String get whiteboardUpdateCurrentBtn => _p('Update', 'അപ്ഡേറ്റ്', 'تحديث');
+  String get whiteboardSaveAsNewBtn => _p('Save as New', 'പുതിയതായി സേവ്', 'حفظ كجديد');
+  String get whiteboardSavedSuccess => _p(
+        'Whiteboard saved',
+        'വൈറ്റ്ബോർഡ് സേവ് ചെയ്തു',
+        'تم حفظ السبورة',
+      );
+  String get whiteboardUpdatedSuccess => _p(
+        'Whiteboard updated',
+        'വൈറ്റ്ബോർഡ് അപ്ഡേറ്റ് ചെയ്തു',
+        'تم تحديث السبورة',
+      );
+  String get whiteboardLoadedSuccess => _p(
+        'Whiteboard opened',
+        'വൈറ്റ്ബോർഡ് തുറന്നു',
+        'تم فتح السبورة',
+      );
+  String get whiteboardDeletedSuccess => _p(
+        'Saved whiteboard deleted',
+        'സേവ് ചെയ്ത വൈറ്റ്ബോർഡ് നീക്കം ചെയ്തു',
+        'تم حذف السبورة المحفوظة',
+      );
+  String get whiteboardNoSavedNotes => _p(
+        'No saved whiteboards yet. Tap Save to keep your notes and drawings on this device.',
+        'സേവ് ചെയ്ത വൈറ്റ്ബോർഡുകൾ ഒന്നുമില്ല. സേവ് ബട്ടൺ വഴി എഴുത്തുകളും വരകളും സൂക്ഷിക്കാം.',
+        'لا توجد ألواح محفوظة بعد. اضغط حفظ لحفظ ملاحظاتك ورسوماتك.',
+      );
+  String get whiteboardRenameLabel => _p('Rename', 'പേര് മാറ്റുക', 'إعادة تسمية');
+  String get whiteboardDeleteLabel => _p('Delete', 'നീക്കം ചെയ്യുക', 'حذف');
 
   // Arabi-Malayalam Converter & Keyboard
   String get actionArabiMalayalam => _p(

@@ -1597,7 +1597,7 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                 ? Row(
                     children: [
                       ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 190),
+                        constraints: const BoxConstraints(maxWidth: 160),
                         child: ValueListenableBuilder<SurahSummary?>(
                           valueListenable: _headerSummaryNotifier,
                           builder: (_, activeSummary, __) {
@@ -1620,14 +1620,23 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
                           },
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Align(
                           alignment: AlignmentDirectional.centerEnd,
-                          child: Builder(
-                            builder: (drawerCtx) => TvHeaderControlsInline(
-                              onOpenSettings: () =>
-                                  Scaffold.of(drawerCtx).openEndDrawer(),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const TvHeaderAudioPlayerInline(),
+                                Builder(
+                                  builder: (drawerCtx) => TvHeaderControlsInline(
+                                    onOpenSettings: () =>
+                                        Scaffold.of(drawerCtx).openEndDrawer(),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
