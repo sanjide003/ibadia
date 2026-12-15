@@ -221,6 +221,21 @@ class AppStrings {
   String get tajweedGuideTitle => _p('Tajweed Guide', 'തജ്‌വീദ് ഗൈഡ്', 'دليل التجويد');
   String get tajweedColorPaletteTab => _p('Color Palette', 'കളർ പാലറ്റ്', 'دليل الألوان');
   String get tajweedBriefGuideTab => _p('Brief Guide', 'ലഘു പരിചയം', 'الشرح الموجز');
+  String get tajweedGuideLessonsTab => _p(
+        'Lessons & Color Guide',
+        'വർണ്ണ ഗൈഡ് & പാഠങ്ങൾ',
+        'الألوان والدروس',
+      );
+  String get tajweedChartTab => _p(
+        'Tajweed Chart',
+        'തജ്‌വീദ് പട്ടിക',
+        'جدول التجويد والوقف',
+      );
+  String get tajweedChartSubtitle => _p(
+        'Noon Sakinah, Meem Sakinah & Waqf Signs (Arabi-Malayalam Chart)',
+        'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി-മലയാളം പട്ടിക)',
+        'أحكام النون الساكنة والميم الساكنة وعلامات الوقف',
+      );
   String get tajweedBriefGuideSubtitle => _p(
         'Introduction & 8 essential lessons with verified Quranic examples',
         'ആമുഖവും തിരുത്തിയ 8 പ്രധാന പാഠങ്ങളും പട്ടികകളും',
@@ -573,12 +588,28 @@ class AppStrings {
       );
 
   // Adhkar & Tasbih
+  String get dhikrTabLabel => _p('Dhikrs', 'ദിക്റുകൾ', 'الأذكار');
+  String get duaTabLabel => _p('Duas', 'ദുആകൾ', 'الأدعية');
   String get quranAdhkarTab => _p('From Quran', 'ഖുർആനിൽ വന്നവ', 'من القرآن الكريم');
   String get hadithAdhkarTab => _p('From Hadith', 'ഹദീസിൽ വന്നവ', 'من السنة النبوية');
   String get morningAdhkar => _p('Morning', 'രാവിലെ', 'الصباح');
   String get eveningAdhkar => _p('Evening', 'വൈകിട്ട്', 'المساء');
   String get afterSalahAdhkar => _p('After Salah', 'നിസ്കാര ശേഷം', 'بعد الصلاة');
+  String get insideSalahCategory => _p('Inside Salah', 'നിസ്കാരത്തിനുള്ളിൽ', 'داخل الصلاة');
+  String get adhanIqamahCategory => _p('Adhan & Iqamah', 'ബാങ്കും ഇഖാമത്തും', 'الأذان والإقامة');
   String get dailyDuasCategory => _p('Daily Duas', 'നിത്യ ദുആകൾ', 'أدعية يومية');
+  String get generalDailyDuasCategory => _p('General & Daily', 'പൊതുവായ / ദൈനംദിന ദുആകൾ', 'أدعية عامة ويومية');
+  String get afterFivePrayersDuaCategory => _p('After 5 Prayers', 'അഞ്ച് നേരത്തെ നിസ്കാര ശേഷം', 'دعاء بعد الصلوات الخمس');
+  String get afterAdhanDuaCategory => _p('After Adhan', 'ബാങ്കിന് ശേഷം', 'دعاء بعد الأذان');
+  String get afterWuduDuaCategory => _p('Wudu & After Wudu', 'വുളൂഅ് & ശേഷം', 'دعاء الوضوء وبعده');
+  String get tarawihDuasCategory => _p('Tarawih Duas', 'തറാവീഹ് ദുആകൾ', 'أدعية التراويح');
+  String get sunnahPrayerDuasCategory => _p('Sunnah Prayer Duas', 'മറ്റു സുന്നത്ത് നിസ്കാര ദുആകൾ', 'أدعية النوافل');
+  String get comingSoonLabel => _p('Coming Soon', 'ഉടൻ വരുന്നു', 'قريباً');
+  String get comingSoonUpdatingDesc => _p(
+        'Verified Duas for this section are currently being compiled and will be added in an upcoming update.',
+        'ഈ വിഭാഗത്തിലെ ആധികാരികമായ ദുആകൾ ഉടൻ അപ്ഡേറ്റ് ചെയ്യുന്നതാണ്.',
+        'يتم حالياً إعداد وتوثيق الأدعية الخاصة بهذا القسم وستُضاف قريباً.',
+      );
   String get allAdhkarLabel => _p('All', 'എല്ലാം', 'الكل');
   String get favoritesOnlyLabel => _p('Favorites', 'പ്രിയപ്പെട്ടവ', 'المفضلة');
   String get resetTodayProgress => _p('Reset Progress', 'റീസെറ്റ്', 'إعادة التصفير');
@@ -782,6 +813,7 @@ class AppStrings {
 
   String get fardPrayersSection => _p('Fard Prayers (5 Daily)', 'ഫർള് നിസ്കാരങ്ങൾ (5 നേരം)', 'الصلوات المفروضة');
   String get sunnahPrayersSection => _p('Major Sunnah Prayers', 'പ്രധാന സുന്നത്ത് നിസ്കാരങ്ങൾ', 'صلوات النوافل');
+  String get otherNiyyahsBadgeLabel => _p('Wudu, Fasting & Others', 'വുളൂഅ്, നോമ്പ് & മറ്റുള്ളവ', 'الوضوء والصيام وغيرها');
   String get roleMunfarid => _p('Individual', 'ഒറ്റയ്ക്ക്', 'منفرداً');
   String get roleImam => _p('Imam', 'ഇമാം', 'إماماً');
   String get roleMamoom => _p('Ma\'moom', 'മഅ്മൂം', 'مأموماً');

@@ -528,6 +528,8 @@ class _IbadahGuideScreenState extends ConsumerState<IbadahGuideScreen> {
             _NiyyahIndexEntry.fard(fard),
           for (final sunnah in bundle.sunnahPrayers)
             _NiyyahIndexEntry.sunnah(sunnah),
+          for (final other in bundle.otherNiyyahs)
+            _NiyyahIndexEntry.other(other),
         ];
 
         final filteredIndices = <int>[
@@ -552,7 +554,9 @@ class _IbadahGuideScreenState extends ConsumerState<IbadahGuideScreen> {
                 : entry.sunnah!.titleFor(headingLang);
             final String subtitle = entry.fard != null
                 ? '${hStrings.fardBadgeLabel} · ${entry.fard!.rakaat} ${hStrings.rakaatUnitLabel}'
-                : hStrings.sunnahBadgeLabel;
+                : (entry.isOther
+                    ? hStrings.otherNiyyahsBadgeLabel
+                    : hStrings.sunnahBadgeLabel);
             final String arabicPreview = entry.fard != null
                 ? entry.fard!.titleAr
                 : entry.sunnah!.titleAr;
@@ -562,11 +566,12 @@ class _IbadahGuideScreenState extends ConsumerState<IbadahGuideScreen> {
               title: title,
               subtitleMeta: subtitle,
               trailingArabic: arabicPreview,
-              isHighlighted: entry.fard != null,
+              isHighlighted: entry.fard != null || entry.isOther,
               cardBg: palette.cardBg,
               cardBorder: palette.cardBorder,
-              accentColor:
-                  entry.fard != null ? accentColor : AppBranding.accentGold,
+              accentColor: (entry.fard != null || entry.isOther)
+                  ? accentColor
+                  : AppBranding.accentGold,
               onTap: () => _openFocusedDetail(
                 initialIndex: fullIdx,
                 itemCount: entries.length,
@@ -930,9 +935,17 @@ class _IbadahGuideScreenState extends ConsumerState<IbadahGuideScreen> {
 class _NiyyahIndexEntry {
   final FardNiyyahPrayer? fard;
   final SunnahNiyyahItem? sunnah;
+  final bool isOther;
 
-  const _NiyyahIndexEntry.fard(this.fard) : sunnah = null;
-  const _NiyyahIndexEntry.sunnah(this.sunnah) : fard = null;
+  const _NiyyahIndexEntry.fard(this.fard)
+      : sunnah = null,
+        isOther = false;
+  const _NiyyahIndexEntry.sunnah(this.sunnah)
+      : fard = null,
+        isOther = false;
+  const _NiyyahIndexEntry.other(this.sunnah)
+      : fard = null,
+        isOther = true;
 
   String get searchText {
     if (fard != null) {
@@ -1149,11 +1162,16 @@ class _NiyyahFocusedDetailBodyState
     }
 
     final item = widget.entry.sunnah!;
+    final points = item.pointsFor(expLang);
+    final double scale = AppTypography.unifiedScale(settings);
     return IbadahAudioCard(
       orderBadge: '${widget.orderNumber}',
       title: item.titleFor(headingLang),
-      badgeText: hStrings.sunnahBadgeLabel,
-      badgeColor: AppBranding.accentGold,
+      badgeText: widget.entry.isOther
+          ? hStrings.otherNiyyahsBadgeLabel
+          : hStrings.sunnahBadgeLabel,
+      badgeColor: widget.entry.isOther ? accentColor : AppBranding.accentGold,
+      isHighlighted: widget.entry.isOther,
       arabicText: item.arabic,
       transliterationMl: item.transliterationMl,
       meaningText: item.meaningFor(expLang),
@@ -1166,6 +1184,26 @@ class _NiyyahFocusedDetailBodyState
       strings: t,
       cardBg: palette.cardBg,
       cardBorder: palette.cardBorder,
+      footerExtra: points.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final pt in points)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      pt,
+                      style: TextStyle(
+                        fontSize: AppTypography.scaled(14.8, scale),
+                        fontWeight: FontWeight.w600,
+                        height: 1.5,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

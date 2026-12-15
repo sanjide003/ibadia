@@ -27,8 +27,8 @@ class AdhkarDuasView extends ConsumerStatefulWidget {
 class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
-  String _activeSource = 'quran'; // 'quran' | 'hadith'
-  String _hadithFilter = 'all'; // 'all' | 'morning' | 'evening' | 'after_salah' | 'daily_duas' | 'favorites'
+  String _activeKind = 'dhikr'; // 'dhikr' | 'dua'
+  String _selectedFilter = 'all';
 
   @override
   void dispose() {
@@ -44,6 +44,22 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
         return t.eveningAdhkar;
       case 'after_salah':
         return t.afterSalahAdhkar;
+      case 'inside_salah':
+        return t.insideSalahCategory;
+      case 'adhan_iqamah':
+        return t.adhanIqamahCategory;
+      case 'general_daily':
+        return t.generalDailyDuasCategory;
+      case 'after_five_prayers':
+        return t.afterFivePrayersDuaCategory;
+      case 'after_adhan':
+        return t.afterAdhanDuaCategory;
+      case 'after_wudu':
+        return t.afterWuduDuaCategory;
+      case 'tarawih':
+        return t.tarawihDuasCategory;
+      case 'sunnah_prayers':
+        return t.sunnahPrayerDuasCategory;
       default:
         return t.dailyDuasCategory;
     }
@@ -79,35 +95,42 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
     final listStrings = AppStrings(listLang);
     final q = _query.trim().toLowerCase();
 
+    final isComingSoonCategory = _activeKind == 'dua' &&
+        AdhkarCatalog.comingSoonDuaCategories.contains(_selectedFilter);
+
     final sourceEntries = AdhkarCatalog.entries
-        .where((e) => e.source == _activeSource)
+        .where((e) => e.kind == _activeKind)
         .toList();
 
-    final visibleEntries = <AdhkarEntry>[
-      for (final entry in sourceEntries)
-        if ((_activeSource == 'quran' ||
-                _hadithFilter == 'all' ||
-                (_hadithFilter == 'favorites' &&
-                    adhkarState.favoriteIds.contains(entry.id)) ||
-                entry.category == _hadithFilter) &&
-            (q.isEmpty ||
-                entry.titleEn.toLowerCase().contains(q) ||
-                entry.titleMl.toLowerCase().contains(q) ||
-                entry.reference.toLowerCase().contains(q) ||
-                _categoryLabel(entry.category, listStrings)
-                    .toLowerCase()
-                    .contains(q) ||
-                _categoryLabel(entry.category, t).toLowerCase().contains(q) ||
-                entry.arabic.contains(_query.trim())))
-          entry,
-    ];
+    final visibleEntries = isComingSoonCategory
+        ? const <AdhkarEntry>[]
+        : <AdhkarEntry>[
+            for (final entry in sourceEntries)
+              if ((_selectedFilter == 'all' ||
+                      (_selectedFilter == 'favorites' &&
+                          adhkarState.favoriteIds.contains(entry.id)) ||
+                      entry.category == _selectedFilter) &&
+                  (q.isEmpty ||
+                      entry.titleEn.toLowerCase().contains(q) ||
+                      entry.titleMl.toLowerCase().contains(q) ||
+                      entry.reference.toLowerCase().contains(q) ||
+                      _categoryLabel(entry.category, listStrings)
+                          .toLowerCase()
+                          .contains(q) ||
+                      _categoryLabel(entry.category, t)
+                          .toLowerCase()
+                          .contains(q) ||
+                      entry.arabic.contains(_query.trim())))
+                entry,
+          ];
 
-    final hadithFilters = <(String key, String label)>[
+    final categoryKeys = _activeKind == 'dhikr'
+        ? AdhkarCatalog.dhikrCategoryKeys
+        : AdhkarCatalog.duaCategoryKeys;
+
+    final categoryFilters = <(String key, String label)>[
       ('all', t.allAdhkarLabel),
-      ('morning', t.morningAdhkar),
-      ('evening', t.eveningAdhkar),
-      ('after_salah', t.afterSalahAdhkar),
-      ('daily_duas', t.dailyDuasCategory),
+      for (final key in categoryKeys) (key, _categoryLabel(key, t)),
       ('favorites', t.favoritesOnlyLabel),
     ];
 
@@ -115,7 +138,7 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
       textDirection: t.textDirection,
       child: Column(
         children: [
-          // Top 2 Sub-Tabs: From the Quran | From the Hadith
+          // Top 2 Tabs: Dhikrs | Duas
           Padding(
             padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
             child: Container(
@@ -134,22 +157,28 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                   Expanded(
                     child: _SourceSubTabButton(
                       icon: Icons.menu_book_rounded,
-                      label: t.quranAdhkarTab,
-                      selected: _activeSource == 'quran',
+                      label: t.dhikrTabLabel,
+                      selected: _activeKind == 'dhikr',
                       accentColor: AppBranding.primaryEmerald,
                       isDark: isDark,
-                      onTap: () => setState(() => _activeSource = 'quran'),
+                      onTap: () => setState(() {
+                        _activeKind = 'dhikr';
+                        _selectedFilter = 'all';
+                      }),
                     ),
                   ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: _SourceSubTabButton(
-                      icon: Icons.auto_stories_rounded,
-                      label: t.hadithAdhkarTab,
-                      selected: _activeSource == 'hadith',
+                      icon: Icons.volunteer_activism_rounded,
+                      label: t.duaTabLabel,
+                      selected: _activeKind == 'dua',
                       accentColor: AppBranding.primaryEmerald,
                       isDark: isDark,
-                      onTap: () => setState(() => _activeSource = 'hadith'),
+                      onTap: () => setState(() {
+                        _activeKind = 'dua';
+                        _selectedFilter = 'all';
+                      }),
                     ),
                   ),
                 ],
@@ -175,110 +204,185 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
             ),
           ),
 
-          // Hadith Category Filter Chips (only on From Hadith sub-tab)
-          if (_activeSource == 'hadith')
-            SizedBox(
-              height: 44,
-              child: ListView.separated(
-                padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 6),
-                scrollDirection: Axis.horizontal,
-                itemCount: hadithFilters.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (ctx, idx) {
-                  final (key, label) = hadithFilters[idx];
-                  final selected = _hadithFilter == key;
-                  return ChoiceChip(
-                    label: Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+          // Contextual Category Filter Chips
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 6),
+              scrollDirection: Axis.horizontal,
+              itemCount: categoryFilters.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (ctx, idx) {
+                final (key, label) = categoryFilters[idx];
+                final selected = _selectedFilter == key;
+                return ChoiceChip(
+                  label: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _hadithFilter = key),
-                  );
-                },
-              ),
+                  ),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _selectedFilter = key),
+                );
+              },
             ),
+          ),
 
           Expanded(
-            child: visibleEntries.isEmpty
+            child: isComingSoonCategory
                 ? Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 40,
-                            color: cs.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            t.noMatchingItems,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              color: cs.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: hPad,
+                        vertical: 24,
+                      ),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 28,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: cardBorder),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                Icons.hourglass_top_rounded,
+                                size: 30,
+                                color: accentColor,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 14),
+                            Text(
+                              _categoryLabel(_selectedFilter, t),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                color: cs.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                t.comingSoonLabel,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              t.comingSoonUpdatingDesc,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   )
-                : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
-                    itemCount: visibleEntries.length,
-                    itemBuilder: (ctx, pos) {
-                      final entry = visibleEntries[pos];
-                      final count = adhkarState.countFor(entry.id);
-                      final completed = count >= entry.targetCount;
-                      final isFav = adhkarState.favoriteIds.contains(entry.id);
-                      final catLabel = entry.source == 'quran'
-                          ? listStrings.quranAdhkarTab
-                          : _categoryLabel(entry.category, listStrings);
-
-                      return FeatureIndexTile(
-                        indexNumber: pos + 1,
-                        title: entry.titleFor(listLang),
-                        subtitleMeta: '$catLabel · ${entry.reference}',
-                        trailingLabel:
-                            '${isFav ? "★ " : ""}$count/${entry.targetCount}',
-                        isHighlighted: completed,
-                        cardBg: cardBg,
-                        cardBorder: cardBorder,
-                        accentColor: accentColor,
-                        onTap: () {
-                          Navigator.of(ctx).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => FocusedDetailPage(
-                                initialIndex: pos,
-                                itemCount: visibleEntries.length,
-                                settingsScope: SettingsScope.all,
-                                titleBuilder: (idx, _, hLang) =>
-                                    visibleEntries[idx].titleFor(hLang),
-                                itemBuilder: (_, idx, __, hLang, expLang) {
-                                  final item = visibleEntries[idx];
-                                  return _AdhkarFocusedDetailBody(
-                                    entry: item,
-                                    categoryLabel: item.source == 'quran'
-                                        ? AppStrings(hLang).quranAdhkarTab
-                                        : _categoryLabel(
-                                            item.category,
-                                            AppStrings(hLang),
-                                          ),
-                                  );
-                                },
+                : visibleEntries.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 40,
+                                color: cs.onSurfaceVariant,
                               ),
-                            ),
+                              const SizedBox(height: 10),
+                              Text(
+                                t.noMatchingItems,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  color: cs.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
+                        itemCount: visibleEntries.length,
+                        itemBuilder: (ctx, pos) {
+                          final entry = visibleEntries[pos];
+                          final count = adhkarState.countFor(entry.id);
+                          final completed = count >= entry.targetCount;
+                          final isFav =
+                              adhkarState.favoriteIds.contains(entry.id);
+                          final catLabel =
+                              _categoryLabel(entry.category, listStrings);
+
+                          return FeatureIndexTile(
+                            indexNumber: pos + 1,
+                            title: entry.titleFor(listLang),
+                            subtitleMeta: '$catLabel · ${entry.reference}',
+                            trailingLabel:
+                                '${isFav ? "★ " : ""}$count/${entry.targetCount}',
+                            isHighlighted: completed,
+                            cardBg: cardBg,
+                            cardBorder: cardBorder,
+                            accentColor: accentColor,
+                            onTap: () {
+                              Navigator.of(ctx).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => FocusedDetailPage(
+                                    initialIndex: pos,
+                                    itemCount: visibleEntries.length,
+                                    settingsScope: SettingsScope.all,
+                                    titleBuilder: (idx, _, hLang) =>
+                                        visibleEntries[idx].titleFor(hLang),
+                                    itemBuilder: (_, idx, __, hLang, expLang) {
+                                      final item = visibleEntries[idx];
+                                      return _AdhkarFocusedDetailBody(
+                                        entry: item,
+                                        categoryLabel: _categoryLabel(
+                                          item.category,
+                                          AppStrings(hLang),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
                           );
                         },
-                      );
-                    },
-                  ),
+                      ),
           ),
         ],
       ),

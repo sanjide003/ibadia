@@ -209,6 +209,48 @@
           "audioPath": "assets/audio/ibadah/niyyah_isha_mamoom.mp3"
         }
       ]
+    },
+    {
+      "id": "jumuah",
+      "titleEn": "Jumu'ah (Friday Prayer)",
+      "titleMl": "ജുമുഅ നിസ്കാരം",
+      "titleAr": "صلاة الجمعة",
+      "rakaat": 2,
+      "variants": [
+        {
+          "role": "mamoom",
+          "labelEn": "With Imam (Ma'moom)",
+          "labelMl": "ഇമാമിനോടൊപ്പം (മഅ്മൂം)",
+          "labelAr": "مع الإمام",
+          "arabic": "أُصَلِّي فَرْضَ الْجُمُعَةِ رَكْعَتَيْنِ مُتَوَجِّهًا إِلَى الْقِبْلَةِ أَدَاءً لِلَّهِ تَعَالَى مَعَ الْإِمَامِ",
+          "transliterationMl": "ഉസ്വല്ലീ ഫർളൽ ജുമുഅതി റക്അതൈനി മുതവജ്ജിഹൻ ഇലൽ ഖിബ്‌ലതി അദാഅൻ ലില്ലാഹി തആലാ മഅൽ ഇമാം.",
+          "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഖിബ്‌ലയിലേക്ക് തിരിഞ്ഞ് ഇമാമിനോടൊപ്പം ജുമുഅ ഫർള് രണ്ട് റക്അത്ത് അദാആയി ഞാൻ നിസ്കരിക്കുന്നു.",
+          "meaningEn": "I intend to pray the two obligatory Fard raka'at of Jumu'ah facing the Qiblah with the Imam for Allah the Exalted.",
+          "audioPath": ""
+        },
+        {
+          "role": "imam",
+          "labelEn": "Imam (Leading Jumu'ah)",
+          "labelMl": "ഇമാം (നിസ്കാരം നയിക്കുമ്പോൾ)",
+          "labelAr": "إماماً",
+          "arabic": "أُصَلِّي فَرْضَ الْجُمُعَةِ رَكْعَتَيْنِ مُتَوَجِّهًا إِلَى الْقِبْلَةِ أَدَاءً إِمَامًا لِلَّهِ تَعَالَى",
+          "transliterationMl": "ഉസ്വല്ലീ ഫർളൽ ജുമുഅതി റക്അതൈനി മുതവജ്ജിഹൻ ഇലൽ ഖിബ്‌ലതി അദാഅൻ ഇമാമൻ ലില്ലാഹി തആലാ.",
+          "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഖിബ്‌ലയിലേക്ക് തിരിഞ്ഞ് ഇമാമായി ജുമുഅ ഫർള് രണ്ട് റക്അത്ത് അദാആയി ഞാൻ നിസ്കരിക്കുന്നു.",
+          "meaningEn": "I intend to pray the two obligatory Fard raka'at of Jumu'ah as the Imam facing the Qiblah for Allah.",
+          "audioPath": ""
+        },
+        {
+          "role": "munfarid",
+          "labelEn": "Note (Requires Jama'ah)",
+          "labelMl": "ശ്രദ്ധിക്കുക (ജമാഅത്ത് നിർബന്ധം)",
+          "labelAr": "جماعة",
+          "arabic": "أُصَلِّي فَرْضَ الْجُمُعَةِ رَكْعَتَيْنِ مُتَوَجِّهًا إِلَى الْقِبْلَةِ أَدَاءً لِلَّهِ تَعَالَى مَعَ الْإِمَامِ",
+          "transliterationMl": "ഉസ്വല്ലീ ഫർളൽ ജുമുഅതി റക്അതൈനി മുതവജ്ജിഹൻ ഇലൽ ഖിബ്‌ലതി അദാഅൻ ലില്ലാഹി തആലാ മഅൽ ഇമാം.",
+          "meaningMl": "ജുമുഅ നിസ്കാരം ഒറ്റയ്ക്ക് നിസ്കരിക്കാവുന്നതല്ല; ഇമാമിനോടൊപ്പം ജമാഅത്തായാണ് നിസ്കരിക്കേണ്ടത്. ജുമുഅ നഷ്ടപ്പെട്ടാൽ ളുഹർ 4 റക്അത്ത് നിസ്കരിക്കണം.",
+          "meaningEn": "Jumu'ah cannot be prayed individually — it requires congregation (Jama'ah) with an Imam. If missed, pray 4 raka'at Dhuhr instead.",
+          "audioPath": ""
+        }
+      ]
     }
   ],
   "sunnahPrayers": [
@@ -354,6 +396,104 @@
       "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഖിബ്‌ലയിലേക്ക് തിരിഞ്ഞ് ചന്ദ്രഗ്രഹണ സുന്നത്ത് രണ്ട് റക്അത്ത് ഞാൻ നിസ്കരിക്കുന്നു.",
       "meaningEn": "I intend to pray two raka'at of Lunar Eclipse Sunnah facing the Qiblah for Allah.",
       "audioPath": "assets/audio/ibadah/niyyah_khusuf.mp3"
+    }
+  ],
+  "otherNiyyahs": [
+    {
+      "id": "mayyith_salah",
+      "titleEn": "Mayyith Salah (Funeral Prayer)",
+      "titleMl": "മയ്യിത്ത് നിസ്കാരത്തിന്റെ നിയ്യത്ത്",
+      "titleAr": "صلاة الجنازة",
+      "noteEn": "Say 4 Takbirs standing without Ruku or Sujood. For a female deceased, هَٰذِهِ الْمَيِّتَةِ may also be used.",
+      "noteMl": "റുകൂഉം സുജൂദും ഇല്ലാതെ നിന്ന് നാല് തക്ബീറുകളായി നിസ്കരിക്കുക. സ്ത്രീയാണെങ്കിൽ هَٰذِهِ الْمَيِّتَةِ എന്നും ഉപയോഗിക്കാം.",
+      "arabic": "أُصَلِّي الْفَرْضَ عَلَى هَٰذَا الْمَيِّتِ أَرْبَعَ تَكْبِيرَاتٍ مُتَوَجِّهًا إِلَى الْقِبْلَةِ أَدَاءً لِلَّهِ تَعَالَى",
+      "transliterationMl": "ഉസ്വല്ലിൽ ഫർള അലാ ഹാദൽ മയ്യിതി അർബഅ തക്ബീറാതിൻ മുതവജ്ജിഹൻ ഇലൽ ഖിബ്‌ലതി അദാഅൻ ലില്ലാഹി തആലാ.",
+      "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഖിബ്‌ലയിലേക്ക് തിരിഞ്ഞ് ഈ മയ്യിത്തിന്മേൽ നാല് തക്ബീറുകളായി ഫർള് കിഫായത്തായ മയ്യിത്ത് നിസ്കാരം ഞാൻ നിസ്കരിക്കുന്നു.",
+      "meaningEn": "I intend to pray the obligatory funeral prayer of four Takbirs over this deceased facing the Qiblah for Allah the Exalted.",
+      "audioPath": ""
+    },
+    {
+      "id": "fasting_ramadan",
+      "titleEn": "Fasting in Ramadan (Sawm)",
+      "titleMl": "നോമ്പിന്റെ നിയ്യത്ത് (റമളാൻ)",
+      "titleAr": "نية الصوم",
+      "noteEn": "Hold this intention in the heart every night before Fajr for the next day's obligatory Ramadan fast.",
+      "noteMl": "റമളാനിലെ ഓരോ ദിവസത്തെയും ഫർള് നോമ്പിന് രാത്രി ഫജ്‌റിന് മുമ്പായി മനസ്സിൽ നിയ്യത്ത് കരുതേണ്ടതാണ്.",
+      "arabic": "نَوَيْتُ صَوْمَ غَدٍ عَنْ أَدَاءِ فَرْضِ رَمَضَانَ هَٰذِهِ السَّنَةِ لِلَّهِ تَعَالَى",
+      "transliterationMl": "നവയ്തു സ്വൗമ ഗദിൻ അൻ അദാഇ ഫർളി റമളാന ഹാദിഹിസ്സനതി ലില്ലാഹി തആലാ.",
+      "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഈ വർഷത്തെ റമളാനിലെ നാളത്തെ ഫർള് നോമ്പ് അദാആയി നോൽക്കാൻ ഞാൻ കരുതി.",
+      "meaningEn": "I intend to fast tomorrow in fulfillment of the obligatory fast of Ramadan of this year for Allah the Exalted.",
+      "audioPath": ""
+    },
+    {
+      "id": "itikaf",
+      "titleEn": "I'tikaf (Mosque Retreat)",
+      "titleMl": "ഇഅ്തികാഫിന്റെ നിയ്യത്ത്",
+      "titleAr": "نية الإعتكاف",
+      "noteEn": "Make this intention upon entering and staying in a Masjid for worship.",
+      "noteMl": "പള്ളിയിൽ പ്രവേശിക്കുമ്പോഴും ഇഅ്തികാഫ് ഇരിക്കുമ്പോഴും ഈ നിയ്യത്ത് കരുതുക.",
+      "arabic": "نَوَيْتُ الْإِعْتِكَافَ فِي هَٰذَا الْمَسْجِدِ لِلَّهِ تَعَالَى",
+      "transliterationMl": "നവയ്തുൽ ഇഅ്തികാഫ ഫീ ഹാദൽ മസ്ജിദി ലില്ലാഹി തആലാ.",
+      "meaningMl": "അല്ലാഹു തആലായ്ക്ക് വേണ്ടി ഈ പള്ളിയിൽ ഇഅ്തികാഫ് ഇരിക്കാൻ ഞാൻ കരുതി.",
+      "meaningEn": "I intend to observe I'tikaf in this Masjid for Allah the Exalted.",
+      "audioPath": ""
+    },
+    {
+      "id": "wudu",
+      "titleEn": "Wudu (Ablution)",
+      "titleMl": "വുളൂഇന്റെ നിയ്യത്ത്",
+      "titleAr": "نية الوضوء",
+      "noteEn": "Intend any one of the options below in your heart while washing the face.",
+      "noteMl": "ഇവയിലേതെങ്കിലുമാണ് മുഖം കഴുകലോടു കൂടെ കരുതുക.",
+      "arabic": "نَوَيْتُ رَفْعَ الْحَدَثِ الْأَصْغَرِ فَرْضًا لِلَّهِ تَعَالَى",
+      "transliterationMl": "നവയ്തു റഫ്അൽ ഹദസിൽ അസ്വ്‌ഗരി ഫർളൻ ലില്ലാഹി തആലാ.",
+      "meaningMl": "ചെറിയ അശുദ്ധിയെ ഉയർത്താനായി വുളൂഅ് എന്ന ഫർളിനെ ഞാൻ കരുതി.",
+      "meaningEn": "I intend to lift minor ritual impurity (Wudu) as an obligation for Allah the Exalted.",
+      "pointsMl": [
+        "1) വുളൂഅ് എന്ന ഫർളിനെ ഞാൻ വീട്ടുന്നു.",
+        "2) ചെറിയ അശുദ്ധിയെ ഞാൻ ഉയർത്തുന്നു.",
+        "3) നിസ്കാരത്തെ ഞാൻ ഹലാലാക്കുന്നു."
+      ],
+      "pointsEn": [
+        "1) I fulfill the Fard act of Wudu.",
+        "2) I lift minor ritual impurity.",
+        "3) I make Salah permissible."
+      ],
+      "audioPath": ""
+    },
+    {
+      "id": "ghusl",
+      "titleEn": "Obligatory Bath (Fard Ghusl)",
+      "titleMl": "കുളിയുടെ നിയ്യത്ത് (നിർബന്ധ കുളി)",
+      "titleAr": "نية الغسل الواجب",
+      "noteEn": "Hold this intention in the heart at the beginning when pouring water over the body in obligatory Ghusl.",
+      "noteMl": "നിർബന്ധമായ കുളിയിൽ ശരീരത്തിൽ വെള്ളം ഒഴിക്കുന്നതിന്റെ ആദ്യത്തിൽ മനസ്സിൽ കരുതുക.",
+      "arabic": "نَوَيْتُ رَفْعَ الْحَدَثِ الْأَكْبَرِ فَرْضًا لِلَّهِ تَعَالَى",
+      "transliterationMl": "നവയ്തു റഫ്അൽ ഹദസിൽ അക്ബരി ഫർളൻ ലില്ലാഹി തആലാ.",
+      "meaningMl": "വലിയ അശുദ്ധിയെ ഉയർത്താനായി ഫർളായ കുളിയെ ഞാൻ കരുതി.",
+      "meaningEn": "I intend to remove major ritual impurity (obligatory Ghusl) for Allah the Exalted.",
+      "pointsMl": [
+        "1) കുളി എന്ന ഫർളിനെ ഞാൻ വീട്ടുന്നു.",
+        "2) വലിയ അശുദ്ധിയെ ഞാൻ ഉയർത്തുന്നു."
+      ],
+      "pointsEn": [
+        "1) I fulfill the obligation of Ghusl.",
+        "2) I lift major ritual impurity."
+      ],
+      "audioPath": ""
+    },
+    {
+      "id": "tayammum",
+      "titleEn": "Tayammum (Dry Ablution)",
+      "titleMl": "തയമ്മുമിന്റെ നിയ്യത്ത്",
+      "titleAr": "نية التيمم",
+      "noteEn": "Intend while transferring clean earth/dust to the face in Tayammum.",
+      "noteMl": "മുഖത്തേക്ക് മണ്ണ് തടവുന്നതിനോടൊപ്പം മനസ്സിൽ കരുതുക.",
+      "arabic": "نَوَيْتُ التَّيَمُّمَ لِاسْتِبَاحَةِ فَرْضِ الصَّلَاةِ لِلَّهِ تَعَالَى",
+      "transliterationMl": "നവയ്തുത്തയമ്മുമ ലിസ്തിബാഹതി ഫർളിസ്സ്വലാതി ലില്ലാഹി തആലാ.",
+      "meaningMl": "ഫർള് നിസ്കാരത്തെ ഹലാലാക്കാൻ വേണ്ടി ഞാൻ തയമ്മും ചെയ്യുന്നു.",
+      "meaningEn": "I perform Tayammum to make obligatory Salah permissible for Allah the Exalted.",
+      "audioPath": ""
     }
   ]
 }

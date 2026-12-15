@@ -13,6 +13,7 @@ import { ArabiMalayalamView } from '@/components/features/ArabiMalayalamView';
 import { AsmaulHusnaView } from '@/components/features/AsmaulHusnaView';
 import { ExportView } from '@/components/features/ExportView';
 import { HijriCalendarView } from '@/components/features/HijriCalendarView';
+import { NiyyahView } from '@/components/features/NiyyahView';
 import { PrayerTimesView } from '@/components/features/PrayerTimesView';
 import { TajweedGuideView } from '@/components/features/TajweedGuideView';
 import { TasbihView } from '@/components/features/TasbihView';
@@ -121,6 +122,8 @@ export function IbadiaShell() {
         return t.arabiMalayalamTitle;
       case 'whiteboard':
         return t.whiteboardTitle;
+      case 'niyyah':
+        return t.actionNiyyah;
     }
   };
 
@@ -222,6 +225,11 @@ export function IbadiaShell() {
         {activeTab === 'home' && homeFeatureView === 'whiteboard' && (
           <div className="pt-3">
             <WhiteboardView />
+          </div>
+        )}
+        {activeTab === 'home' && homeFeatureView === 'niyyah' && (
+          <div className="pt-3">
+            <NiyyahView />
           </div>
         )}
 

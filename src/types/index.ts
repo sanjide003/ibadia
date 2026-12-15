@@ -23,6 +23,7 @@ export type HomeFeatureView =
   | 'names99'
   | 'export'
   | 'tajweed'
+  | 'niyyah'
   | 'arabiMalayalam'
   | 'whiteboard';
 
@@ -147,9 +148,26 @@ export interface CalendarDayEntry {
   holidays: string[];
 }
 
+export type AdhkarKind = 'dhikr' | 'dua';
+
+export type AdhkarCategory =
+  | 'morning'
+  | 'evening'
+  | 'after_salah'
+  | 'inside_salah'
+  | 'adhan_iqamah'
+  | 'general_daily'
+  | 'after_five_prayers'
+  | 'after_adhan'
+  | 'after_wudu'
+  | 'tarawih'
+  | 'sunnah_prayers'
+  | 'daily_duas';
+
 export interface AdhkarEntry {
   id: string;
-  category: 'morning' | 'evening' | 'after_salah' | 'daily_duas';
+  kind: AdhkarKind;
+  category: AdhkarCategory;
   titleEn: string;
   titleMl: string;
   arabic: string;
@@ -188,6 +206,7 @@ export type RecentActivityType =
   | 'counter'
   | 'asmaulHusna'
   | 'tajweed'
+  | 'niyyah'
   | 'autoSilent'
   | 'bookmark'
   | 'exportPdf'

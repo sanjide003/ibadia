@@ -103,6 +103,8 @@ class SunnahNiyyahItem {
   final String meaningMl;
   final String meaningEn;
   final String audioPath;
+  final List<String> pointsMl;
+  final List<String> pointsEn;
 
   const SunnahNiyyahItem({
     required this.id,
@@ -116,6 +118,8 @@ class SunnahNiyyahItem {
     required this.meaningMl,
     required this.meaningEn,
     required this.audioPath,
+    this.pointsMl = const [],
+    this.pointsEn = const [],
   });
 
   String titleFor(String lang) {
@@ -128,6 +132,9 @@ class SunnahNiyyahItem {
 
   String meaningFor(String lang) =>
       lang == 'ml' ? meaningMl : (meaningEn.isNotEmpty ? meaningEn : meaningMl);
+
+  List<String> pointsFor(String lang) =>
+      lang == 'ml' ? pointsMl : (pointsEn.isNotEmpty ? pointsEn : pointsMl);
 
   factory SunnahNiyyahItem.fromJson(Map<String, dynamic> json) =>
       SunnahNiyyahItem(
@@ -142,16 +149,24 @@ class SunnahNiyyahItem {
         meaningMl: (json['meaningMl'] ?? '').toString(),
         meaningEn: (json['meaningEn'] ?? '').toString(),
         audioPath: (json['audioPath'] ?? '').toString(),
+        pointsMl: (json['pointsMl'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        pointsEn: (json['pointsEn'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
       );
 }
 
 class NiyyahBundle {
   final List<FardNiyyahPrayer> fardPrayers;
   final List<SunnahNiyyahItem> sunnahPrayers;
+  final List<SunnahNiyyahItem> otherNiyyahs;
 
   const NiyyahBundle({
     required this.fardPrayers,
     required this.sunnahPrayers,
+    this.otherNiyyahs = const [],
   });
 
   factory NiyyahBundle.fromJson(Map<String, dynamic> json) {
@@ -161,6 +176,10 @@ class NiyyahBundle {
           .map(FardNiyyahPrayer.fromJson)
           .toList(),
       sunnahPrayers: (json['sunnahPrayers'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SunnahNiyyahItem.fromJson)
+          .toList(),
+      otherNiyyahs: (json['otherNiyyahs'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(SunnahNiyyahItem.fromJson)
           .toList(),
