@@ -353,7 +353,12 @@ export function ArabiMalayalamView() {
     const ml = (malayalamPreview || malayalamInput).trim();
     if (!am) return null;
 
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
+    if (typeof document !== 'undefined' && document.fonts) {
+      try {
+        await document.fonts.load('700 54px "IbadiaArabiMalayalam"');
+      } catch {
+        // Ignore font load errors
+      }
       await document.fonts.ready;
     }
 
@@ -402,7 +407,7 @@ export function ArabiMalayalamView() {
     const computedAmiri = getComputedStyle(document.documentElement)
       .getPropertyValue('--font-amiri')
       .trim();
-    const amFont = `700 54px ${computedScheherazade || '"Scheherazade New"'}, ${computedNaskh || '"Noto Naskh Arabic"'}, ${computedAmiri || '"Amiri"'}, serif`;
+    const amFont = `700 54px "IbadiaArabiMalayalam", ${computedScheherazade || '"Scheherazade New"'}, ${computedNaskh || '"Noto Naskh Arabic"'}, ${computedAmiri || '"Amiri"'}, serif`;
     const mlFont = '500 30px "Noto Sans Malayalam", system-ui, sans-serif';
 
     const amLines = wrapLines(am, amFont, maxW);

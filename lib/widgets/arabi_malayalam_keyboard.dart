@@ -44,13 +44,14 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
     Color color, {
     FontWeight weight = FontWeight.w700,
   }) {
-    return GoogleFonts.scheherazadeNew(
+    return TextStyle(
+      fontFamily: 'IbadiaArabiMalayalam',
       fontSize: fontSize,
       fontWeight: weight,
       height: 1.38,
       color: color,
-    ).copyWith(
       fontFamilyFallback: const [
+        'Scheherazade New',
         'Noto Naskh Arabic',
         'Amiri',
         'Noto Sans Arabic',

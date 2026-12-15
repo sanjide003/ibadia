@@ -141,13 +141,14 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
     FontWeight weight = FontWeight.w700,
     double height = 1.82,
   }) {
-    return GoogleFonts.scheherazadeNew(
+    return TextStyle(
+      fontFamily: 'IbadiaArabiMalayalam',
       fontSize: fontSize,
       fontWeight: weight,
       height: height,
       color: color,
-    ).copyWith(
       fontFamilyFallback: const [
+        'Scheherazade New',
         'Noto Naskh Arabic',
         'Amiri',
         'Noto Sans Arabic',

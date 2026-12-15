@@ -294,6 +294,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   int _lineIdCounter = 0;
   String? _currentSavedNoteId;
   String? _currentSavedNoteTitle;
+  late bool _showGallery;
+  List<SavedWhiteboardNote> _galleryNotes = const [];
+  bool _isLoadingGallery = false;
 
   @override
   void initState() {
@@ -302,6 +305,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     _mode = _inkBridge.isRecognitionSupported
         ? _WhiteboardMode.handwriteToText
         : _WhiteboardMode.freehandDraw;
+    final initialSeed = (widget.initialText ?? '').trim();
+    _showGallery = initialSeed.isEmpty;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final initialBoardLang =
@@ -318,6 +323,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           joinWithSpace: false,
         );
       }
+      unawaited(_refreshGalleryNotes());
     });
   }
 
@@ -575,6 +581,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       }
       _currentSavedNoteId = note.id;
       _currentSavedNoteTitle = note.title;
+      _showGallery = false;
     });
 
     showTopForegroundNotice(
@@ -699,247 +706,345 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     return '${dt.year}-$mm-$dd $hh:$min';
   }
 
-  Future<void> _openSavedNotesSheet(AppStrings t) async {
-    var notes = await WhiteboardStorageService.loadNotes();
+  Future<void> _refreshGalleryNotes() async {
+    if (mounted) {
+      setState(() => _isLoadingGallery = true);
+    }
+    final notes = await WhiteboardStorageService.loadNotes();
     if (!mounted) return;
+    setState(() {
+      _galleryNotes = notes;
+      _isLoadingGallery = false;
+    });
+  }
 
-    await showModalBottomSheet<void>(
+  void _openNewBoard() {
+    _autoConvertTimer?.cancel();
+    _bumpState(() {
+      _lines = const [];
+      _strokes = const [];
+      _pendingHandwriting = const [];
+      _activeStroke = null;
+      _activePendingStroke = null;
+      _lastCandidates = const [];
+      _lastConversionTarget = null;
+      _undoStack.clear();
+      _redoStack.clear();
+      _appendLineIndex = 0;
+      _selectedLineIndex = null;
+      _cursorClusterIndex = 0;
+      _darkBoard = false;
+      _showGrid = true;
+      _inkColor = _lightBoardColors.first;
+      _language = WhiteboardLanguage.arabiMalayalam;
+      _floatingKbMinimized = false;
+      _showHarakatPad = false;
+      _currentSavedNoteId = null;
+      _currentSavedNoteTitle = null;
+      _showGallery = false;
+    });
+  }
+
+  void _returnToGallery() {
+    _autoConvertTimer?.cancel();
+    _bumpState(() {
+      _showGallery = true;
+    });
+    unawaited(_refreshGalleryNotes());
+  }
+
+  Future<void> _promptRenameGalleryNote(
+    SavedWhiteboardNote note,
+    AppStrings t,
+  ) async {
+    final rCtrl = TextEditingController(text: note.title);
+    final newTitle = await showDialog<String>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final cs = Theme.of(ctx).colorScheme;
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.65,
-            minChildSize: 0.4,
-            maxChildSize: 0.9,
-            builder: (_, scrollCtrl) => Column(
+      builder: (dCtx) => AlertDialog(
+        title: Text(t.whiteboardRenameLabel),
+        content: TextField(
+          controller: rCtrl,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.pop(dCtx, rCtrl.text),
+          decoration: InputDecoration(
+            labelText: t.whiteboardNoteNameLabel,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx),
+            child: Text(t.closeLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dCtx, rCtrl.text),
+            child: Text(t.done),
+          ),
+        ],
+      ),
+    );
+    rCtrl.dispose();
+    if (newTitle == null || newTitle.trim().isEmpty) return;
+    final updatedList = await WhiteboardStorageService.renameNote(
+      id: note.id,
+      newTitle: newTitle,
+    );
+    if (!mounted) return;
+    setState(() {
+      _galleryNotes = updatedList;
+      if (_currentSavedNoteId == note.id) {
+        _currentSavedNoteTitle = newTitle.trim();
+      }
+    });
+  }
+
+  Future<void> _deleteGalleryNote(
+    SavedWhiteboardNote note,
+    AppStrings t,
+  ) async {
+    final updatedList = await WhiteboardStorageService.deleteNote(note.id);
+    if (!mounted) return;
+    setState(() {
+      _galleryNotes = updatedList;
+      if (_currentSavedNoteId == note.id) {
+        _currentSavedNoteId = null;
+        _currentSavedNoteTitle = null;
+      }
+    });
+    showTopForegroundNotice(
+      context,
+      message: t.whiteboardDeletedSuccess,
+      textDirection: t.textDirection,
+      icon: Icons.delete_rounded,
+    );
+  }
+
+  Widget _buildGalleryView(
+    AppStrings t,
+    ColorScheme cs,
+    bool isDarkUi,
+  ) {
+    final Color pageBg =
+        isDarkUi ? const Color(0xFF0A0D0C) : const Color(0xFFF7FAF8);
+    final Color cardBg =
+        isDarkUi ? const Color(0xFF141A17) : Colors.white;
+    final Color cardBorder = cs.outlineVariant.withValues(alpha: 0.52);
+
+    return Container(
+      color: pageBg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                  child: Row(
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.folder_open_rounded, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          t.whiteboardSavedNotesLabel,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      Text(
+                        t.whiteboardGallerySubtitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurfaceVariant,
                         ),
-                      ),
-                      IconButton(
-                        tooltip: t.closeLabel,
-                        onPressed: () => Navigator.pop(sheetCtx),
-                        icon: const Icon(Icons.close_rounded),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1),
-                Expanded(
-                  child: notes.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              t.whiteboardNoSavedNotes,
+                if (_isLoadingGallery)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 255,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 14,
+                childAspectRatio: 0.84,
+              ),
+              itemCount: 1 + _galleryNotes.length,
+              itemBuilder: (ctx, index) {
+                if (index == 0) {
+                  return Material(
+                    color: cs.primaryContainer.withValues(
+                      alpha: isDarkUi ? 0.20 : 0.34,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: cs.primary.withValues(alpha: 0.55),
+                        width: 1.6,
+                      ),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: _openNewBoard,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: cs.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 30,
+                                color: cs.onPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              t.whiteboardNewBoardLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 13.5,
-                                color: cs.onSurfaceVariant,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final note = _galleryNotes[index - 1];
+                final lang = WhiteboardStorageService.parseLanguage(
+                  note.activeLanguage,
+                );
+                return Material(
+                  color: cardBg,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: cardBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => _hydrateFromSavedNote(note, t),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(11),
+                              child: CustomPaint(
+                                painter: _SavedNoteThumbnailPainter(
+                                  note: note,
+                                  textStyleResolver: (l, sz, col, bold) =>
+                                      _textStyleFor(
+                                    l,
+                                    sz,
+                                    col,
+                                    isBold: bold,
+                                  ),
+                                ),
+                                child: const SizedBox.expand(),
                               ),
                             ),
                           ),
-                        )
-                      : ListView.separated(
-                          controller: scrollCtrl,
-                          padding: const EdgeInsets.all(12),
-                          itemCount: notes.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (_, idx) {
-                            final note = notes[idx];
-                            final lang = WhiteboardStorageService.parseLanguage(
-                              note.activeLanguage,
-                            );
-                            final preview = note.previewText;
-                            final isCurrent = note.id == _currentSavedNoteId;
-                            return Material(
-                              color: isCurrent
-                                  ? cs.primaryContainer.withValues(alpha: 0.35)
-                                  : cs.surfaceContainerLow,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(
-                                  color: isCurrent
-                                      ? cs.primary.withValues(alpha: 0.5)
-                                      : cs.outlineVariant.withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  Navigator.pop(sheetCtx);
-                                  _hydrateFromSavedNote(note, t);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    14,
-                                    10,
-                                    6,
-                                    10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              note.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '${lang.nativeLabel} · ${_formatSavedTimestamp(note.updatedAtMs)}',
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: cs.onSurfaceVariant,
-                                              ),
-                                            ),
-                                            if (preview.isNotEmpty) ...[
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                preview,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textDirection: lang.isRtl
-                                                    ? TextDirection.rtl
-                                                    : TextDirection.ltr,
-                                                style: _textStyleFor(
-                                                  lang,
-                                                  13.5,
-                                                  cs.onSurface,
-                                                  isBold: false,
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: t.whiteboardRenameLabel,
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 20,
-                                        ),
-                                        onPressed: () async {
-                                          final rCtrl = TextEditingController(
-                                            text: note.title,
-                                          );
-                                          final newTitle =
-                                              await showDialog<String>(
-                                            context: ctx,
-                                            builder: (dCtx) => AlertDialog(
-                                              title: Text(t.whiteboardRenameLabel),
-                                              content: TextField(
-                                                controller: rCtrl,
-                                                autofocus: true,
-                                                decoration: InputDecoration(
-                                                  labelText:
-                                                      t.whiteboardNoteNameLabel,
-                                                ),
-                                              ),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(dCtx),
-                                                  child: Text(t.closeLabel),
-                                                ),
-                                                FilledButton(
-                                                  onPressed: () => Navigator.pop(
-                                                    dCtx,
-                                                    rCtrl.text,
-                                                  ),
-                                                  child: Text(t.done),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                          rCtrl.dispose();
-                                          if (newTitle == null ||
-                                              newTitle.trim().isEmpty) {
-                                            return;
-                                          }
-                                          final updatedList =
-                                              await WhiteboardStorageService
-                                                  .renameNote(
-                                            id: note.id,
-                                            newTitle: newTitle,
-                                          );
-                                          if (!mounted) return;
-                                          if (_currentSavedNoteId == note.id) {
-                                            setState(() {
-                                              _currentSavedNoteTitle =
-                                                  newTitle.trim();
-                                            });
-                                          }
-                                          setSheetState(() {
-                                            notes = updatedList;
-                                          });
-                                        },
-                                      ),
-                                      IconButton(
-                                        tooltip: t.whiteboardDeleteLabel,
-                                        icon: Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 20,
-                                          color: cs.error,
-                                        ),
-                                        onPressed: () async {
-                                          final updatedList =
-                                              await WhiteboardStorageService
-                                                  .deleteNote(note.id);
-                                          if (!mounted) return;
-                                          if (_currentSavedNoteId == note.id) {
-                                            setState(() {
-                                              _currentSavedNoteId = null;
-                                              _currentSavedNoteTitle = null;
-                                            });
-                                          }
-                                          setSheetState(() {
-                                            notes = updatedList;
-                                          });
-                                          showTopForegroundNotice(
-                                            context,
-                                            message: t.whiteboardDeletedSuccess,
-                                            textDirection: t.textDirection,
-                                            icon: Icons.delete_rounded,
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
                         ),
-                ),
-              ],
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      note.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${lang.nativeLabel} · ${_formatSavedTimestamp(note.updatedAtMs)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: t.whiteboardRenameLabel,
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 17,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                onPressed: () => unawaited(
+                                  _promptRenameGalleryNote(note, t),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: t.whiteboardDeleteLabel,
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 17,
+                                  color: cs.error,
+                                ),
+                                onPressed: () => unawaited(
+                                  _deleteGalleryNote(note, t),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -2767,14 +2872,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         );
       case WhiteboardLanguage.arabiMalayalam:
-        return GoogleFonts.scheherazadeNew(
+        return TextStyle(
+          fontFamily: 'IbadiaArabiMalayalam',
           fontSize: fontSize,
           fontWeight: weight,
           height: 1.82,
           color: color,
           decoration: TextDecoration.none,
-        ).copyWith(
           fontFamilyFallback: const [
+            'Scheherazade New',
             'Noto Naskh Arabic',
             'Amiri',
             'Noto Sans Arabic',
@@ -3305,12 +3411,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     required bool isBoldActive,
     required TextAlign currentAlign,
   }) {
-    if (!tvModeEnabled) {
-      // Mobile View Line 1: Clean Emerald Header (Back, Title, Undo, Clear, PNG, TV)
+    if (_showGallery) {
       return AppBar(
         centerTitle: false,
         titleSpacing: 4,
-        toolbarHeight: 52,
+        toolbarHeight: tvModeEnabled ? kToolbarHeight : 52,
         backgroundColor: headerBg,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
@@ -3324,6 +3429,56 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         ),
         title: Text(
           t.actionWhiteboard,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+            color: Colors.white,
+          ),
+        ),
+        actions: [
+          if (tvModeEnabled)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              child: _HeaderActionChip(
+                icon: Icons.close_fullscreen_rounded,
+                label: t.tvModeExitLabel,
+                selected: true,
+                selectedBg: const Color(0xFFB91C1C),
+                selectedFg: Colors.white,
+                onTap: () => unawaited(
+                  toggleTvMode(context, ref, forceValue: false),
+                ),
+              ),
+            )
+          else ...[
+            const TvModeActionButton(compact: true),
+            const SizedBox(width: 6),
+          ],
+        ],
+      );
+    }
+
+    if (!tvModeEnabled) {
+      // Mobile View Line 1: Clean Emerald Header (Back to gallery, Title, Undo, Clear, PNG, TV)
+      return AppBar(
+        centerTitle: false,
+        titleSpacing: 4,
+        toolbarHeight: 52,
+        backgroundColor: headerBg,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: t.backToHome,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: _returnToGallery,
+        ),
+        title: Text(
+          _currentSavedNoteTitle ?? t.actionWhiteboard,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -3377,7 +3532,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       leading: IconButton(
         tooltip: t.backToHome,
         icon: const Icon(Icons.arrow_back_rounded),
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: _returnToGallery,
       ),
       title: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -3602,13 +3757,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               onTap: () => unawaited(_openSaveNoteDialog(t)),
             ),
             const SizedBox(width: 4),
-            _HeaderActionChip(
-              icon: Icons.folder_open_rounded,
-              label: t.whiteboardSavedNotesLabel,
-              selected: false,
-              onTap: () => unawaited(_openSavedNotesSheet(t)),
-            ),
-            const SizedBox(width: 4),
             _buildPngPopupButton(t),
             const SizedBox(width: 5),
             _HeaderActionChip(
@@ -3670,14 +3818,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                   selected: false,
                   accent: cs.primary,
                   onTap: () => unawaited(_openSaveNoteDialog(t)),
-                ),
-                const SizedBox(width: 4),
-                _MobileBarChip(
-                  icon: Icons.folder_open_rounded,
-                  label: t.whiteboardSavedNotesLabel,
-                  selected: false,
-                  accent: cs.primary,
-                  onTap: () => unawaited(_openSavedNotesSheet(t)),
                 ),
                 Container(
                   width: 1,
@@ -4204,23 +4344,32 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     return Directionality(
       textDirection: t.textDirection,
       child: NoTextScaling(
-        child: Scaffold(
-          backgroundColor: boardBg,
-          appBar: _buildAppBar(
-            t: t,
-            headerBg: headerBg,
-            tvModeEnabled: tvModeEnabled,
-            penToolbarOpen: penToolbarOpen,
-            supportsRecognition: supportsRecognition,
-            isNumberedActive: isNumberedActive,
-            isBulletActive: isBulletActive,
-            isBoldActive: isBoldActive,
-            currentAlign: currentAlign,
-          ),
-          body: SafeArea(
-            top: false,
-            child: Column(
-              children: [
+        child: PopScope(
+          canPop: _showGallery,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !_showGallery) {
+              _returnToGallery();
+            }
+          },
+          child: Scaffold(
+            backgroundColor: boardBg,
+            appBar: _buildAppBar(
+              t: t,
+              headerBg: headerBg,
+              tvModeEnabled: tvModeEnabled,
+              penToolbarOpen: penToolbarOpen,
+              supportsRecognition: supportsRecognition,
+              isNumberedActive: isNumberedActive,
+              isBulletActive: isBulletActive,
+              isBoldActive: isBoldActive,
+              currentAlign: currentAlign,
+            ),
+            body: SafeArea(
+              top: false,
+              child: _showGallery
+                  ? _buildGalleryView(t, cs, isDarkUi)
+                  : Column(
+                      children: [
                 if (!tvModeEnabled)
                   _buildMobileLinesTwoAndThree(
                     t: t,
@@ -4701,7 +4850,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildNotebookLineVisual(
@@ -5188,4 +5338,128 @@ class _WhiteboardStrokesPainter extends CustomPainter {
         oldDelegate.pendingColor != pendingColor ||
         oldDelegate.pendingWidth != pendingWidth;
   }
+}
+
+class _SavedNoteThumbnailPainter extends CustomPainter {
+  final SavedWhiteboardNote note;
+  final TextStyle Function(
+    WhiteboardLanguage lang,
+    double fontSize,
+    Color color,
+    bool isBold,
+  ) textStyleResolver;
+
+  const _SavedNoteThumbnailPainter({
+    required this.note,
+    required this.textStyleResolver,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Color bg =
+        note.darkBoard ? const Color(0xFF0F1714) : const Color(0xFFFCFDFC);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+
+    if (note.showGrid) {
+      final gridPaint = Paint()
+        ..color = note.darkBoard
+            ? Colors.white.withValues(alpha: 0.08)
+            : const Color(0xFF047857).withValues(alpha: 0.10);
+      const double step = 14.0;
+      for (double y = step; y < size.height; y += step) {
+        for (double x = step; x < size.width; x += step) {
+          canvas.drawCircle(Offset(x, y), 0.75, gridPaint);
+        }
+      }
+    }
+
+    // Draw scaled text lines preview
+    double yCursor = 8.0;
+    int drawnLines = 0;
+    for (final line in note.lines) {
+      final hasText = line.spans.any((sp) => sp.text.trim().isNotEmpty);
+      if (!hasText) continue;
+      final lineLang = WhiteboardStorageService.parseLanguage(
+        line.primaryLanguage,
+      );
+      final align = line.textAlign == 'center'
+          ? TextAlign.center
+          : line.textAlign == 'left'
+              ? TextAlign.left
+              : line.textAlign == 'right'
+                  ? TextAlign.right
+                  : (lineLang.isRtl ? TextAlign.right : TextAlign.left);
+
+      final spanChildren = <InlineSpan>[];
+      for (final sp in line.spans) {
+        if (sp.text.isEmpty) continue;
+        final spLang = WhiteboardStorageService.parseLanguage(sp.language);
+        final scaledSz = (sp.fontSize * 0.28).clamp(8.5, 14.0);
+        spanChildren.add(
+          TextSpan(
+            text: sp.text,
+            style: textStyleResolver(
+              spLang,
+              scaledSz,
+              Color(sp.colorValue),
+              sp.isBold,
+            ).copyWith(height: 1.35),
+          ),
+        );
+      }
+
+      if (spanChildren.isEmpty) continue;
+      final tp = TextPainter(
+        text: TextSpan(children: spanChildren),
+        textDirection: lineLang.isRtl ? TextDirection.rtl : TextDirection.ltr,
+        textAlign: align,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(20.0, size.width - 16.0));
+      tp.paint(canvas, Offset(8.0, yCursor));
+      yCursor += tp.height + 2.0;
+      tp.dispose();
+      drawnLines++;
+      if (drawnLines >= 5 || yCursor >= size.height - 6.0) break;
+    }
+
+    // Draw scaled ink strokes
+    if (note.strokes.isNotEmpty) {
+      double maxX = 760.0;
+      double maxY = 440.0;
+      for (final st in note.strokes) {
+        for (final pt in st.points) {
+          if (pt.length >= 2) {
+            if (pt[0] > maxX) maxX = pt[0];
+            if (pt[1] > maxY) maxY = pt[1];
+          }
+        }
+      }
+      final double sx = size.width / maxX;
+      final double sy = size.height / maxY;
+      final double scale = math.min(sx, sy);
+
+      for (final st in note.strokes) {
+        final pts = st.points
+            .where((p) => p.length >= 2)
+            .map((p) => Offset(p[0] * scale, p[1] * scale))
+            .toList();
+        if (pts.isEmpty) continue;
+        _WhiteboardStrokesPainter.drawSmoothPath(
+          canvas,
+          pts,
+          Color(st.colorValue),
+          math.max(1.1, st.width * scale),
+        );
+      }
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SavedNoteThumbnailPainter oldDelegate) =>
+      oldDelegate.note != note;
 }

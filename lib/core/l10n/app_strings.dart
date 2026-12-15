@@ -1096,6 +1096,12 @@ class AppStrings {
       );
   String get whiteboardRenameLabel => _p('Rename', 'പേര് മാറ്റുക', 'إعادة تسمية');
   String get whiteboardDeleteLabel => _p('Delete', 'നീക്കം ചെയ്യുക', 'حذف');
+  String get whiteboardNewBoardLabel => _p('New Board', 'പുതിയ ബോർഡ്', 'لوحة جديدة');
+  String get whiteboardGallerySubtitle => _p(
+        'Tap New Board or open a saved whiteboard',
+        'പുതിയത് തുടങ്ങുക അല്ലെങ്കിൽ സേവ് ചെയ്തവയിൽ നിന്ന് തുറക്കുക',
+        'ابدأ لوحة جديدة أو افتح لوحة محفوظة',
+      );
 
   // Arabi-Malayalam Converter & Keyboard
   String get actionArabiMalayalam => _p(

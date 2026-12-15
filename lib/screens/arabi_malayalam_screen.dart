@@ -34,13 +34,14 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
   }
 
   TextStyle _arabiMalayalamPngStyle(double fontSize, Color color) {
-    return GoogleFonts.scheherazadeNew(
+    return TextStyle(
+      fontFamily: 'IbadiaArabiMalayalam',
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       height: 1.82,
       color: color,
-    ).copyWith(
       fontFamilyFallback: const [
+        'Scheherazade New',
         'Noto Naskh Arabic',
         'Amiri',
         'Noto Sans Arabic',

@@ -5,13 +5,13 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowLeft,
   Bold,
   Check,
   Copy,
   Delete,
   Download,
   Eraser,
-  FolderOpen,
   GripHorizontal,
   Keyboard,
   Loader2,
@@ -54,7 +54,6 @@ import {
 import {
   SavedWebWhiteboardNote,
   deleteSavedWhiteboardNote,
-  getWhiteboardPreviewText,
   loadSavedWhiteboards,
   nextUntitledBoardTitle,
   renameSavedWhiteboardNote,
@@ -216,13 +215,17 @@ export function WhiteboardView() {
   const [selectedClusterIdx, setSelectedClusterIdx] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Start Gallery vs Active Editor ('gallery' unless opened with Converter seed)
+  const [viewMode, setViewMode] = useState<'gallery' | 'editor'>(() =>
+    whiteboardSeedText ? 'editor' : 'gallery'
+  );
+
   // Local Saved Whiteboards (localStorage only)
   const [savedNotes, setSavedNotes] = useState<SavedWebWhiteboardNote[]>([]);
   const [currentNoteId, setCurrentNoteId] = useState<string | null>(null);
   const [currentNoteTitle, setCurrentNoteTitle] = useState<string | null>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saveTitleInput, setSaveTitleInput] = useState('');
-  const [showSavedModal, setShowSavedModal] = useState(false);
   const [renamingNoteId, setRenamingNoteId] = useState<string | null>(null);
   const [renameTitleInput, setRenameTitleInput] = useState('');
 
@@ -242,6 +245,13 @@ export function WhiteboardView() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<DrawStroke | null>(null);
   const convertHandwritingRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      setSavedNotes(loadSavedWhiteboards());
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     if (whiteboardSeedText) {
@@ -837,10 +847,36 @@ export function WhiteboardView() {
     setShowSaveModal(true);
   };
 
-  const openSavedModal = () => {
+  const handleOpenNewBoard = () => {
+    const fresh = buildInitialLines('');
+    setLanguage('arabiMalayalam');
+    setLines(fresh);
+    setActiveLineId(fresh[0].id);
+    setFontSize(34);
+    setInkColor(INK_COLORS[0]);
+    setIsBold(false);
+    setTextAlign('right');
+    setToolMode('type');
+    setStrokes([]);
+    setPendingStrokes([]);
+    setUndoStack([]);
+    setCandidates([]);
+    setLastInsertMeta(null);
+    setSelectedClusterIdx(null);
+    setShowKeyboard(false);
+    setKbMinimized(false);
+    setCurrentNoteId(null);
+    setCurrentNoteTitle(null);
+    setRenamingNoteId(null);
+    setViewMode('editor');
+  };
+
+  const handleReturnToGallery = () => {
     setSavedNotes(loadSavedWhiteboards());
     setRenamingNoteId(null);
-    setShowSavedModal(true);
+    setShowKeyboard(false);
+    setKbMinimized(false);
+    setViewMode('gallery');
   };
 
   const handleSaveBoard = (asNew: boolean) => {
@@ -887,6 +923,7 @@ export function WhiteboardView() {
     setInkColor(first.color);
     setIsBold(first.isBold);
     setTextAlign(first.align);
+    setToolMode('type');
     setStrokes(
       note.strokes.map((s) => ({
         ...s,
@@ -898,9 +935,12 @@ export function WhiteboardView() {
     setCandidates([]);
     setLastInsertMeta(null);
     setSelectedClusterIdx(null);
+    setShowKeyboard(false);
+    setKbMinimized(false);
     setCurrentNoteId(note.id);
     setCurrentNoteTitle(note.title);
-    setShowSavedModal(false);
+    setRenamingNoteId(null);
+    setViewMode('editor');
     showToast(t.whiteboardLoadedSuccess);
   };
 
@@ -942,8 +982,18 @@ export function WhiteboardView() {
 
   const handleSavePng = async () => {
     if (!hasAnyBoardText && strokes.length === 0) return;
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      await document.fonts.ready;
+    if (typeof document !== 'undefined' && document.fonts) {
+      try {
+        await Promise.all([
+          document.fonts.load('400 48px "IbadiaArabiMalayalam"'),
+          document.fonts.load('700 48px "IbadiaArabiMalayalam"'),
+        ]);
+      } catch {
+        // Ignore font-load fallback errors
+      }
+      if (document.fonts.ready) {
+        await document.fonts.ready;
+      }
     }
 
     const out = document.createElement('canvas');
@@ -972,7 +1022,7 @@ export function WhiteboardView() {
         const lineRtl = isRtlLang(line.language);
         const fontFamily =
           line.language === 'arabiMalayalam'
-            ? '"Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
+            ? '"IbadiaArabiMalayalam", "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
             : line.language === 'arabic'
             ? '"Amiri", "Noto Naskh Arabic", serif'
             : '"Noto Sans Malayalam", system-ui, sans-serif';
@@ -1014,8 +1064,264 @@ export function WhiteboardView() {
   const activeIsBold = activeLine?.isBold ?? isBold;
   const activeAlign = activeLine?.align ?? textAlign;
 
+  if (viewMode === 'gallery') {
+    return (
+      <div className="mx-auto max-w-4xl px-4 pb-28 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1">
+          <div>
+            <h2 className="text-lg font-extrabold text-[var(--text-primary)]">
+              {t.whiteboardTitle}
+            </h2>
+            <p className="text-xs font-medium text-[var(--text-muted)]">
+              {t.whiteboardGallerySubtitle}
+            </p>
+          </div>
+          {savedNotes.length > 0 && (
+            <span className="text-xs font-bold tabular-nums text-[var(--text-muted)]">
+              {savedNotes.length}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          {/* Card 0: Photoshop-style + New Creator Tile */}
+          <button
+            type="button"
+            onClick={handleOpenNewBoard}
+            className="group flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-emerald-600/45 bg-emerald-500/[0.04] hover:bg-emerald-500/[0.09] hover:border-emerald-600/75 p-4 min-h-[192px] transition cursor-pointer"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-emerald-600/15 group-hover:bg-emerald-600 group-hover:text-white text-[var(--emerald-primary)] flex items-center justify-center transition">
+              <Plus className="w-6 h-6" />
+            </span>
+            <span className="text-sm font-extrabold text-[var(--emerald-primary)]">
+              {t.whiteboardNewBoardBtn}
+            </span>
+          </button>
+
+          {/* Cards 1..N: Saved Whiteboards */}
+          {savedNotes.map((note) => {
+            const langDisplay =
+              note.activeLanguage === 'arabiMalayalam'
+                ? 'عربي-مل'
+                : note.activeLanguage === 'arabic'
+                ? 'العربية'
+                : note.activeLanguage === 'malayalam'
+                ? 'മലയാളം'
+                : 'English';
+            const updatedStr = new Date(note.updatedAtMs).toLocaleDateString(
+              undefined,
+              {
+                month: 'short',
+                day: 'numeric',
+              }
+            );
+            const isRenaming = renamingNoteId === note.id;
+            const visibleLines = note.lines.slice(0, 5);
+
+            return (
+              <div
+                key={note.id}
+                onClick={() => {
+                  if (!isRenaming) {
+                    handleOpenSavedNote(note);
+                  }
+                }}
+                className={`group flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden shadow-sm transition ${
+                  isRenaming
+                    ? ''
+                    : 'hover:border-emerald-600/50 hover:shadow-md cursor-pointer'
+                }`}
+              >
+                {/* Live Miniature Canvas Preview */}
+                <div
+                  className="relative aspect-[16/10] w-full bg-white dark:bg-[#111815] border-b border-[var(--border-color)] overflow-hidden p-2.5 flex flex-col justify-start gap-0.5"
+                  style={{
+                    backgroundImage:
+                      'repeating-linear-gradient(to bottom, transparent, transparent 15px, rgba(16, 185, 129, 0.12) 16px)',
+                  }}
+                >
+                  {visibleLines.map((line) =>
+                    line.text.trim() ? (
+                      <div
+                        key={line.id}
+                        dir={isRtlLang(line.language) ? 'rtl' : 'ltr'}
+                        style={{
+                          color: line.color,
+                          fontWeight: line.isBold ? 700 : 500,
+                          textAlign: line.align,
+                        }}
+                        className={`truncate text-[10px] sm:text-[11px] leading-[1.35] ${fontClassForLang(
+                          line.language
+                        )}`}
+                      >
+                        {line.text}
+                      </div>
+                    ) : null
+                  )}
+
+                  {note.strokes.length > 0 && (
+                    <svg
+                      viewBox="0 0 1080 680"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      {note.strokes.map((s, sIdx) => {
+                        if (s.points.length === 0) return null;
+                        if (s.points.length === 1) {
+                          return (
+                            <circle
+                              key={sIdx}
+                              cx={s.points[0].x}
+                              cy={s.points[0].y}
+                              r={Math.max(4, s.width)}
+                              fill={s.color}
+                            />
+                          );
+                        }
+                        const d = s.points
+                          .map(
+                            (p, pIdx) =>
+                              `${pIdx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`
+                          )
+                          .join(' ');
+                        return (
+                          <path
+                            key={sIdx}
+                            d={d}
+                            fill="none"
+                            stroke={s.color}
+                            strokeWidth={Math.max(4, s.width * 1.4)}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        );
+                      })}
+                    </svg>
+                  )}
+
+                  {note.strokes.length === 0 &&
+                    !note.lines.some((l) => l.text.trim()) && (
+                      <div className="flex-1 flex items-center justify-center text-[11px] font-medium text-[var(--text-muted)]/60">
+                        {langDisplay}
+                      </div>
+                    )}
+                </div>
+
+                {/* Card Footer: Title + Metadata + Rename/Delete */}
+                <div className="p-2.5 flex flex-col gap-1.5 flex-1 justify-between">
+                  {isRenaming ? (
+                    <div
+                      className="flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameTitleInput}
+                        onChange={(e) => setRenameTitleInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleCommitRename(note.id);
+                          } else if (e.key === 'Escape') {
+                            setRenamingNoteId(null);
+                          }
+                        }}
+                        className="flex-1 min-w-0 rounded-lg border border-emerald-600 bg-[var(--bg-page)] px-2 py-1 text-xs font-bold text-[var(--text-primary)] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCommitRename(note.id)}
+                        className="w-6 h-6 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Save name"
+                      >
+                        <Check className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRenamingNoteId(null)}
+                        className="w-6 h-6 rounded-md border border-[var(--border-color)] text-[var(--text-muted)] flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Cancel rename"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="truncate text-xs sm:text-sm font-extrabold text-[var(--text-primary)]">
+                        {note.title}
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[10px] font-medium text-[var(--text-muted)]">
+                          {langDisplay} · {updatedStr}
+                        </span>
+                        <div
+                          className="flex items-center gap-0.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenamingNoteId(note.id);
+                              setRenameTitleInput(note.title);
+                            }}
+                            title={t.whiteboardRenameLabel}
+                            aria-label={t.whiteboardRenameLabel}
+                            className="w-6 h-6 rounded-md hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedNote(note.id)}
+                            title={t.whiteboardDeleteLabel}
+                            aria-label={t.whiteboardDeleteLabel}
+                            className="w-6 h-6 rounded-md hover:bg-rose-500/15 flex items-center justify-center text-[var(--text-muted)] hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-4xl px-4 pb-28 space-y-3">
+      {/* Editor Top Navigation Bar: Back to Gallery + Current Title + Save Only */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 shadow-sm">
+        <button
+          type="button"
+          onClick={handleReturnToGallery}
+          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] cursor-pointer transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>{t.whiteboardTitle}</span>
+        </button>
+
+        {currentNoteTitle && (
+          <span className="truncate text-xs sm:text-sm font-extrabold text-[var(--emerald-primary)] px-2">
+            {currentNoteTitle}
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={openSaveModal}
+          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-500/12 hover:bg-emerald-500/20 px-3.5 py-1.5 text-xs font-bold text-[var(--emerald-primary)] cursor-pointer transition"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>{t.whiteboardSaveBtn}</span>
+        </button>
+      </div>
+
       {/* Toolbar: 4 Languages, Multi-Color, Size, Bold, Alignment, Auto-Harakat, Smart Assist, Handwrite & Auto-Convert */}
       <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2.5 shadow-sm space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1229,30 +1535,6 @@ export function WhiteboardView() {
               <span>Convert</span>
             </button>
           )}
-
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            {currentNoteTitle && (
-              <span className="max-w-[140px] truncate text-xs font-semibold text-[var(--emerald-primary)] px-1">
-                {currentNoteTitle}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={openSaveModal}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-500/12 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-[var(--emerald-primary)] cursor-pointer transition"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{t.whiteboardSaveBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={openSavedModal}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] cursor-pointer transition"
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span>{t.whiteboardSavedNotesBtn}</span>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -1897,183 +2179,6 @@ export function WhiteboardView() {
               >
                 {currentNoteId ? t.whiteboardSaveAsNewBtn : t.whiteboardSaveBtn}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Saved Whiteboards Modal */}
-      {showSavedModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setShowSavedModal(false)}
-        >
-          <div
-            className="w-full max-w-lg max-h-[82vh] flex flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-color)] px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-[var(--emerald-primary)]" />
-                <h3 className="text-base font-bold text-[var(--text-primary)]">
-                  {t.whiteboardSavedNotesBtn} ({savedNotes.length})
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSavedModal(false)}
-                className="w-8 h-8 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              {savedNotes.length === 0 ? (
-                <div className="py-12 text-center text-sm text-[var(--text-muted)]">
-                  {t.whiteboardNoSavedNotes}
-                </div>
-              ) : (
-                savedNotes.map((note) => {
-                  const preview = getWhiteboardPreviewText(note);
-                  const langDisplay =
-                    note.activeLanguage === 'arabiMalayalam'
-                      ? 'عربي-مل'
-                      : note.activeLanguage === 'arabic'
-                      ? 'العربية'
-                      : note.activeLanguage === 'malayalam'
-                      ? 'മലയാളം'
-                      : 'English';
-                  const updatedStr = new Date(note.updatedAtMs).toLocaleString(
-                    undefined,
-                    {
-                      month: 'short',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }
-                  );
-                  const isCurrent = note.id === currentNoteId;
-                  const isRenaming = renamingNoteId === note.id;
-
-                  return (
-                    <div
-                      key={note.id}
-                      onClick={() => {
-                        if (!isRenaming) {
-                          handleOpenSavedNote(note);
-                        }
-                      }}
-                      className={`rounded-xl border p-3 transition ${
-                        isRenaming ? '' : 'cursor-pointer'
-                      } ${
-                        isCurrent
-                          ? 'border-emerald-600/50 bg-emerald-500/[0.06]'
-                          : 'border-[var(--border-color)] bg-[var(--bg-page)] hover:bg-[var(--bg-elevated)]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          {isRenaming ? (
-                            <div
-                              className="flex items-center gap-1.5"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                type="text"
-                                autoFocus
-                                value={renameTitleInput}
-                                onChange={(e) =>
-                                  setRenameTitleInput(e.target.value)
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleCommitRename(note.id);
-                                  } else if (e.key === 'Escape') {
-                                    setRenamingNoteId(null);
-                                  }
-                                }}
-                                className="flex-1 min-w-0 rounded-lg border border-emerald-600 bg-[var(--bg-card)] px-2.5 py-1 text-sm font-bold text-[var(--text-primary)] focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleCommitRename(note.id)}
-                                className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center cursor-pointer"
-                                aria-label="Save name"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setRenamingNoteId(null)}
-                                className="w-7 h-7 rounded-lg border border-[var(--border-color)] text-[var(--text-muted)] flex items-center justify-center cursor-pointer"
-                                aria-label="Cancel rename"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <span className="truncate text-sm font-bold text-[var(--text-primary)]">
-                                {note.title}
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                            {langDisplay} · {updatedStr}
-                            {note.strokes.length > 0
-                              ? ` · ${note.strokes.length} ink`
-                              : ''}
-                          </div>
-
-                          {preview && (
-                            <p
-                              dir={isRtlLang(note.activeLanguage) ? 'rtl' : 'ltr'}
-                              className={`truncate text-sm text-[var(--text-primary)]/90 ${fontClassForLang(
-                                note.activeLanguage
-                              )}`}
-                            >
-                              {preview}
-                            </p>
-                          )}
-                        </div>
-
-                        {!isRenaming && (
-                          <div
-                            className="flex items-center gap-1 shrink-0"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRenamingNoteId(note.id);
-                                setRenameTitleInput(note.title);
-                              }}
-                              title={t.whiteboardRenameLabel}
-                              aria-label={t.whiteboardRenameLabel}
-                              className="w-8 h-8 rounded-lg hover:bg-[var(--bg-card)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSavedNote(note.id)}
-                              title={t.whiteboardDeleteLabel}
-                              aria-label={t.whiteboardDeleteLabel}
-                              className="w-8 h-8 rounded-lg hover:bg-rose-500/15 flex items-center justify-center text-[var(--text-muted)] hover:text-rose-600 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
             </div>
           </div>
         </div>

@@ -300,6 +300,12 @@ export function getStrings(lang: AppLanguage) {
     whiteboardNoSavedNotes: p('No saved whiteboards yet.', 'സേവ് ചെയ്തവയൊന്നും ഇല്ല.', 'لا توجد ألواح محفوظة بعد.'),
     whiteboardRenameLabel: p('Rename', 'പേര് മാറ്റുക', 'إعادة تسمية'),
     whiteboardDeleteLabel: p('Delete', 'നീക്കം ചെയ്യുക', 'حذف'),
+    whiteboardNewBoardBtn: p('New', 'പുതിയത്', 'جديد'),
+    whiteboardGallerySubtitle: p(
+      'Tap New or pick a saved whiteboard',
+      'പുതിയത് തുടങ്ങുക അല്ലെങ്കിൽ സേവ് ചെയ്തത് തുറക്കുക',
+      'ابدأ لوحة جديدة أو افتح لوحة محفوظة'
+    ),
     revelationLabel: (raw: string) =>
       raw.toLowerCase().includes('mecc') || raw.toLowerCase().includes('makk')
         ? p('Meccan', 'മക്കി', 'مكية')

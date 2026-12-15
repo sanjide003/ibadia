@@ -92,6 +92,14 @@ html.dark {
   font-display: swap;
 }
 
+@font-face {
+  font-family: "IbadiaArabiMalayalam";
+  src: url("/fonts/IbadiaArabiMalayalam.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .font-arabic {
   font-family: var(--font-amiri), var(--font-arabic), "Amiri", "Traditional Arabic", serif;
 }
@@ -101,7 +109,7 @@ html.dark {
 }
 
 .font-arabi-malayalam {
-  font-family: var(--font-scheherazade), var(--font-noto-naskh), var(--font-amiri), var(--font-arabic), "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif;
+  font-family: "IbadiaArabiMalayalam", var(--font-scheherazade), var(--font-noto-naskh), var(--font-amiri), var(--font-arabic), "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif;
 }
 
 .tabular-nums {
