@@ -1238,6 +1238,8 @@ class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
                                       ],
                                     ),
                                   ),
+                                );
+                                  },
                                 ),
                               ],
                             ),
