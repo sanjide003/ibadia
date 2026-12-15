@@ -315,9 +315,28 @@ export function getStrings(lang: AppLanguage) {
     tajweedGuideLessonsTab: p('Color Guide & Lessons', 'വർണ്ണ ഗൈഡ് & പാഠങ്ങൾ', 'الألوان والدروس'),
     tajweedChartTab: p('Tajweed Chart', 'തജ്‌വീദ് പട്ടിക', 'جدول التجويد والوقف'),
     tajweedChartSubtitle: p(
-      'Noon Sakinah, Meem Sakinah & Waqf Signs (Arabi-Malayalam Chart)',
-      'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി-മലയാളം പട്ടിക)',
+      'Noon Sakinah, Meem Sakinah & Waqf Signs (Arabic & Malayalam · PDF/PNG Export)',
+      'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി & മലയാളം · PDF/Image ഡൗൺലോഡ്)',
       'أحكام النون الساكنة والميم الساكنة وعلامات الوقف'
+    ),
+    tajweedMakharijAtlasTab: p(
+      'Makharij Photo Atlas & Compare',
+      'അക്ഷര ഉച്ചാരണ ചിത്രങ്ങളും താരതമ്യവും',
+      'أطلس مخارج الحروف والمقارنة'
+    ),
+    tajweedMakharijAtlasSubtitle: p(
+      'All 28 letters in articulation order with anatomical photos & side-by-side comparison',
+      'എല്ലാ അക്ഷരങ്ങളുടെയും ഉച്ചാരണ ചിത്രങ്ങളും സമാന അക്ഷരങ്ങളുടെ താരതമ്യവും',
+      'صور مخارج جميع الحروف بالترتيب مع المقارنة المباشرة'
+    ),
+    tajweedChartDownloadPng: p('PNG', 'ഇമേജ് (PNG)', 'صورة PNG'),
+    tajweedChartDownloadPdf: p('PDF', 'പി.ഡി.എഫ് (PDF)', 'ملف PDF'),
+    tajweedChartSharePng: p('Share Image', 'ഇമേജ് ഷെയർ', 'مشاركة صورة'),
+    tajweedChartSharePdf: p('Share PDF', 'PDF ഷെയർ', 'مشاركة PDF'),
+    tajweedChartAllTitle: p(
+      'Complete Tajweed & Waqf Chart',
+      'എല്ലാ ചാർട്ടുകളും ഒന്നിച്ച്',
+      'جميع الجداول معاً'
     ),
     tajweedExpandAll: p('Expand All', 'എല്ലാം തുറക്കുക', 'توسيع الكل'),
     tajweedCollapseAll: p('Collapse All', 'എല്ലാം ചുരുക്കുക', 'طي الكل'),

@@ -10,8 +10,14 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Download,
+  FileText,
   GraduationCap,
+  Image as ImageIcon,
+  Images,
+  Loader2,
   Palette,
+  Share2,
   Table2,
   X,
   ZoomIn,
@@ -35,8 +41,20 @@ import {
   type TtqLocalized,
   type TtqUnit,
 } from '@/data/tajweedTtq';
+import {
+  exportTajweedChart,
+  type TajweedChartExportFormat,
+  type TajweedChartExportTarget,
+} from '@/lib/tajweedChartExport';
+import { MakharijAtlasView } from '@/components/features/MakharijAtlasView';
 
-type TajweedHubCard = 'hub' | 'palette' | 'brief_guide' | 'ttq' | 'chart';
+type TajweedHubCard =
+  | 'hub'
+  | 'palette'
+  | 'brief_guide'
+  | 'ttq'
+  | 'chart'
+  | 'makharij_atlas';
 
 const ARABIC_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
@@ -59,9 +77,10 @@ function pickLoc(
 }
 
 export function TajweedGuideView() {
-  const { settings, updateSettings, t } = useIbadia();
+  const { settings, updateSettings, t, showToast } = useIbadia();
   const [activeCard, setActiveCard] = useState<TajweedHubCard>('hub');
   const [inspectedRule, setInspectedRule] = useState<TajweedRuleMeta | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
 
   // Brief Guide accordion state
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({
@@ -77,6 +96,26 @@ export function TajweedGuideView() {
     title: string;
     caption: string;
   } | null>(null);
+
+  const handleChartExport = async (
+    target: TajweedChartExportTarget,
+    format: TajweedChartExportFormat,
+    share: boolean
+  ) => {
+    const key = `${target}-${format}-${share ? 'share' : 'dl'}`;
+    if (exportingKey) return;
+    setExportingKey(key);
+    try {
+      const outcome = await exportTajweedChart({ target, format, share });
+      if (outcome === 'downloaded') {
+        showToast(t.exportSuccess);
+      }
+    } catch {
+      showToast(t.loadError);
+    } finally {
+      setExportingKey(null);
+    }
+  };
 
   const isDark = settings.themeMode === 'dark';
   const lang = settings.appLanguage;
@@ -172,6 +211,8 @@ export function TajweedGuideView() {
         return t.tajweedTtqTitle;
       case 'chart':
         return t.tajweedChartTab;
+      case 'makharij_atlas':
+        return t.tajweedMakharijAtlasTab;
       default:
         return t.tajweedGuideTitle;
     }
@@ -228,6 +269,16 @@ export function TajweedGuideView() {
       icon: <Table2 className="w-5 h-5" />,
       accentBg: 'bg-amber-700/10',
       accentText: 'text-amber-700 dark:text-amber-400',
+    },
+    {
+      id: 'makharij_atlas',
+      numeral: '٥',
+      arabicLabel: 'مَخَارِجُ الْحُرُوفِ وَالمُقَارَنَة',
+      title: t.tajweedMakharijAtlasTab,
+      subtitle: t.tajweedMakharijAtlasSubtitle,
+      icon: <Images className="w-5 h-5" />,
+      accentBg: 'bg-violet-700/10',
+      accentText: 'text-violet-700 dark:text-violet-400',
     },
   ];
 
@@ -691,31 +742,53 @@ export function TajweedGuideView() {
             </div>
           )}
 
-          {/* Card 4: Bordered RTL Grid Tajweed & Waqf Chart */}
+          {/* Card 4: Bordered RTL Grid Tajweed & Waqf Chart (Arabic + Malayalam Only) */}
           {activeCard === 'chart' && (
             <div className="space-y-5">
+              {/* Combined All-Charts Download & Share Bar */}
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)] font-malayalam">
+                    എല്ലാ തജ്‌വീദ് &amp; വഖ്ഫ് ചാർട്ടുകളും ഒന്നിച്ച്
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] font-malayalam">
+                    അറബിയും മലയാളവും മാത്രമുള്ള പൂർണ്ണ പട്ടിക PDF ആയോ ഇമേജ് (PNG) ആയോ ഡൗൺലോഡ് ചെയ്യാം, ഷെയർ ചെയ്യാം.
+                  </p>
+                </div>
+                <ChartExportButtons
+                  target="all"
+                  exportingKey={exportingKey}
+                  onAction={handleChartExport}
+                  variant="solid"
+                />
+              </div>
+
               {/* Tables 1 & 2: Noon Sakinah & Meem Sakinah */}
               {TAJWEED_RULE_CHART_TABLES.map((table) => (
                 <div
                   key={table.id}
                   className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden shadow-sm"
                 >
-                  <div className="bg-emerald-800 text-white px-4 py-3.5 text-center space-y-1">
-                    <p
-                      dir="rtl"
-                      className="font-arabic text-xl sm:text-2xl font-bold leading-snug"
-                    >
-                      {table.titleAr}
-                    </p>
-                    <p
-                      dir="rtl"
-                      className="font-arabi-malayalam text-lg sm:text-xl text-emerald-100 leading-relaxed"
-                    >
-                      {table.titleArabiMl}
-                    </p>
-                    <p className="text-xs font-semibold text-emerald-50/90 font-malayalam">
-                      {lang === 'en' ? table.titleEn : table.titleMl}
-                    </p>
+                  <div className="bg-emerald-800 text-white px-4 py-3.5 space-y-2.5">
+                    <div className="text-center space-y-1">
+                      <p
+                        dir="rtl"
+                        className="font-arabic text-xl sm:text-2xl font-bold leading-snug"
+                      >
+                        {table.titleAr}
+                      </p>
+                      <p className="text-sm font-semibold text-emerald-100 font-malayalam">
+                        {table.titleMl}
+                      </p>
+                    </div>
+                    <div className="flex justify-center pt-1 border-t border-white/15">
+                      <ChartExportButtons
+                        target={table.id}
+                        exportingKey={exportingKey}
+                        onAction={handleChartExport}
+                        variant="banner"
+                      />
+                    </div>
                   </div>
 
                   <table
@@ -723,24 +796,39 @@ export function TajweedGuideView() {
                     className="w-full border-collapse table-fixed text-center"
                   >
                     <colgroup>
-                      <col className="w-8 sm:w-10" />
-                      <col className="w-[34%]" />
+                      <col className="w-9 sm:w-11" />
+                      <col className="w-[33%]" />
                       <col className="w-[27%]" />
                       <col className="w-auto" />
                     </colgroup>
                     <thead>
                       <tr className="bg-[var(--bg-elevated)] text-[var(--emerald-primary)]">
-                        <th className="border border-[var(--border-color)] py-2 px-1 text-xs font-extrabold tabular-nums">
+                        <th className="border border-[var(--border-color)] py-2.5 px-1 text-xs font-extrabold tabular-nums">
                           #
                         </th>
-                        <th className="border border-[var(--border-color)] py-2 px-1.5 font-arabi-malayalam text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.ruleArabiMl}
+                        <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
+                          <span className="block font-arabic text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.ruleAr}
+                          </span>
+                          <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                            {TAJWEED_CHART_COLUMNS.ruleMl}
+                          </span>
                         </th>
-                        <th className="border border-[var(--border-color)] py-2 px-1.5 font-arabi-malayalam text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.lettersArabiMl}
+                        <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
+                          <span className="block font-arabic text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.lettersAr}
+                          </span>
+                          <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                            {TAJWEED_CHART_COLUMNS.lettersMl}
+                          </span>
                         </th>
-                        <th className="border border-[var(--border-color)] py-2 px-1.5 font-arabi-malayalam text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.examplesArabiMl}
+                        <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
+                          <span className="block font-arabic text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.examplesAr}
+                          </span>
+                          <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                            {TAJWEED_CHART_COLUMNS.examplesMl}
+                          </span>
                         </th>
                       </tr>
                     </thead>
@@ -758,27 +846,19 @@ export function TajweedGuideView() {
                             {toArabicIndic(row.index)}
                           </td>
                           <td className="border border-[var(--border-color)] py-3 px-2 align-middle space-y-1">
-                            <p className="font-arabic text-base sm:text-xl font-bold text-[var(--emerald-primary)] leading-snug break-words">
+                            <p className="font-arabic text-lg sm:text-xl font-bold text-[var(--emerald-primary)] leading-snug break-words">
                               {row.ruleAr}
                             </p>
-                            <p className="font-arabi-malayalam text-sm sm:text-lg text-[var(--text-primary)] leading-[1.6] break-words">
-                              {row.ruleArabiMl}
-                            </p>
-                            <p className="text-[11px] sm:text-xs text-[var(--text-muted)] font-malayalam leading-snug break-words">
-                              {lang === 'en' ? row.ruleEn : row.ruleMl}
+                            <p className="text-xs sm:text-sm text-[var(--text-primary)] font-malayalam font-medium leading-snug break-words">
+                              {row.ruleMl}
                             </p>
                           </td>
                           <td className="border border-[var(--border-color)] py-3 px-1.5 align-middle space-y-1">
                             <p className="font-arabic text-base sm:text-xl font-bold text-[var(--text-primary)] leading-relaxed break-words">
                               {row.letters}
                             </p>
-                            {row.lettersNoteArabiMl && (
-                              <p className="font-arabi-malayalam text-xs sm:text-sm text-[var(--text-secondary)] leading-snug">
-                                {row.lettersNoteArabiMl}
-                              </p>
-                            )}
                             {row.lettersNoteMl && (
-                              <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] font-malayalam leading-snug">
+                              <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] font-malayalam leading-snug">
                                 {row.lettersNoteMl}
                               </p>
                             )}
@@ -802,24 +882,26 @@ export function TajweedGuideView() {
 
               {/* Table 3: Waqf Signs */}
               <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden shadow-sm">
-                <div className="bg-emerald-800 text-white px-4 py-3.5 text-center space-y-1">
-                  <p
-                    dir="rtl"
-                    className="font-arabic text-xl sm:text-2xl font-bold leading-snug"
-                  >
-                    {TAJWEED_CHART_COLUMNS.waqfTitleAr}
-                  </p>
-                  <p
-                    dir="rtl"
-                    className="font-arabi-malayalam text-lg sm:text-xl text-emerald-100 leading-relaxed"
-                  >
-                    {TAJWEED_CHART_COLUMNS.waqfTitleArabiMl}
-                  </p>
-                  <p className="text-xs font-semibold text-emerald-50/90 font-malayalam">
-                    {lang === 'en'
-                      ? TAJWEED_CHART_COLUMNS.waqfTitleEn
-                      : TAJWEED_CHART_COLUMNS.waqfTitleMl}
-                  </p>
+                <div className="bg-emerald-800 text-white px-4 py-3.5 space-y-2.5">
+                  <div className="text-center space-y-1">
+                    <p
+                      dir="rtl"
+                      className="font-arabic text-xl sm:text-2xl font-bold leading-snug"
+                    >
+                      {TAJWEED_CHART_COLUMNS.waqfTitleAr}
+                    </p>
+                    <p className="text-sm font-semibold text-emerald-100 font-malayalam">
+                      {TAJWEED_CHART_COLUMNS.waqfTitleMl}
+                    </p>
+                  </div>
+                  <div className="flex justify-center pt-1 border-t border-white/15">
+                    <ChartExportButtons
+                      target="waqf"
+                      exportingKey={exportingKey}
+                      onAction={handleChartExport}
+                      variant="banner"
+                    />
+                  </div>
                 </div>
 
                 <table
@@ -827,20 +909,35 @@ export function TajweedGuideView() {
                   className="w-full border-collapse table-fixed text-center"
                 >
                   <colgroup>
-                    <col className="w-[54px] sm:w-[68px]" />
-                    <col className="w-[34%]" />
+                    <col className="w-[62px] sm:w-[76px]" />
+                    <col className="w-[33%]" />
                     <col className="w-auto" />
                   </colgroup>
                   <thead>
                     <tr className="bg-[var(--bg-elevated)] text-[var(--emerald-primary)]">
-                      <th className="border border-[var(--border-color)] py-2 px-1 text-xs font-extrabold">
-                        #
+                      <th className="border border-[var(--border-color)] py-2 px-1 space-y-0.5">
+                        <span className="block font-arabic text-sm sm:text-base font-bold">
+                          {TAJWEED_CHART_COLUMNS.waqfSignAr}
+                        </span>
+                        <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                          {TAJWEED_CHART_COLUMNS.waqfSignMl}
+                        </span>
                       </th>
-                      <th className="border border-[var(--border-color)] py-2 px-1.5 font-arabi-malayalam text-sm sm:text-base font-bold">
-                        {TAJWEED_CHART_COLUMNS.waqfSignArabiMl}
+                      <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
+                        <span className="block font-arabic text-sm sm:text-base font-bold">
+                          {TAJWEED_CHART_COLUMNS.waqfNameAr}
+                        </span>
+                        <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                          {TAJWEED_CHART_COLUMNS.waqfNameMl}
+                        </span>
                       </th>
-                      <th className="border border-[var(--border-color)] py-2 px-1.5 font-arabi-malayalam text-sm sm:text-base font-bold">
-                        {TAJWEED_CHART_COLUMNS.waqfMeaningArabiMl}
+                      <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
+                        <span className="block font-arabic text-sm sm:text-base font-bold">
+                          {TAJWEED_CHART_COLUMNS.waqfMeaningAr}
+                        </span>
+                        <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
+                          {TAJWEED_CHART_COLUMNS.waqfMeaningMl}
+                        </span>
                       </th>
                     </tr>
                   </thead>
@@ -862,12 +959,9 @@ export function TajweedGuideView() {
                             {row.nameAr}
                           </p>
                         </td>
-                        <td className="border border-[var(--border-color)] py-3 px-2 align-middle space-y-1">
-                          <p className="font-arabi-malayalam text-sm sm:text-lg text-[var(--text-primary)] leading-[1.6] break-words">
-                            {row.meaningArabiMl}
-                          </p>
-                          <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] font-malayalam leading-snug break-words">
-                            {lang === 'en' ? row.meaningEn : row.meaningMl}
+                        <td className="border border-[var(--border-color)] py-3 px-2 align-middle">
+                          <p className="text-xs sm:text-sm text-[var(--text-primary)] font-malayalam font-medium leading-snug break-words">
+                            {row.meaningMl}
                           </p>
                         </td>
                       </tr>
@@ -876,6 +970,14 @@ export function TajweedGuideView() {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* Card 5: Makharij Photo Atlas & Comparison */}
+          {activeCard === 'makharij_atlas' && (
+            <MakharijAtlasView
+              lang={lang}
+              onZoomDiagram={(diagram) => setZoomDiagram(diagram)}
+            />
           )}
         </>
       )}
@@ -1513,3 +1615,91 @@ function TtqBlockView({
       );
   }
 }
+
+function ChartExportButtons({
+  target,
+  exportingKey,
+  onAction,
+  variant,
+}: {
+  target: TajweedChartExportTarget;
+  exportingKey: string | null;
+  onAction: (
+    target: TajweedChartExportTarget,
+    format: TajweedChartExportFormat,
+    share: boolean
+  ) => void;
+  variant: 'solid' | 'banner';
+}) {
+  const isBusy = exportingKey !== null;
+  const btnClass =
+    variant === 'banner'
+      ? 'min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-xs font-bold text-white transition disabled:opacity-50 whitespace-nowrap shrink-0'
+      : 'min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/80 hover:bg-emerald-700 hover:text-white hover:border-emerald-700 px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] transition disabled:opacity-50 whitespace-nowrap shrink-0';
+
+  const isActive = (format: TajweedChartExportFormat, share: boolean) =>
+    exportingKey === `${target}-${format}-${share ? 'share' : 'dl'}`;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => onAction(target, 'png', false)}
+        className={btnClass}
+      >
+        {isActive('png', false) ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+        ) : (
+          <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <Download className="w-3 h-3 shrink-0" />
+        <span>PNG</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => onAction(target, 'pdf', false)}
+        className={btnClass}
+      >
+        {isActive('pdf', false) ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+        ) : (
+          <FileText className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <Download className="w-3 h-3 shrink-0" />
+        <span>PDF</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => onAction(target, 'png', true)}
+        className={btnClass}
+      >
+        {isActive('png', true) ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+        ) : (
+          <Share2 className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <span>Share PNG</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusy}
+        onClick={() => onAction(target, 'pdf', true)}
+        className={btnClass}
+      >
+        {isActive('pdf', true) ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+        ) : (
+          <Share2 className="w-3.5 h-3.5 shrink-0" />
+        )}
+        <span>Share PDF</span>
+      </button>
+    </div>
+  );
+}
+
