@@ -98,6 +98,8 @@ export function getStrings(lang: AppLanguage) {
     actionHijri: p('Hijri Calendar', 'ഹിജ്‌രി കലണ്ടർ', 'التقويم الهجري'),
     actionAutoSilent: p('Auto-Silent DND', 'ഓട്ടോ സൈലന്റ്', 'الصامت التلقائي'),
     actionAdhkar: p('Adhkar & Duas', 'ദിക്ർ & ദുആ', 'الأذكار اليومية'),
+    actionDhikrs: p('Dhikrs', 'ദിക്റുകൾ', 'الأذكار'),
+    actionDuas: p('Duas', 'ദുആകൾ', 'الأدعية'),
     actionCounter: p('Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'العدّاد'),
     actionNames99: p('99 Names', '99 നാമങ്ങൾ', 'أسماء الله'),
     actionTajweed: p('Tajweed Guide', 'തജ്‌വീദ് നിയമം', 'أحكام التجويد'),
@@ -259,7 +261,11 @@ export function getStrings(lang: AppLanguage) {
     favoritesOnlyLabel: p('Favorites', 'പ്രിയപ്പെട്ടവ', 'المفضلة'),
     resetTodayProgress: p('Reset Progress', 'റീസെറ്റ്', 'إعادة التصفير'),
     completedLabel: p('Completed', 'പൂർത്തിയായി', 'مكتمل'),
-    hisnulMuslimNote: p('Offline Hisnul Muslim & Prophetic Adhkar — Tap card to count', 'ഓഫ്‌ലൈൻ ഹിസ്നുൽ മുസ്‌ലിം ദിക്റുകളും ദുആകളും — എണ്ണാൻ ടാപ്പ് ചെയ്യുക', 'حصن المسلم وأذكار يومية بدون إنترنت'),
+    showMeaningLabel: p('Show Meaning', 'അർത്ഥം കാണിക്കുക', 'عرض المعنى'),
+    hideMeaningLabel: p('Hide Meaning', 'അർത്ഥം മറയ്ക്കുക', 'إخفاء المعنى'),
+    backLabel: p('Back', 'തിരികെ', 'رجوع'),
+    copyLabel: p('Copy', 'കോപ്പി', 'نسخ'),
+    hisnulMuslimNote: p('Offline Hisnul Muslim & Prophetic Adhkar', 'ഓഫ്‌ലൈൻ ഹിസ്നുൽ മുസ്‌ലിം ദിക്റുകളും ദുആകളും', 'حصن المسلم وأذكار يومية بدون إنترنت'),
     tasbihTitle: p('Digital Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'المسبحة الرقمية'),
     tapToCount: p('Tap circle to count', 'എണ്ണാൻ ടാപ്പ് ചെയ്യുക', 'اضغط للعد'),
     tapAnywhereLabel: p('Tap Anywhere Zone', 'എവിടെയും ടാപ്പ് മോഡ്', 'منطقة الضغط الواسعة'),
@@ -277,8 +283,35 @@ export function getStrings(lang: AppLanguage) {
     kahfFriLabel: p('Friday Morning', 'വെള്ളിയാഴ്ച രാവിലെ', 'صباح الجمعة'),
     kahfBannerTitle: p("Jumu'ah — Surah Al-Kahf", 'ജുമുഅ — സൂറത്തുൽ കഹ്ഫ്', 'تذكير الجمعة — سورة الكهف'),
     kahfOpenSurahBtn: p('Read Surah Al-Kahf', 'സൂറത്തുൽ കഹ്ഫ് ഓതുക', 'اقرأ سورة الكهف'),
-    tajweedGuideTitle: p('Tajweed Color Guide', 'തജ്‌വീദ് കളർ ഗൈഡ്', 'دليل ألوان التجويد'),
+    tajweedGuideTitle: p('Tajweed Guide', 'തജ്‌വീദ് ഗൈഡ്', 'دليل التجويد'),
     tajweedColorCoding: p('Tajweed Color Coding', 'തജ്‌വീദ് കളർ കോഡിംഗ്', 'ألوان التجويد'),
+    tajweedHubSubtitle: p(
+      'Select a guide section to open full lessons & rules',
+      'പഠിക്കാൻ ആഗ്രഹിക്കുന്ന തജ്‌വീദ് വിഭാഗം തിരഞ്ഞെടുക്കുക',
+      'اختر قسم التجويد لفتح الدروس والأحكام الكاملة'
+    ),
+    tajweedColorPaletteTab: p('Color Palette', 'വർണ്ണ പട്ടിക', 'دليل الألوان'),
+    tajweedColorPaletteDesc: p(
+      '10 color rules · Live sample & examples',
+      '10 കളർ നിയമങ്ങൾ · ആയത്ത് ഉദാഹരണങ്ങൾ സഹിതം',
+      '١٠ أحكام ملونة · مع أمثلة قرآنية'
+    ),
+    tajweedBriefGuideTab: p('Brief Guide', 'ചെറു വിവരണം', 'الشرح الموجز'),
+    tajweedBriefGuideSubtitle: p(
+      'Introduction & 8 essential lessons with verified Quranic examples',
+      'ആമുഖവും തിരുത്തിയ 8 പ്രധാന പാഠങ്ങളും പട്ടികകളും',
+      'مقدمة و٨ دروس أساسية مع أمثلة قرآنية محققة'
+    ),
+    tajweedTtqTitle: p(
+      'Thadreebu Tajweedul Quran',
+      'തദ്‌രീബു തജ്‌വീദുൽ ഖുർആൻ',
+      'تدريب تجويد القرآن'
+    ),
+    tajweedTtqShortSubtitle: p(
+      'Illustrated Tajweed Guide & Makharij Atlas',
+      'ചിത്രസഹിത തജ്‌വീദ് & മഖ്‌റജ് പഠനസഹായി',
+      'دليل التجويد المصور ومخارج الحروف'
+    ),
     tajweedGuideLessonsTab: p('Color Guide & Lessons', 'വർണ്ണ ഗൈഡ് & പാഠങ്ങൾ', 'الألوان والدروس'),
     tajweedChartTab: p('Tajweed Chart', 'തജ്‌വീദ് പട്ടിക', 'جدول التجويد والوقف'),
     tajweedChartSubtitle: p(
@@ -286,6 +319,14 @@ export function getStrings(lang: AppLanguage) {
       'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി-മലയാളം പട്ടിക)',
       'أحكام النون الساكنة والميم الساكنة وعلامات الوقف'
     ),
+    tajweedExpandAll: p('Expand All', 'എല്ലാം തുറക്കുക', 'توسيع الكل'),
+    tajweedCollapseAll: p('Collapse All', 'എല്ലാം ചുരുക്കുക', 'طي الكل'),
+    tajweedExamplesLabel: p('Examples from Quran', 'ഖുർആനിലെ ഉദാഹരണങ്ങൾ', 'أمثلة من القرآن'),
+    tajweedLetterCol: p('Letter', 'അക്ഷരം', 'الحرف'),
+    tajweedArticulationCol: p('Articulation Point', 'ഉച്ചാരണസ്ഥാനം', 'المخرج'),
+    tajweedExampleCol: p('Example', 'ഉദാഹരണം', 'مثال'),
+    tajweedSignCol: p('Sign', 'ചിഹ്നം', 'العلامة'),
+    tajweedMeaningCol: p('Rule & Meaning', 'നിയമവും അർത്ഥവും', 'الحكم والمعنى'),
     installApp: p('Install Ibadia App', 'ഇബാദിയ ഇൻസ്റ്റാൾ ചെയ്യുക', 'تثبيت تطبيق عبادية'),
     downloadAndroidApk: p('Download Android APK', 'Android APK ഡൗൺലോഡ്', 'تحميل تطبيق أندرويد'),
     shareApp: p('Share App', 'ആപ്പ് ഷെയർ ചെയ്യുക', 'مشاركة التطبيق'),

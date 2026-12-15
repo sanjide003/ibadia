@@ -19,6 +19,8 @@ export type HomeFeatureView =
   | 'prayer'
   | 'hijri'
   | 'adhkar'
+  | 'dhikrs'
+  | 'duas'
   | 'tasbih'
   | 'names99'
   | 'export'

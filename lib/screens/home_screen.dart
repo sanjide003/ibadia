@@ -1638,7 +1638,10 @@ class _StandaloneFeatureScreenState
       case 'hijri_calendar':
         return t.hijriCalendarTitle;
       case 'adhkar':
-        return t.actionAdhkar;
+      case 'dhikrs':
+        return t.actionDhikrs;
+      case 'duas':
+        return t.actionDuas;
       case 'tasbih':
         return t.tasbihTitle;
       case 'names_99':
@@ -1683,6 +1686,8 @@ class _StandaloneFeatureScreenState
       case 'ibadah_guide':
         return SettingsScope.ibadah;
       case 'adhkar':
+      case 'dhikrs':
+      case 'duas':
         return SettingsScope.all;
       default:
         return null;
@@ -1718,7 +1723,11 @@ class _StandaloneFeatureScreenState
         body = const HijriCalendarView();
         break;
       case 'adhkar':
-        body = const AdhkarDuasView();
+      case 'dhikrs':
+        body = const AdhkarDuasView(kind: 'dhikr');
+        break;
+      case 'duas':
+        body = const AdhkarDuasView(kind: 'dua');
         break;
       case 'tasbih':
         body = const DigitalTasbihView();

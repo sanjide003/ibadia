@@ -36,15 +36,15 @@ class AdhkarCatalog {
       kind: 'dhikr',
       source: 'quran',
       category: 'morning',
-      titleEn: 'Ayat al-Kursi (Al-Baqarah 2:255)',
-      titleMl: 'ആയത്തുൽ കുർസി (അൽ-ബഖറ 2:255)',
+      titleEn: 'Ayat al-Kursi (Morning · Evening · After Salah)',
+      titleMl: 'ആയത്തുൽ കുർസി (രാവിലെ · വൈകിട്ട് · നിസ്കാര ശേഷം)',
       arabic:
           'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ',
       translationEn:
-          'Allah — there is no deity except Him, the Ever-Living, the Sustainer of existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.',
+          'Allah — there is no deity except Him, the Ever-Living, the Sustainer of existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great. Recite morning, evening, and after every obligatory prayer.',
       translationMl:
-          'അല്ലാഹു — അവനല്ലാതെ മറ്റൊരു ആരാധ്യനില്ല. അവൻ എന്നെന്നും ജീവിച്ചിരിക്കുന്നവനും സർവ്വനിയന്താവുമാണ്. മയക്കമോ ഉറക്കമോ അവനെ ബാധിക്കുകയില്ല. ആകാശഭൂമികളിലുള്ളതെല്ലാം അവന്റേതാണ്. അവന്റെ അനുമതിയില്ലാതെ അവന്റെ അടുക്കൽ ശുപാർശ ചെയ്യാൻ ആരാണുള്ളത്? അവരുടെ മുന്നിലുള്ളതും പിന്നിലുള്ളതും അവൻ അറിയുന്നു. അവൻ ഉദ്ദേശിക്കുന്നതല്ലാതെ അവന്റെ അറിവിൽ നിന്ന് യാതൊന്നും അവർക്ക് ഗ്രഹിക്കാൻ കഴിയില്ല. അവന്റെ കുർസി ആകാശഭൂമികളെ മുഴുവൻ ഉൾക്കൊള്ളുന്നു. അവ രണ്ടിനെയും സംരക്ഷിക്കുക എന്നത് അവന് ഒട്ടും ഭാരമുള്ളതല്ല. അവൻ അത്യുന്നതനും മഹാനുമാണ്.',
-      reference: 'Al-Baqarah 2:255',
+          'അല്ലാഹു — അവനല്ലാതെ മറ്റൊരു ആരാധ്യനില്ല. അവൻ എന്നെന്നും ജീവിച്ചിരിക്കുന്നവനും സർവ്വനിയന്താവുമാണ്. മയക്കമോ ഉറക്കമോ അവനെ ബാധിക്കുകയില്ല. ആകാശഭൂമികളിലുള്ളതെല്ലാം അവന്റേതാണ്. അവന്റെ അനുമതിയില്ലാതെ അവന്റെ അടുക്കൽ ശുപാർശ ചെയ്യാൻ ആരാണുള്ളത്? അവരുടെ മുന്നിലുള്ളതും പിന്നിലുള്ളതും അവൻ അറിയുന്നു. അവൻ ഉദ്ദേശിക്കുന്നതല്ലാതെ അവന്റെ അറിവിൽ നിന്ന് യാതൊന്നും അവർക്ക് ഗ്രഹിക്കാൻ കഴിയില്ല. അവന്റെ കുർസി ആകാശഭൂമികളെ മുഴുവൻ ഉൾക്കൊള്ളുന്നു. അവ രണ്ടിനെയും സംരക്ഷിക്കുക എന്നത് അവന് ഒട്ടും ഭാരമുള്ളതല്ല. അവൻ അത്യുന്നതനും മഹാനുമാണ്. (രാവിലെയും വൈകിട്ടും ഓരോ ഫർള് നിസ്കാര ശേഷവും ഓതുക.)',
+      reference: 'Al-Baqarah 2:255 · Al-Hakim · An-Nasa\'i',
       targetCount: 1,
     ),
     AdhkarEntry(
@@ -68,8 +68,8 @@ class AdhkarCatalog {
       kind: 'dhikr',
       source: 'quran',
       category: 'morning',
-      titleEn: 'Three Quls — Al-Ikhlas, Al-Falaq & An-Nas',
-      titleMl: 'മൂന്ന് ഖുൽ സൂറത്തുകൾ (ഇഖ്‌ലാസ്, ഫലഖ്, നാസ്)',
+      titleEn: 'Three Quls — Al-Ikhlas, Al-Falaq & An-Nas (Morning & Evening)',
+      titleMl: 'മൂന്ന് ഖുൽ സൂറത്തുകൾ (രാവിലെയും വൈകിട്ടും 3 തവണ)',
       arabic:
           'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n'
           'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ ۝ لَمْ يَلِدْ وَلَمْ يُولَدْ ۝ وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ\n\n'
@@ -196,38 +196,6 @@ class AdhkarCatalog {
       targetCount: 1,
     ),
     AdhkarEntry(
-      id: 'pm_ayat_kursi',
-      kind: 'dhikr',
-      source: 'quran',
-      category: 'evening',
-      titleEn: 'Ayat al-Kursi (Evening)',
-      titleMl: 'ആയത്തുൽ കുർസി (വൈകിട്ട്)',
-      arabic:
-          'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ',
-      translationEn:
-          'Recite Ayat al-Kursi every evening for divine protection throughout the night until morning.',
-      translationMl:
-          'വൈകുന്നേരം ആയത്തുൽ കുർസി ഓതിയാൽ പ്രഭാതം വരെ അല്ലാഹുവിന്റെ സംരക്ഷണം ലഭിക്കുന്നതാണ്.',
-      reference: 'Al-Baqarah 2:255 · Al-Hakim',
-      targetCount: 1,
-    ),
-    AdhkarEntry(
-      id: 'pm_three_quls',
-      kind: 'dhikr',
-      source: 'quran',
-      category: 'evening',
-      titleEn: 'Three Quls (Evening)',
-      titleMl: 'മൂന്ന് ഖുൽ സൂറത്തുകൾ (വൈകിട്ട്)',
-      arabic:
-          'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۝ قُلْ أَعُوذُ بِرَبِّ النَّاسِ',
-      translationEn:
-          'Recite Surah Al-Ikhlas, Al-Falaq, and An-Nas three times each evening for safety from every evil.',
-      translationMl:
-          'വൈകുന്നേരം മൂന്ന് പ്രാവശ്യം വീതം ഇഖ്‌ലാസ്, ഫലഖ്, നാസ് സൂറത്തുകൾ ഓതുക.',
-      reference: 'Abu Dawud · At-Tirmidhi',
-      targetCount: 3,
-    ),
-    AdhkarEntry(
       id: 'pm_amsayna',
       kind: 'dhikr',
       source: 'hadith',
@@ -325,22 +293,6 @@ class AdhkarCatalog {
       targetCount: 1,
     ),
     AdhkarEntry(
-      id: 'salah_ayat_kursi',
-      kind: 'dhikr',
-      source: 'quran',
-      category: 'after_salah',
-      titleEn: 'Ayat al-Kursi After Every Fard Salah',
-      titleMl: 'നിസ്കാര ശേഷമുള്ള ആയത്തുൽ കുർസി',
-      arabic:
-          'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ',
-      translationEn:
-          'Whoever recites Ayat al-Kursi immediately after each prescribed prayer, nothing prevents him from entering Paradise except death.',
-      translationMl:
-          'ഓരോ ഫർള് നിസ്കാരത്തിന് ശേഷവും ആയത്തുൽ കുർസി ഓതുന്നവന് സ്വർഗ്ഗത്തിൽ പ്രവേശിക്കാൻ മരണമല്ലാതെ മറ്റൊരു തടസ്സവുമില്ല.',
-      reference: "An-Nasa'i al-Kubra 9928",
-      targetCount: 1,
-    ),
-    AdhkarEntry(
       id: 'salah_subhanallah',
       kind: 'dhikr',
       source: 'hadith',
@@ -384,15 +336,15 @@ class AdhkarCatalog {
       kind: 'dhikr',
       source: 'hadith',
       category: 'after_salah',
-      titleEn: 'Completing the Hundredth (Tahlil)',
-      titleMl: 'നൂറാമത്തെ ദിക്ർ (തൗഹീദ്)',
+      titleEn: 'Tahlil After Salah (100th · 10x After Maghrib & Subh)',
+      titleMl: 'തഹ്‌ലീൽ (നിസ്കാര ശേഷം 100-ാമത് · മഗ്‌രിബ്, സുബ്ഹ് ശേഷം 10 തവണ)',
       arabic:
           'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ يُحْيِي وَيُمِيتُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ',
       translationEn:
-          'None has the right to be worshipped except Allah alone, without partner; to Him belongs all sovereignty and praise; He gives life and causes death, and He is Omnipotent.',
+          'None has the right to be worshipped except Allah alone, without partner; to Him belongs all sovereignty and praise; He gives life and causes death, and He is Omnipotent. Recite once to complete 100 after Fard Salah, and 10 times immediately after Maghrib & Fajr (Subh).',
       translationMl:
-          'ഏകനായ അല്ലാഹു അല്ലാതെ ആരാധ്യനില്ല. അവന് പങ്കുകാരില്ല. അധികാരവും സ്തുതിയും അവനാണ്; അവൻ ജീവിപ്പിക്കുകയും മരിപ്പിക്കുകയും ചെയ്യുന്നു, അവൻ സർവ്വശക്തനാണ്.',
-      reference: 'Sahih Muslim 597',
+          'ഏകനായ അല്ലാഹു അല്ലാതെ ആരാധ്യനില്ല. അവന് പങ്കുകാരില്ല. അധികാരവും സ്തുതിയും അവനാണ്; അവൻ ജീവിപ്പിക്കുകയും മരിപ്പിക്കുകയും ചെയ്യുന്നു, അവൻ സർവ്വശക്തനാണ്. ഫർള് നിസ്കാര ശേഷം 100-ാമത്തേതായി 1 തവണയും, മഗ്‌രിബ്-സുബ്ഹ് നിസ്കാരങ്ങൾക്ക് ശേഷം 10 തവണയും ചൊല്ലുക.',
+      reference: 'Sahih Muslim 597 · At-Tirmidhi 3474',
       targetCount: 1,
     ),
     AdhkarEntry(
@@ -406,22 +358,6 @@ class AdhkarCatalog {
       translationEn: 'There is no deity worthy of worship except Allah.',
       translationMl: 'അല്ലാഹുവല്ലാതെ മറ്റൊരു ആരാധ്യനില്ല.',
       reference: 'After Salah Dhikr',
-      targetCount: 10,
-    ),
-    AdhkarEntry(
-      id: 'salah_maghrib_subh_10',
-      kind: 'dhikr',
-      source: 'hadith',
-      category: 'after_salah',
-      titleEn: 'After Maghrib & Subh — Tahlil (10x)',
-      titleMl: 'മഗ്‌രിബ്, സുബ്ഹ് ശേഷം ചൊല്ലേണ്ട തഹ്‌ലീൽ (10 തവണ)',
-      arabic:
-          'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ يُحْيِي وَيُمِيتُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ',
-      translationEn:
-          'Recite 10 times immediately after Fajr (Subh) and Maghrib prayers before changing sitting posture.',
-      translationMl:
-          'മഗ്‌രിബ്, സുബ്ഹ് നിസ്കാരങ്ങൾക്ക് ശേഷം 10 തവണ ചൊല്ലുക.',
-      reference: 'At-Tirmidhi 3474 · Ahmad',
       targetCount: 10,
     ),
     AdhkarEntry(

@@ -109,7 +109,10 @@ export function IbadiaShell() {
       case 'hijri':
         return t.actionHijri;
       case 'adhkar':
-        return t.actionAdhkar;
+      case 'dhikrs':
+        return t.actionDhikrs;
+      case 'duas':
+        return t.actionDuas;
       case 'tasbih':
         return t.actionCounter;
       case 'names99':
@@ -192,9 +195,14 @@ export function IbadiaShell() {
             <HijriCalendarView />
           </div>
         )}
-        {activeTab === 'home' && homeFeatureView === 'adhkar' && (
+        {(activeTab === 'home' && (homeFeatureView === 'adhkar' || homeFeatureView === 'dhikrs')) && (
           <div className="pt-3">
-            <AdhkarView />
+            <AdhkarView key="dhikr" kind="dhikr" />
+          </div>
+        )}
+        {activeTab === 'home' && homeFeatureView === 'duas' && (
+          <div className="pt-3">
+            <AdhkarView key="dua" kind="dua" />
           </div>
         )}
         {activeTab === 'home' && homeFeatureView === 'tasbih' && (

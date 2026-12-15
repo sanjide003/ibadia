@@ -60,161 +60,146 @@ class TajweedHubScreen extends ConsumerWidget {
     );
     final expLang = t.explanationLang;
     final double scale = AppTypography.unifiedScale(settings);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Directionality(
       textDirection: t.textDirection,
-      child: DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          backgroundColor: pal.canvasBg,
-          appBar: AppBar(
-            centerTitle: false,
-            titleSpacing: settings.tvModeEnabled ? 4 : null,
-            backgroundColor: pal.headerBg,
-            foregroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            elevation: 0,
-            title: settings.tvModeEnabled
-                ? Row(
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 200),
-                        child: Text(
-                          t.tajweedGuideTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 18.5,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TvHeaderControlsInline(),
-                        ),
-                      ),
-                    ],
-                  )
-                : Text(
-                    t.tajweedGuideTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize:
-                          MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
-                    ),
-                  ),
-            actions: settings.tvModeEnabled
-                ? const [SizedBox.shrink()]
-                : const [
-                    AppBarFontSizeControls(),
-                    TvModeActionButton(),
-                    SizedBox(width: 4),
-                  ],
-            bottom: TabBar(
-              indicatorColor: Colors.white,
-              indicatorWeight: 3,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white70,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-              tabs: [
-                Tab(text: t.tajweedGuideLessonsTab),
-                Tab(text: t.tajweedChartTab),
-              ],
-            ),
-          ),
-          body: NoTextScaling(
-            child: TabBarView(
-              children: [
-                ListView(
-                  padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
                   children: [
-                    Text(
-                      t.tajweedHubSubtitle,
-                      style: TextStyle(
-                        fontSize: AppTypography.scaled(13.5, scale),
-                        color: cs.onSurfaceVariant,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _TajweedHubListCard(
-                      arabicIndex: ApiConfig.toArabicNumber(1),
-                      title: t.tajweedColorPaletteTab,
-                      subtitle: t.tajweedColorPaletteDesc,
-                      arabicCalligraphy: 'دَلِيلُ الأَلْوَانِ',
-                      trailingDots: TajweedEngine.legend
-                          .take(5)
-                          .map((m) => m.colorFor(
-                              Theme.of(context).brightness == Brightness.dark))
-                          .toList(),
-                      accent: cs.primary,
-                      cardBg: pal.cardBg,
-                      cardBorder: pal.cardBorder,
-                      scale: scale,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TajweedColorPaletteScreen(),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedGuideTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
                         ),
                       ),
                     ),
-                    _TajweedHubListCard(
-                      arabicIndex: ApiConfig.toArabicNumber(2),
-                      title: t.tajweedBriefGuideTab,
-                      subtitle: expLang == 'ml'
-                          ? 'ആമുഖം · 8 അധ്യായങ്ങൾ · മഖ്‌റജ് & വഖ്ഫ് പട്ടികകൾ'
-                          : 'Introduction · 8 Topics · Makharij & Waqf Tables',
-                      arabicCalligraphy: 'الشَّرْحُ المُوجَزُ',
-                      accent: const Color(0xFF0277BD),
-                      cardBg: pal.cardBg,
-                      cardBorder: pal.cardBorder,
-                      scale: scale,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TajweedBriefGuideScreen(),
-                        ),
-                      ),
-                    ),
-                    _TajweedHubListCard(
-                      arabicIndex: ApiConfig.toArabicNumber(3),
-                      title: t.tajweedTtqTitle,
-                      subtitle: t.tajweedTtqShortSubtitle,
-                      arabicCalligraphy: 'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
-                      accent: const Color(0xFF6A1B9A),
-                      cardBg: pal.cardBg,
-                      cardBorder: pal.cardBorder,
-                      scale: scale,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TtqCourseScreen(),
-                        ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
                       ),
                     ),
                   ],
+                )
+              : Text(
+                  t.tajweedGuideTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
+                  ),
                 ),
-                _TajweedArabiMalayalamChartTab(
-                  hPad: hPad,
-                  scale: scale,
-                  expLang: expLang,
-                  pal: pal,
-                  subtitle: t.tajweedChartSubtitle,
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: NoTextScaling(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+            children: [
+              Text(
+                t.tajweedHubSubtitle,
+                style: TextStyle(
+                  fontSize: AppTypography.scaled(13.5, scale),
+                  color: cs.onSurfaceVariant,
+                  height: 1.45,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 14),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(1),
+                title: t.tajweedColorPaletteTab,
+                subtitle: t.tajweedColorPaletteDesc,
+                arabicCalligraphy: 'دَلِيلُ الأَلْوَانِ',
+                trailingDots: TajweedEngine.legend
+                    .take(5)
+                    .map((m) => m.colorFor(isDark))
+                    .toList(),
+                accent: cs.primary,
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TajweedColorPaletteScreen(),
+                  ),
+                ),
+              ),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(2),
+                title: t.tajweedBriefGuideTab,
+                subtitle: expLang == 'ml'
+                    ? 'ആമുഖം · 8 അധ്യായങ്ങൾ · മഖ്‌റജ് & വഖ്ഫ് പട്ടികകൾ'
+                    : 'Introduction · 8 Topics · Makharij & Waqf Tables',
+                arabicCalligraphy: 'الشَّرْحُ المُوجَزُ',
+                accent: const Color(0xFF0277BD),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TajweedBriefGuideScreen(),
+                  ),
+                ),
+              ),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(3),
+                title: t.tajweedTtqTitle,
+                subtitle: t.tajweedTtqShortSubtitle,
+                arabicCalligraphy: 'تَدْرِيبُ تَجْوِيدِ القُرْآنِ',
+                accent: const Color(0xFF6A1B9A),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TtqCourseScreen(),
+                  ),
+                ),
+              ),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(4),
+                title: t.tajweedChartTab,
+                subtitle: t.tajweedChartSubtitle,
+                arabicCalligraphy: 'جَدْوَلُ التَّجْوِيدِ وَالْوَقْفِ',
+                accent: isDark
+                    ? const Color(0xFFFBBF24)
+                    : const Color(0xFFB45309),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TajweedChartScreen(),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -222,14 +207,100 @@ class TajweedHubScreen extends ConsumerWidget {
   }
 }
 
-class _TajweedArabiMalayalamChartTab extends StatelessWidget {
+class TajweedChartScreen extends ConsumerWidget {
+  const TajweedChartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final pal = _tajweedPalette(context, settings.themeMode);
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 860,
+    );
+    final expLang = t.explanationLang;
+    final double scale = AppTypography.unifiedScale(settings);
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: pal.canvasBg,
+        appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
+          backgroundColor: pal.headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        t.tajweedChartTab,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  t.tajweedChartTab,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize:
+                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: NoTextScaling(
+          child: _TajweedArabiMalayalamChartBody(
+            hPad: hPad,
+            scale: scale,
+            expLang: expLang,
+            pal: pal,
+            subtitle: t.tajweedChartSubtitle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TajweedArabiMalayalamChartBody extends StatelessWidget {
   final double hPad;
   final double scale;
   final String expLang;
   final ({Color headerBg, Color canvasBg, Color cardBg, Color cardBorder}) pal;
   final String subtitle;
 
-  const _TajweedArabiMalayalamChartTab({
+  const _TajweedArabiMalayalamChartBody({
     required this.hPad,
     required this.scale,
     required this.expLang,
@@ -245,8 +316,13 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
     final Color softBoxBg = isDark
         ? const Color(0xFF101915)
         : (isSepia ? const Color(0xFFF4ECDA) : const Color(0xFFF1F7F4));
+    final Color zebraBg = isDark
+        ? const Color(0xFF17211D)
+        : (isSepia ? const Color(0xFFFAF3E3) : const Color(0xFFF8FBFA));
     final Color headStripBg =
         isDark ? const Color(0xFF132A21) : AppBranding.headerEmerald;
+    final Color gridBorderColor =
+        isDark ? const Color(0xFF2B3D35) : pal.cardBorder;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
@@ -266,18 +342,18 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
             decoration: BoxDecoration(
               color: pal.cardBg,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: pal.cardBorder),
+              border: Border.all(color: gridBorderColor),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Table Header
+                // Dark emerald header banner matching PDF
                 Container(
                   color: headStripBg,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
+                    horizontal: 14,
+                    vertical: 13,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,14 +364,14 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                           table.titleAr,
                           textAlign: TextAlign.center,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.scaled(22, scale),
+                            fontSize: AppTypography.scaled(21, scale),
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
-                            height: 1.5,
+                            height: 1.45,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Directionality(
                         textDirection: TextDirection.rtl,
                         child: Text(
@@ -303,19 +379,19 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'IbadiaArabiMalayalam',
-                            fontSize: AppTypography.scaled(19, scale),
+                            fontSize: AppTypography.scaled(18, scale),
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFFD1FAE5),
-                            height: 1.65,
+                            height: 1.6,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         expLang == 'ml' ? table.titleMl : table.titleEn,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: AppTypography.scaled(12.5, scale),
+                          fontSize: AppTypography.scaled(12.2, scale),
                           fontWeight: FontWeight.w600,
                           color: Colors.white.withValues(alpha: 0.9),
                         ),
@@ -324,86 +400,70 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                   ),
                 ),
 
-                // Column Subheader (Arabi-Malayalam)
-                Container(
-                  color: softBoxBg,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Row(
+                // Bordered RTL 4-column grid matching PDF: [# | Rule | Letters | Examples]
+                Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Table(
+                    border: TableBorder.all(
+                      color: gridBorderColor,
+                      width: 1.0,
+                    ),
+                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                    columnWidths: const {
+                      0: FixedColumnWidth(30),
+                      1: FlexColumnWidth(1.38),
+                      2: FlexColumnWidth(1.05),
+                      3: FlexColumnWidth(1.25),
+                    },
                     children: [
-                      Expanded(
-                        child: Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Text(
+                      TableRow(
+                        decoration: BoxDecoration(color: softBoxBg),
+                        children: [
+                          _chartHeaderCell(
+                            '#',
+                            cs.primary,
+                            scale,
+                            isArabic: false,
+                          ),
+                          _chartHeaderCell(
                             TajweedChartData.ruleColArabiMl,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'IbadiaArabiMalayalam',
-                              fontSize: AppTypography.scaled(15.5, scale),
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
+                            cs.primary,
+                            scale,
                           ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Text(
+                          _chartHeaderCell(
                             TajweedChartData.lettersColArabiMl,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'IbadiaArabiMalayalam',
-                              fontSize: AppTypography.scaled(15.5, scale),
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
+                            cs.primary,
+                            scale,
                           ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: Text(
+                          _chartHeaderCell(
                             TajweedChartData.examplesColArabiMl,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'IbadiaArabiMalayalam',
-                              fontSize: AppTypography.scaled(15.5, scale),
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
+                            cs.primary,
+                            scale,
                           ),
-                        ),
+                        ],
                       ),
+                      for (int i = 0; i < table.rows.length; i++)
+                        _buildRuleTableRow(
+                          row: table.rows[i],
+                          striped: i.isOdd,
+                          zebraBg: zebraBg,
+                          cs: cs,
+                        ),
                     ],
                   ),
                 ),
-
-                for (int i = 0; i < table.rows.length; i++) ...[
-                  Divider(height: 1, color: pal.cardBorder),
-                  _TajweedChartRuleRowCard(
-                    row: table.rows[i],
-                    scale: scale,
-                    expLang: expLang,
-                    softBoxBg: softBoxBg,
-                    cardBorder: pal.cardBorder,
-                  ),
-                ],
               ],
             ),
           ),
         ],
 
-        // Table 3: Waqf Signs & Meanings
+        // Table 3: Waqf Signs & Meanings (3-column RTL bordered table)
         Container(
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
             color: pal.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: pal.cardBorder),
+            border: Border.all(color: gridBorderColor),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -412,8 +472,8 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
               Container(
                 color: headStripBg,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
+                  horizontal: 14,
+                  vertical: 13,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -424,14 +484,14 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                         TajweedChartData.waqfTitleAr,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.amiri(
-                          fontSize: AppTypography.scaled(22, scale),
+                          fontSize: AppTypography.scaled(21, scale),
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
-                          height: 1.5,
+                          height: 1.45,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Directionality(
                       textDirection: TextDirection.rtl,
                       child: Text(
@@ -439,21 +499,21 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'IbadiaArabiMalayalam',
-                          fontSize: AppTypography.scaled(19, scale),
+                          fontSize: AppTypography.scaled(18, scale),
                           fontWeight: FontWeight.w600,
                           color: const Color(0xFFD1FAE5),
-                          height: 1.65,
+                          height: 1.6,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       expLang == 'ml'
                           ? TajweedChartData.waqfTitleMl
                           : TajweedChartData.waqfTitleEn,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: AppTypography.scaled(12.5, scale),
+                        fontSize: AppTypography.scaled(12.2, scale),
                         fontWeight: FontWeight.w600,
                         color: Colors.white.withValues(alpha: 0.9),
                       ),
@@ -461,57 +521,212 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                color: softBoxBg,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: Row(
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Table(
+                  border: TableBorder.all(
+                    color: gridBorderColor,
+                    width: 1.0,
+                  ),
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  columnWidths: const {
+                    0: FixedColumnWidth(52),
+                    1: FlexColumnWidth(1.0),
+                    2: FlexColumnWidth(1.55),
+                  },
                   children: [
-                    Expanded(
-                      flex: 2,
-                      child: Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: Text(
+                    TableRow(
+                      decoration: BoxDecoration(color: softBoxBg),
+                      children: [
+                        _chartHeaderCell(
+                          '•',
+                          cs.primary,
+                          scale,
+                          isArabic: false,
+                        ),
+                        _chartHeaderCell(
                           TajweedChartData.waqfSignColArabiMl,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'IbadiaArabiMalayalam',
-                            fontSize: AppTypography.scaled(15.5, scale),
-                            fontWeight: FontWeight.w700,
-                            color: cs.primary,
-                          ),
+                          cs.primary,
+                          scale,
                         ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: Text(
+                        _chartHeaderCell(
                           TajweedChartData.waqfMeaningColArabiMl,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'IbadiaArabiMalayalam',
-                            fontSize: AppTypography.scaled(15.5, scale),
-                            fontWeight: FontWeight.w700,
-                            color: cs.primary,
-                          ),
+                          cs.primary,
+                          scale,
                         ),
-                      ),
+                      ],
                     ),
+                    for (int i = 0; i < TajweedChartData.waqfRows.length; i++)
+                      _buildWaqfTableRow(
+                        row: TajweedChartData.waqfRows[i],
+                        striped: i.isOdd,
+                        zebraBg: zebraBg,
+                        cs: cs,
+                      ),
                   ],
                 ),
               ),
-              for (int i = 0; i < TajweedChartData.waqfRows.length; i++) ...[
-                Divider(height: 1, color: pal.cardBorder),
-                _WaqfChartRowCard(
-                  row: TajweedChartData.waqfRows[i],
-                  scale: scale,
-                  expLang: expLang,
-                  softBoxBg: softBoxBg,
-                  cardBorder: pal.cardBorder,
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chartHeaderCell(
+    String text,
+    Color color,
+    double scale, {
+    bool isArabic = true,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: isArabic
+            ? TextStyle(
+                fontFamily: 'IbadiaArabiMalayalam',
+                fontSize: AppTypography.scaled(15, scale),
+                fontWeight: FontWeight.w700,
+                color: color,
+              )
+            : TextStyle(
+                fontSize: AppTypography.scaled(12.5, scale),
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+      ),
+    );
+  }
+
+  TableRow _buildRuleTableRow({
+    required TajweedRuleChartRow row,
+    required bool striped,
+    required Color zebraBg,
+    required ColorScheme cs,
+  }) {
+    return TableRow(
+      decoration: striped ? BoxDecoration(color: zebraBg) : null,
+      children: [
+        // Col 0: Arabic numeral index
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Text(
+            ApiConfig.toArabicNumber(row.index),
+            textAlign: TextAlign.center,
+            style: GoogleFonts.amiri(
+              fontSize: AppTypography.scaled(16, scale),
+              fontWeight: FontWeight.w700,
+              color: cs.primary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        // Col 1: Rule name + Arabi-Malayalam explanation + concise ml/en
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                row.ruleAr,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.amiri(
+                  fontSize: AppTypography.scaled(16.5, scale),
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                row.ruleArabiMl,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IbadiaArabiMalayalam',
+                  fontSize: AppTypography.scaled(15.5, scale),
+                  height: 1.5,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                expLang == 'ml' ? row.ruleMl : row.ruleEn,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppTypography.scaled(10.5, scale),
+                  height: 1.3,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Col 2: Letters
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                row.letters,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.amiri(
+                  fontSize: AppTypography.scaled(16.5, scale),
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
+                  height: 1.55,
+                ),
+              ),
+              if (row.lettersNoteArabiMl != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  row.lettersNoteArabiMl!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IbadiaArabiMalayalam',
+                    fontSize: AppTypography.scaled(13.5, scale),
+                    color: cs.onSurfaceVariant,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if (row.lettersNoteMl != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  row.lettersNoteMl!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTypography.scaled(10, scale),
+                    color: cs.onSurfaceVariant,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        // Col 3: Examples stacked cleanly
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int i = 0; i < row.examples.length; i++) ...[
+                if (i > 0) const SizedBox(height: 5),
+                Text(
+                  row.examples[i],
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.amiri(
+                    fontSize: AppTypography.scaled(16, scale),
+                    fontWeight: FontWeight.w700,
+                    color: cs.primary,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ],
@@ -520,275 +735,75 @@ class _TajweedArabiMalayalamChartTab extends StatelessWidget {
       ],
     );
   }
-}
 
-class _TajweedChartRuleRowCard extends StatelessWidget {
-  final TajweedRuleChartRow row;
-  final double scale;
-  final String expLang;
-  final Color softBoxBg;
-  final Color cardBorder;
-
-  const _TajweedChartRuleRowCard({
-    required this.row,
-    required this.scale,
-    required this.expLang,
-    required this.softBoxBg,
-    required this.cardBorder,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  TableRow _buildWaqfTableRow({
+    required WaqfChartRow row,
+    required bool striped,
+    required Color zebraBg,
+    required ColorScheme cs,
+  }) {
+    return TableRow(
+      decoration: striped ? BoxDecoration(color: zebraBg) : null,
+      children: [
+        // Col 0: Symbol
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Text(
+            row.sign,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.amiri(
+              fontSize: AppTypography.scaled(19, scale),
+              fontWeight: FontWeight.w700,
+              color: cs.primary,
+              height: 1.3,
+            ),
+          ),
+        ),
+        // Col 1: Sign Name (Arabic)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          child: Text(
+            row.nameAr,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.amiri(
+              fontSize: AppTypography.scaled(16, scale),
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+              height: 1.45,
+            ),
+          ),
+        ),
+        // Col 2: Explanation (Arabi-Malayalam + ml/en)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: cs.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  ApiConfig.toArabicNumber(row.index),
-                  style: TextStyle(
-                    fontSize: AppTypography.scaled(13, scale),
-                    fontWeight: FontWeight.w800,
-                    color: cs.primary,
-                  ),
+              Text(
+                row.meaningArabiMl,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IbadiaArabiMalayalam',
+                  fontSize: AppTypography.scaled(16, scale),
+                  height: 1.5,
+                  color: cs.onSurface,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            expLang == 'ml' ? row.ruleMl : row.ruleEn,
-                            style: TextStyle(
-                              fontSize: AppTypography.scaled(13.5, scale),
-                              fontWeight: FontWeight.w700,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Directionality(
-                            textDirection: TextDirection.rtl,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(
-                                row.ruleAr,
-                                maxLines: 1,
-                                style: GoogleFonts.amiri(
-                                  fontSize: AppTypography.scaled(21, scale),
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.primary,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Text(
-                        row.ruleArabiMl,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontFamily: 'IbadiaArabiMalayalam',
-                          fontSize: AppTypography.scaled(18, scale),
-                          height: 1.65,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 2),
+              Text(
+                expLang == 'ml' ? row.meaningMl : row.meaningEn,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppTypography.scaled(10.8, scale),
+                  color: cs.onSurfaceVariant,
+                  height: 1.3,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: softBoxBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Text(
-                    row.letters,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.amiri(
-                      fontSize: AppTypography.scaled(21, scale),
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurface,
-                      height: 1.6,
-                    ),
-                  ),
-                ),
-                if (row.lettersNoteArabiMl != null) ...[
-                  const SizedBox(height: 4),
-                  Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: Text(
-                      row.lettersNoteArabiMl!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'IbadiaArabiMalayalam',
-                        fontSize: AppTypography.scaled(15.5, scale),
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-                if (row.lettersNoteMl != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    row.lettersNoteMl!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppTypography.scaled(11.5, scale),
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                Divider(height: 16, color: cardBorder),
-                Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Text(
-                    row.examples.join('   ·   '),
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.amiri(
-                      fontSize: AppTypography.scaled(21, scale),
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
-                      height: 1.65,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WaqfChartRowCard extends StatelessWidget {
-  final WaqfChartRow row;
-  final double scale;
-  final String expLang;
-  final Color softBoxBg;
-  final Color cardBorder;
-
-  const _WaqfChartRowCard({
-    required this.row,
-    required this.scale,
-    required this.expLang,
-    required this.softBoxBg,
-    required this.cardBorder,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 58,
-            constraints: const BoxConstraints(minHeight: 46),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            decoration: BoxDecoration(
-              color: softBoxBg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Text(
-                row.sign,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.amiri(
-                  fontSize: AppTypography.scaled(22, scale),
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
-                  height: 1.25,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Text(
-                    row.nameAr,
-                    textAlign: TextAlign.right,
-                    style: GoogleFonts.amiri(
-                      fontSize: AppTypography.scaled(19.5, scale),
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-                Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Text(
-                    row.meaningArabiMl,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontFamily: 'IbadiaArabiMalayalam',
-                      fontSize: AppTypography.scaled(18, scale),
-                      height: 1.65,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  expLang == 'ml' ? row.meaningMl : row.meaningEn,
-                  style: TextStyle(
-                    fontSize: AppTypography.scaled(12.5, scale),
-                    color: cs.onSurfaceVariant,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

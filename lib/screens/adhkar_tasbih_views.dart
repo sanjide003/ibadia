@@ -18,7 +18,9 @@ import '../widgets/tv_mode_widgets.dart';
 import 'settings_screen.dart';
 
 class AdhkarDuasView extends ConsumerStatefulWidget {
-  const AdhkarDuasView({super.key});
+  final String kind; // 'dhikr' | 'dua'
+
+  const AdhkarDuasView({super.key, this.kind = 'dhikr'});
 
   @override
   ConsumerState<AdhkarDuasView> createState() => _AdhkarDuasViewState();
@@ -27,8 +29,17 @@ class AdhkarDuasView extends ConsumerStatefulWidget {
 class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
-  String _activeKind = 'dhikr'; // 'dhikr' | 'dua'
   String _selectedFilter = 'all';
+
+  @override
+  void didUpdateWidget(covariant AdhkarDuasView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.kind != widget.kind) {
+      _selectedFilter = 'all';
+      _query = '';
+      _searchCtrl.clear();
+    }
+  }
 
   @override
   void dispose() {
@@ -95,11 +106,11 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
     final listStrings = AppStrings(listLang);
     final q = _query.trim().toLowerCase();
 
-    final isComingSoonCategory = _activeKind == 'dua' &&
+    final isComingSoonCategory = widget.kind == 'dua' &&
         AdhkarCatalog.comingSoonDuaCategories.contains(_selectedFilter);
 
     final sourceEntries = AdhkarCatalog.entries
-        .where((e) => e.kind == _activeKind)
+        .where((e) => e.kind == widget.kind)
         .toList();
 
     final visibleEntries = isComingSoonCategory
@@ -124,7 +135,7 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                 entry,
           ];
 
-    final categoryKeys = _activeKind == 'dhikr'
+    final categoryKeys = widget.kind == 'dhikr'
         ? AdhkarCatalog.dhikrCategoryKeys
         : AdhkarCatalog.duaCategoryKeys;
 
@@ -138,57 +149,9 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
       textDirection: t.textDirection,
       child: Column(
         children: [
-          // Top 2 Tabs: Dhikrs | Duas
-          Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF141A17)
-                    : (isSepia
-                        ? const Color(0xFFF3EBD8)
-                        : const Color(0xFFE7F0EC)),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cardBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _SourceSubTabButton(
-                      icon: Icons.menu_book_rounded,
-                      label: t.dhikrTabLabel,
-                      selected: _activeKind == 'dhikr',
-                      accentColor: AppBranding.primaryEmerald,
-                      isDark: isDark,
-                      onTap: () => setState(() {
-                        _activeKind = 'dhikr';
-                        _selectedFilter = 'all';
-                      }),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: _SourceSubTabButton(
-                      icon: Icons.volunteer_activism_rounded,
-                      label: t.duaTabLabel,
-                      selected: _activeKind == 'dua',
-                      accentColor: AppBranding.primaryEmerald,
-                      isDark: isDark,
-                      onTap: () => setState(() {
-                        _activeKind = 'dua';
-                        _selectedFilter = 'all';
-                      }),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
           // Search Bar
           Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 6),
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
             child: FeatureIndexSearchBar(
               controller: _searchCtrl,
               query: _query,
@@ -206,7 +169,7 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
 
           // Contextual Category Filter Chips
           SizedBox(
-            height: 44,
+            height: 48,
             child: ListView.separated(
               padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 6),
               scrollDirection: Axis.horizontal,
@@ -340,8 +303,6 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                         itemCount: visibleEntries.length,
                         itemBuilder: (ctx, pos) {
                           final entry = visibleEntries[pos];
-                          final count = adhkarState.countFor(entry.id);
-                          final completed = count >= entry.targetCount;
                           final isFav =
                               adhkarState.favoriteIds.contains(entry.id);
                           final catLabel =
@@ -351,9 +312,7 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                             indexNumber: pos + 1,
                             title: entry.titleFor(listLang),
                             subtitleMeta: '$catLabel · ${entry.reference}',
-                            trailingLabel:
-                                '${isFav ? "★ " : ""}$count/${entry.targetCount}',
-                            isHighlighted: completed,
+                            trailingLabel: isFav ? '★' : null,
                             cardBg: cardBg,
                             cardBorder: cardBorder,
                             accentColor: accentColor,
@@ -369,6 +328,7 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                                     itemBuilder: (_, idx, __, hLang, expLang) {
                                       final item = visibleEntries[idx];
                                       return _AdhkarFocusedDetailBody(
+                                        key: ValueKey(item.id),
                                         entry: item,
                                         categoryLabel: _categoryLabel(
                                           item.category,
@@ -390,76 +350,35 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
   }
 }
 
-class _SourceSubTabButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final Color accentColor;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _SourceSubTabButton({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.accentColor,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? accentColor : Colors.transparent,
-      borderRadius: BorderRadius.circular(11),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(11),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 17,
-                color: selected ? Colors.white : cs.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: selected
-                        ? Colors.white
-                        : (isDark ? Colors.white70 : cs.onSurface),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AdhkarFocusedDetailBody extends ConsumerWidget {
+class _AdhkarFocusedDetailBody extends ConsumerStatefulWidget {
   final AdhkarEntry entry;
   final String categoryLabel;
 
   const _AdhkarFocusedDetailBody({
+    super.key,
     required this.entry,
     required this.categoryLabel,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AdhkarFocusedDetailBody> createState() =>
+      _AdhkarFocusedDetailBodyState();
+}
+
+class _AdhkarFocusedDetailBodyState
+    extends ConsumerState<_AdhkarFocusedDetailBody> {
+  bool _showMeaning = false;
+
+  @override
+  void didUpdateWidget(covariant _AdhkarFocusedDetailBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      _showMeaning = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final adhkarState = ref.watch(adhkarProvider);
     final notifier = ref.read(adhkarProvider.notifier);
     final t = ref.watch(stringsProvider);
@@ -484,211 +403,162 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
     final double meaningPx = AppTypography.scaled(15.0, scale);
     final double arabicPx = AppTypography.readingArabicPx(settings);
 
-    final int count = adhkarState.countFor(entry.id);
+    final entry = widget.entry;
     final bool isFavorite = adhkarState.favoriteIds.contains(entry.id);
-    final bool completed = count >= entry.targetCount;
-    final double progress = entry.targetCount > 0
-        ? (count / entry.targetCount).clamp(0.0, 1.0)
-        : 0.0;
 
     return Container(
       decoration: BoxDecoration(
-        color:
-            completed ? cs.primaryContainer.withValues(alpha: 0.25) : cardBg,
+        color: cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color:
-              completed ? cs.primary.withValues(alpha: 0.55) : cardBorder,
-        ),
+        border: Border.all(color: cardBorder),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () async {
-            final completedNow = await notifier.incrementEntry(entry);
-            if (completedNow) {
-              HapticFeedback.mediumImpact();
-            } else {
-              HapticFeedback.selectionClick();
-            }
-          },
-          child: NoTextScaling(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: NoTextScaling(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Tier 1: Full-width Title & Unboxed Typographic Metadata
+              Text(
+                entry.titleFor(contentLangFor(appLang)),
+                style: TextStyle(
+                  fontSize: titlePx,
+                  fontWeight: FontWeight.w800,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${widget.categoryLabel} · ${entry.reference}',
+                style: TextStyle(
+                  fontSize: refPx,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Tier 2: Action Row (Share, Copy, Favorite)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  // Tier 1: Full-width Title & Reference
-                  Text(
-                    entry.titleFor(contentLangFor(appLang)),
-                    style: TextStyle(
-                      fontSize: titlePx,
-                      fontWeight: FontWeight.w800,
-                      height: 1.3,
-                    ),
+                  _AdhkarActionChip(
+                    icon: Icons.share_rounded,
+                    label: t.share,
+                    color: cs.primary,
+                    borderColor: cardBorder,
+                    onTap: () {
+                      final shareBody =
+                          '${entry.titleFor(contentLangFor(appLang))}\n\n${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})';
+                      ExportService.shareText(
+                        shareBody,
+                        subject: entry.titleFor(contentLangFor(appLang)),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '$categoryLabel · ${entry.reference}',
-                    style: TextStyle(
-                      fontSize: refPx,
-                      color: cs.onSurfaceVariant,
-                    ),
+                  _AdhkarActionChip(
+                    icon: Icons.copy_rounded,
+                    label: t.copyLabel,
+                    color: cs.onSurfaceVariant,
+                    borderColor: cardBorder,
+                    onTap: () {
+                      Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              '${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})',
+                        ),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(t.copiedNameNotice),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 10),
-                  // Tier 2: Action Row (Share, Copy, Favorite, Reset)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _AdhkarActionChip(
-                        icon: Icons.share_rounded,
-                        label: t.share,
-                        color: cs.primary,
-                        borderColor: cardBorder,
-                        onTap: () {
-                          final shareBody =
-                              '${entry.titleFor(contentLangFor(appLang))}\n\n${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})';
-                          ExportService.shareText(
-                            shareBody,
-                            subject: entry.titleFor(contentLangFor(appLang)),
-                          );
-                        },
-                      ),
-                      _AdhkarActionChip(
-                        icon: Icons.copy_rounded,
-                        label: t.copyLabel,
-                        color: cs.onSurfaceVariant,
-                        borderColor: cardBorder,
-                        onTap: () {
-                          Clipboard.setData(
-                            ClipboardData(
-                              text:
-                                  '${entry.arabic}\n\n${entry.translationFor(expLang)}\n(${entry.reference})',
-                            ),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(t.copiedNameNotice),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                      ),
-                      _AdhkarActionChip(
-                        icon: isFavorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        label: t.favoritesOnlyLabel,
-                        color: isFavorite ? cs.error : cs.onSurfaceVariant,
-                        borderColor: cardBorder,
-                        onTap: () => notifier.toggleFavorite(entry.id),
-                      ),
-                      if (count > 0)
-                        _AdhkarActionChip(
-                          icon: Icons.refresh_rounded,
-                          label: t.resetCycleLabel,
-                          color: cs.onSurfaceVariant,
-                          borderColor: cardBorder,
-                          onTap: () => notifier.resetEntry(entry.id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF101915)
-                          : (isSepia
-                              ? const Color(0xFFF6EFE0)
-                              : const Color(0xFFF1F7F4)),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Text(
-                        entry.arabic,
-                        textAlign: TextAlign.right,
-                        style: GoogleFonts.amiri(
-                          fontSize: arabicPx,
-                          height: 1.9,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    entry.translationFor(expLang),
-                    style: TextStyle(
-                      fontSize: meaningPx,
-                      height: 1.6,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 8,
-                            backgroundColor:
-                                cs.outlineVariant.withValues(alpha: 0.35),
-                            color: completed
-                                ? AppBranding.primaryEmerald
-                                : cs.primary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: completed
-                              ? AppBranding.primaryEmerald
-                              : cs.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (completed) ...[
-                              const Icon(
-                                Icons.check_circle_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              const SizedBox(width: 5),
-                            ],
-                            Text(
-                              '$count / ${entry.targetCount}',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: completed ? Colors.white : cs.primary,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  _AdhkarActionChip(
+                    icon: isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    label: t.favoritesOnlyLabel,
+                    color: isFavorite ? cs.error : cs.onSurfaceVariant,
+                    borderColor: cardBorder,
+                    onTap: () => notifier.toggleFavorite(entry.id),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF101915)
+                      : (isSepia
+                          ? const Color(0xFFF6EFE0)
+                          : const Color(0xFFF1F7F4)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Text(
+                    entry.arabic,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.amiri(
+                      fontSize: arabicPx,
+                      height: 1.9,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 46),
+                  alignment: AlignmentDirectional.centerStart,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  side: BorderSide(color: cardBorder),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => setState(() => _showMeaning = !_showMeaning),
+                icon: Icon(
+                  _showMeaning
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: cs.primary,
+                ),
+                label: Text(
+                  _showMeaning ? t.hideMeaningLabel : t.showMeaningLabel,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.primary,
+                  ),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _showMeaning
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          entry.translationFor(expLang),
+                          style: TextStyle(
+                            fontSize: meaningPx,
+                            height: 1.65,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
         ),
       ),
@@ -1634,7 +1504,8 @@ class _AdhkarActionChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: borderColor),
@@ -1642,12 +1513,12 @@ class _AdhkarActionChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: color),
-              const SizedBox(width: 5),
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11.8,
+                  fontSize: 12.2,
                   fontWeight: FontWeight.w700,
                   color: color,
                 ),

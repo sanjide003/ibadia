@@ -381,11 +381,13 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                               ],
                               if (matchedAdhkar.isNotEmpty) ...[
                                 _SearchSectionHeader(
-                                  label: strings.actionAdhkar,
+                                  label: '${strings.actionDhikrs} · ${strings.actionDuas}',
                                   cs: cs,
                                 ),
                                 ...matchedAdhkar.map((d) => _SearchResultTile(
-                                      icon: Icons.auto_stories_rounded,
+                                      icon: d.kind == 'dua'
+                                          ? Icons.volunteer_activism_rounded
+                                          : Icons.auto_stories_rounded,
                                       accent: const Color(0xFF0B7A43),
                                       title: d.titleFor(
                                           contentLangFor(settings.appLanguage)),
@@ -394,7 +396,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                                       cardBorder: palette.cardBorder,
                                       onTap: () {
                                         Navigator.pop(ctx);
-                                        widget.onOpenFeature('adhkar');
+                                        widget.onOpenFeature(
+                                          d.kind == 'dua' ? 'duas' : 'dhikrs',
+                                        );
                                       },
                                     )),
                               ],
@@ -494,17 +498,30 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         onTap: () => widget.onOpenFeature('ibadah_hub'),
       ),
       _DashboardQuickAction(
-        id: 'daily_adhkar',
+        id: 'dhikrs',
         icon: Icons.auto_stories_rounded,
         accent: const Color(0xFF00838F),
-        titleEn: t.actionAdhkar,
-        titleMl: t.actionAdhkar,
-        titleAr: t.actionAdhkar,
+        titleEn: t.actionDhikrs,
+        titleMl: t.actionDhikrs,
+        titleAr: t.actionDhikrs,
+        subtitleEn: 'Morning, Evening & Salah',
+        subtitleMl: 'രാവിലെ, വൈകിട്ട്, നിസ്കാരം',
+        subtitleAr: 'أذكار الصباح والمساء والصلاة',
+        keywords: const ['dhikr', 'adhkar', 'morning', 'evening', 'zikr', 'ദിക്ർ', 'ദിക്റുകൾ'],
+        onTap: () => widget.onOpenFeature('dhikrs'),
+      ),
+      _DashboardQuickAction(
+        id: 'duas',
+        icon: Icons.volunteer_activism_rounded,
+        accent: const Color(0xFF0B7A43),
+        titleEn: t.actionDuas,
+        titleMl: t.actionDuas,
+        titleAr: t.actionDuas,
         subtitleEn: 'Hisnul Muslim',
         subtitleMl: 'ദിനചര്യ ദുആകൾ',
-        subtitleAr: 'حصن المسلم',
-        keywords: const ['adhkar', 'dua', 'morning', 'evening', 'ദിക്ർ', 'ദുആ'],
-        onTap: () => widget.onOpenFeature('adhkar'),
+        subtitleAr: 'حصن المسلم والأدعية',
+        keywords: const ['dua', 'duas', 'hisnul', 'wudu', 'adhan', 'ദുആ', 'ദുആകൾ'],
+        onTap: () => widget.onOpenFeature('duas'),
       ),
       _DashboardQuickAction(
         id: 'names_99',

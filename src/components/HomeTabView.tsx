@@ -100,13 +100,22 @@ export function HomeTabView() {
         keywords: 'hijri calendar ramadan eid moon islamic date',
       },
       {
-        id: 'adhkar',
-        title: t.actionAdhkar,
-        subtitle: `${ADHKAR_ENTRIES.filter((e) => e.kind === 'dhikr').length} ${t.dhikrTabLabel} · ${ADHKAR_ENTRIES.filter((e) => e.kind === 'dua').length} ${t.duaTabLabel}`,
+        id: 'dhikrs',
+        title: t.actionDhikrs,
+        subtitle: `${ADHKAR_ENTRIES.filter((e) => e.kind === 'dhikr').length} ${t.dhikrTabLabel}`,
         icon: <HandHeart className="w-5 h-5" />,
         accent: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
-        onClick: () => openHomeFeature('adhkar'),
-        keywords: 'adhkar dua dhikr morning evening hisnul muslim ദിക്ർ ദുആ',
+        onClick: () => openHomeFeature('dhikrs'),
+        keywords: 'dhikr adhkar zikr morning evening salah ദിക്ർ ദിക്റുകൾ',
+      },
+      {
+        id: 'duas',
+        title: t.actionDuas,
+        subtitle: `${ADHKAR_ENTRIES.filter((e) => e.kind === 'dua').length} ${t.duaTabLabel}`,
+        icon: <Sparkles className="w-5 h-5" />,
+        accent: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+        onClick: () => openHomeFeature('duas'),
+        keywords: 'dua duas supplication hisnul muslim wudu adhan ദുആ ദുആകൾ',
       },
       {
         id: 'niyyah',
@@ -414,14 +423,14 @@ export function HomeTabView() {
           {searchResults.adhkar.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] px-1">
-                {t.actionAdhkar}
+                {`${t.actionDhikrs} · ${t.actionDuas}`}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {searchResults.adhkar.map((a) => (
                   <button
                     key={a.id}
                     type="button"
-                    onClick={() => openHomeFeature('adhkar')}
+                    onClick={() => openHomeFeature(a.kind === 'dua' ? 'duas' : 'dhikrs')}
                     className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-4 py-3 text-left hover:border-emerald-600/40"
                   >
                     <p className="text-sm font-bold truncate">

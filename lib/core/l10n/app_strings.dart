@@ -175,6 +175,8 @@ class AppStrings {
   String get actionHijri => _p('Hijri Calendar', 'ഹിജ്‌രി കലണ്ടർ', 'التقويم الهجري');
   String get actionAutoSilent => _p('Prayer Sound Mode', 'പ്രെയർ സൗണ്ട് മോഡ്', 'وضع الصوت وقت الصلاة');
   String get actionAdhkar => _p('Adhkar & Duas', 'ദിക്ർ & ദുആ', 'الأذكار اليومية');
+  String get actionDhikrs => _p('Dhikrs', 'ദിക്റുകൾ', 'الأذكار');
+  String get actionDuas => _p('Duas', 'ദുആകൾ', 'الأدعية');
   String get actionCounter => _p('Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'العدّاد');
   String get actionNames99 => _p('99 Names', '99 നാമങ്ങൾ', 'أسماء الله');
   String get actionTajweed => _p('Tajweed Guide', 'തജ്‌വീദ് നിയമം', 'أحكام التجويد');
@@ -614,9 +616,11 @@ class AppStrings {
   String get favoritesOnlyLabel => _p('Favorites', 'പ്രിയപ്പെട്ടവ', 'المفضلة');
   String get resetTodayProgress => _p('Reset Progress', 'റീസെറ്റ്', 'إعادة التصفير');
   String get completedLabel => _p('Completed', 'പൂർത്തിയായി', 'مكتمل');
+  String get showMeaningLabel => _p('Show Meaning', 'അർത്ഥം കാണിക്കുക', 'عرض المعنى');
+  String get hideMeaningLabel => _p('Hide Meaning', 'അർത്ഥം മറയ്ക്കുക', 'إخفاء المعنى');
   String get hisnulMuslimNote => _p(
-        'Offline Hisnul Muslim & Prophetic Adhkar — Tap card to count',
-        'ഓഫ്‌ലൈൻ ഹിസ്നുൽ മുസ്‌ലിം ദിക്റുകളും ദുആകളും — എണ്ണാൻ ടാപ്പ് ചെയ്യുക',
+        'Offline Hisnul Muslim & Prophetic Adhkar',
+        'ഓഫ്‌ലൈൻ ഹിസ്നുൽ മുസ്‌ലിം ദിക്റുകളും ദുആകളും',
         'حصن المسلم وأذكار يومية بدون إنترنت',
       );
   String get tasbihTitle => _p('Digital Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'المسبحة الرقمية');
