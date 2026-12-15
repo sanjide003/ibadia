@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Plus, RotateCcw, Trash2, Vibrate, X } from 'lucide-react';
 import { useIbadia } from '@/context/IbadiaProvider';
 import { DEFAULT_TASBIH_PRESETS } from '@/data/adhkar';
@@ -24,10 +25,12 @@ export function TasbihView() {
     loadCustomTasbihPresets()
   );
   const [state, setState] = useState<TasbihStateStored>(() => loadTasbihState(todayKey));
+  const [tapPulseKey, setTapPulseKey] = useState(0);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newArabic, setNewArabic] = useState('');
   const [newTitleEn, setNewTitleEn] = useState('');
   const [newTarget, setNewTarget] = useState(33);
+  const prefersReducedMotion = useReducedMotion();
 
   const allPresets = useMemo(
     () => [...DEFAULT_TASBIH_PRESETS, ...customPresets],
@@ -63,6 +66,7 @@ export function TasbihView() {
   };
 
   const handleTap = () => {
+    setTapPulseKey((k) => k + 1);
     const nextCount = state.currentCount + 1;
     const hitTarget = activeTarget > 0 && nextCount >= activeTarget;
 
@@ -236,14 +240,43 @@ export function TasbihView() {
             handleTap();
           }
         }}
-        className={`rounded-3xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6 shadow-sm flex flex-col items-center select-none transition ${
-          state.tapAnywhere ? 'cursor-pointer active:bg-[var(--bg-elevated)]/60' : ''
+        className={`relative overflow-hidden rounded-3xl border bg-[var(--bg-card)] p-6 shadow-sm flex flex-col items-center select-none transition-colors ${
+          state.tapAnywhere
+            ? 'border-transparent cursor-pointer active:bg-[var(--bg-elevated)]/60'
+            : 'border-[var(--border-color)]'
         }`}
       >
-        <p dir="rtl" className="font-arabic text-2xl sm:text-3xl font-bold text-[var(--emerald-primary)] text-center">
+        <AnimatePresence>
+          {state.tapAnywhere && (
+            <>
+              <motion.div
+                key="tap-anywhere-perimeter"
+                aria-hidden="true"
+                initial={prefersReducedMotion ? { opacity: 1 } : { scale: 0.48, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { scale: 0.72, opacity: 0 }}
+                transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+                className="pointer-events-none absolute inset-0 rounded-3xl border-2 border-emerald-600/85 dark:border-emerald-400/85 bg-emerald-500/[0.03] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.2)]"
+              />
+              {!prefersReducedMotion && (
+                <motion.div
+                  key="tap-anywhere-circle-wave"
+                  aria-hidden="true"
+                  initial={{ scale: 0.9, opacity: 0.9 }}
+                  animate={{ scale: 2.9, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+                  className="pointer-events-none absolute left-1/2 top-[43%] -translate-x-1/2 -translate-y-1/2 w-52 h-52 rounded-full border-2 border-emerald-500/85 bg-emerald-500/10"
+                />
+              )}
+            </>
+          )}
+        </AnimatePresence>
+
+        <p dir="rtl" className="relative z-10 font-arabic text-2xl sm:text-3xl font-bold text-[var(--emerald-primary)] text-center">
           {activePreset.arabic}
         </p>
-        <p className="mt-1 text-xs font-semibold text-[var(--text-secondary)]">
+        <p className="relative z-10 mt-1 text-xs font-semibold text-[var(--text-secondary)]">
           {settings.appLanguage === 'ml' ? activePreset.titleMl : activePreset.titleEn}
         </p>
 
@@ -253,9 +286,19 @@ export function TasbihView() {
             e.stopPropagation();
             handleTap();
           }}
-          className="relative mt-6 w-52 h-52 rounded-full flex items-center justify-center active:scale-95 transition-transform focus:outline-none"
+          className="relative z-10 mt-6 w-52 h-52 rounded-full flex items-center justify-center active:scale-95 transition-transform focus:outline-none"
           aria-label={t.tapToCount}
         >
+          {tapPulseKey > 0 && !prefersReducedMotion && (
+            <motion.span
+              key={tapPulseKey}
+              aria-hidden="true"
+              initial={{ scale: 0.96, opacity: 0.65 }}
+              animate={{ scale: 1.24, opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="pointer-events-none absolute inset-1 rounded-full border-2 border-emerald-500"
+            />
+          )}
           <svg className="w-52 h-52 -rotate-90" viewBox="0 0 200 200">
             <circle
               cx="100"
@@ -290,11 +333,11 @@ export function TasbihView() {
           </div>
         </button>
 
-        <p className="mt-4 text-xs text-[var(--text-muted)]">{t.tapToCount}</p>
+        <p className="relative z-10 mt-4 text-xs text-[var(--text-muted)]">{t.tapToCount}</p>
 
         {/* Controls inside card stop propagation so they don't increment */}
         <div
-          className="mt-5 w-full pt-4 border-t border-[var(--border-color)] space-y-3"
+          className="relative z-10 mt-5 w-full pt-4 border-t border-[var(--border-color)] space-y-3"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Target Selector */}

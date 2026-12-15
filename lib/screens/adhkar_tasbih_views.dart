@@ -592,11 +592,21 @@ class _AdhkarFocusedDetailBody extends ConsumerWidget {
   }
 }
 
-class DigitalTasbihView extends ConsumerWidget {
+class DigitalTasbihView extends ConsumerStatefulWidget {
   const DigitalTasbihView({super.key});
 
-  void _handleTap(WidgetRef ref, TasbihState tasbihState) {
+  @override
+  ConsumerState<DigitalTasbihView> createState() => _DigitalTasbihViewState();
+}
+
+class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
+  int _tapPulseCount = 0;
+
+  void _handleTap(TasbihState tasbihState) {
     final hitTarget = ref.read(tasbihProvider.notifier).tap();
+    if (mounted) {
+      setState(() => _tapPulseCount++);
+    }
     if (tasbihState.vibrateOnTap) {
       if (hitTarget) {
         HapticFeedback.heavyImpact();
@@ -608,7 +618,6 @@ class DigitalTasbihView extends ConsumerWidget {
 
   Future<void> _showTargetSheet(
     BuildContext context,
-    WidgetRef ref,
     TasbihState tasbihState,
     AppStrings t,
   ) async {
@@ -661,7 +670,6 @@ class DigitalTasbihView extends ConsumerWidget {
 
   Future<void> _showAddCustomDialog(
     BuildContext context,
-    WidgetRef ref,
     AppStrings t,
   ) async {
     final dhikrCtrl = TextEditingController();
@@ -750,7 +758,7 @@ class DigitalTasbihView extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tasbih = ref.watch(tasbihProvider);
     final notifier = ref.read(tasbihProvider.notifier);
     final t = ref.watch(stringsProvider);
@@ -796,7 +804,7 @@ class DigitalTasbihView extends ConsumerWidget {
         builder: (context, viewportConstraints) {
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onTap: tasbih.tapAnywhere ? () => _handleTap(ref, tasbih) : null,
+            onTap: tasbih.tapAnywhere ? () => _handleTap(tasbih) : null,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
               child: ConstrainedBox(
@@ -930,8 +938,7 @@ class DigitalTasbihView extends ConsumerWidget {
                                       onChanged: (val) {
                                         if (val == null) return;
                                         if (val == _addCustomMenuValue) {
-                                          _showAddCustomDialog(
-                                              context, ref, t);
+                                          _showAddCustomDialog(context, t);
                                           return;
                                         }
                                         notifier.selectPreset(val);
@@ -1017,7 +1024,7 @@ class DigitalTasbihView extends ConsumerWidget {
                                       Expanded(
                                         child: OutlinedButton.icon(
                                           onPressed: () => _showTargetSheet(
-                                              context, ref, tasbih, t),
+                                              context, tasbih, t),
                                           icon: const Icon(
                                             Icons.flag_rounded,
                                             size: 18,
@@ -1069,7 +1076,7 @@ class DigitalTasbihView extends ConsumerWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () => _showTargetSheet(
-                                      context, ref, tasbih, t),
+                                      context, tasbih, t),
                                   child: _TasbihStatTile(
                                     label: t.targetLabel,
                                     value: target == 0
@@ -1088,149 +1095,161 @@ class DigitalTasbihView extends ConsumerWidget {
 
                     const SizedBox(height: 10),
 
-                    // 2. LOWER-MID SECTION: Raised Thumb-Zone Tap Counter Orb
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: cardBorder),
-                      ),
+                    // 2. LOWER-MID SECTION: Raised Thumb-Zone Tap Counter Orb + Expanding Tap Zone Frame
+                    _TasbihTapZoneFrame(
+                      active: tasbih.tapAnywhere,
+                      tapPulseVersion: _tapPulseCount,
+                      accentColor: cs.primary,
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          NoTextScaling(
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: cardBorder),
+                            ),
                             child: Column(
                               children: [
-                                Directionality(
-                                  textDirection: mainTextIsArabic
-                                      ? TextDirection.rtl
-                                      : t.textDirection,
-                                  child: Text(
-                                    presetArabic,
-                                    textAlign: TextAlign.center,
-                                    style: mainTextIsArabic
-                                        ? GoogleFonts.amiri(
-                                            fontSize: orbArabicPx,
-                                            fontWeight: FontWeight.w700,
-                                            height: 1.35,
-                                            color: cs.primary,
-                                          )
-                                        : TextStyle(
+                                NoTextScaling(
+                                  child: Column(
+                                    children: [
+                                      Directionality(
+                                        textDirection: mainTextIsArabic
+                                            ? TextDirection.rtl
+                                            : t.textDirection,
+                                        child: Text(
+                                          presetArabic,
+                                          textAlign: TextAlign.center,
+                                          style: mainTextIsArabic
+                                              ? GoogleFonts.amiri(
+                                                  fontSize: orbArabicPx,
+                                                  fontWeight: FontWeight.w700,
+                                                  height: 1.35,
+                                                  color: cs.primary,
+                                                )
+                                              : TextStyle(
+                                                  fontSize: orbSubTitlePx,
+                                                  fontWeight: FontWeight.w800,
+                                                  height: 1.3,
+                                                  color: cs.primary,
+                                                ),
+                                        ),
+                                      ),
+                                      if (hasDistinctSubtitle) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          presetTitle,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
                                             fontSize: orbSubTitlePx,
-                                            fontWeight: FontWeight.w800,
-                                            height: 1.3,
-                                            color: cs.primary,
+                                            fontWeight: FontWeight.w700,
                                           ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                                if (hasDistinctSubtitle) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    presetTitle,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: orbSubTitlePx,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
+                                const SizedBox(height: 12),
 
-                          // Interactive Circular Counter Orb (raised into comfortable thumb arc)
-                          GestureDetector(
-                            onTap: () => _handleTap(ref, tasbih),
-                            child: SizedBox(
-                              width: 210,
-                              height: 210,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 204,
-                                    height: 204,
-                                    child: CircularProgressIndicator(
-                                      value: target > 0 ? progress : 1.0,
-                                      strokeWidth: 10,
-                                      backgroundColor: cs.outlineVariant
-                                          .withValues(alpha: 0.3),
-                                      color: target > 0 && cycle == target
-                                          ? AppBranding.accentGold
-                                          : cs.primary,
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 174,
-                                    height: 174,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          cs.primary.withValues(alpha: 0.14),
-                                          cs.primaryContainer
-                                              .withValues(alpha: 0.5),
-                                        ],
-                                      ),
-                                      border: Border.all(
-                                        color:
-                                            cs.primary.withValues(alpha: 0.35),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: NoTextScaling(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            '$cycle',
-                                            style: TextStyle(
-                                              fontSize: 52,
-                                              fontWeight: FontWeight.w900,
-                                              color: cs.primary,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
+                                // Interactive Circular Counter Orb (raised into comfortable thumb arc)
+                                GestureDetector(
+                                  onTap: () => _handleTap(tasbih),
+                                  child: SizedBox(
+                                    width: 210,
+                                    height: 210,
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        SizedBox(
+                                          width: 204,
+                                          height: 204,
+                                          child: CircularProgressIndicator(
+                                            value: target > 0 ? progress : 1.0,
+                                            strokeWidth: 10,
+                                            backgroundColor: cs.outlineVariant
+                                                .withValues(alpha: 0.3),
+                                            color: target > 0 && cycle == target
+                                                ? AppBranding.accentGold
+                                                : cs.primary,
+                                          ),
+                                        ),
+                                        Container(
+                                          width: 174,
+                                          height: 174,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                                cs.primary
+                                                    .withValues(alpha: 0.14),
+                                                cs.primaryContainer
+                                                    .withValues(alpha: 0.5),
+                                              ],
+                                            ),
+                                            border: Border.all(
+                                              color: cs.primary
+                                                  .withValues(alpha: 0.35),
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: NoTextScaling(
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  '$cycle',
+                                                  style: TextStyle(
+                                                    fontSize: 52,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: cs.primary,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                                Text(
+                                                  target == 0
+                                                      ? t.unlimitedLabel
+                                                      : '/ $target',
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  t.tapToCount,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                                ),
                                               ],
                                             ),
                                           ),
-                                          Text(
-                                            target == 0
-                                                ? t.unlimitedLabel
-                                                : '/ $target',
-                                            style: TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: cs.onSurfaceVariant,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            t.tapToCount,
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              color: cs.onSurfaceVariant,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
+                          ),
+
+                          // Open breathing space below the orb so it stays centered in the thumb zone
+                          SizedBox(
+                            height: (viewportConstraints.maxHeight * 0.11)
+                                .clamp(52.0, 96.0),
                           ),
                         ],
                       ),
-                    ),
-
-                    // Open breathing space below the orb so it stays centered in the thumb zone
-                    SizedBox(
-                      height: (viewportConstraints.maxHeight * 0.11)
-                          .clamp(52.0, 96.0),
                     ),
                   ],
                 ),
@@ -1293,6 +1312,171 @@ class _TasbihStatTile extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _TasbihTapZoneFrame extends StatefulWidget {
+  final bool active;
+  final int tapPulseVersion;
+  final Color accentColor;
+  final Widget child;
+
+  const _TasbihTapZoneFrame({
+    required this.active,
+    required this.tapPulseVersion,
+    required this.accentColor,
+    required this.child,
+  });
+
+  @override
+  State<_TasbihTapZoneFrame> createState() => _TasbihTapZoneFrameState();
+}
+
+class _TasbihTapZoneFrameState extends State<_TasbihTapZoneFrame>
+    with TickerProviderStateMixin {
+  late final AnimationController _zoneCtrl;
+  late final AnimationController _pulseCtrl;
+  late final Animation<double> _zoneCurve;
+  late final Animation<double> _pulseCurve;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoneCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+      value: widget.active ? 1.0 : 0.0,
+    );
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+    _zoneCurve = CurvedAnimation(
+      parent: _zoneCtrl,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _pulseCurve = CurvedAnimation(
+      parent: _pulseCtrl,
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _TasbihTapZoneFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+    if (widget.active != oldWidget.active) {
+      if (disableAnimations) {
+        _zoneCtrl.value = widget.active ? 1.0 : 0.0;
+      } else if (widget.active) {
+        _zoneCtrl.forward(from: 0.0);
+      } else {
+        _zoneCtrl.reverse();
+      }
+    }
+
+    if (widget.tapPulseVersion != oldWidget.tapPulseVersion &&
+        widget.active &&
+        !disableAnimations) {
+      _pulseCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _zoneCtrl.dispose();
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: _TasbihTapZonePainter(
+        zoneProgress: _zoneCurve,
+        pulseProgress: _pulseCurve,
+        accentColor: widget.accentColor,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _TasbihTapZonePainter extends CustomPainter {
+  final Animation<double> zoneProgress;
+  final Animation<double> pulseProgress;
+  final Color accentColor;
+
+  _TasbihTapZonePainter({
+    required this.zoneProgress,
+    required this.pulseProgress,
+    required this.accentColor,
+  }) : super(repaint: Listenable.merge([zoneProgress, pulseProgress]));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = zoneProgress.value.clamp(0.0, 1.0);
+    final p = pulseProgress.value.clamp(0.0, 1.0);
+    if (t <= 0.001 && p <= 0.001) return;
+
+    final fullRect = (Offset.zero & size).deflate(1.5);
+    final fullRRect = RRect.fromRectAndRadius(
+      fullRect,
+      const Radius.circular(25),
+    );
+
+    final orbCenter = Offset(size.width / 2, math.min(size.height * 0.44, 178));
+    const startRadius = 86.0;
+    final startRRect = RRect.fromRectAndRadius(
+      Rect.fromCircle(center: orbCenter, radius: startRadius),
+      const Radius.circular(startRadius),
+    );
+
+    if (t > 0.001) {
+      final currentRRect = RRect.lerp(startRRect, fullRRect, t)!;
+
+      final fillPaint = Paint()
+        ..style = PaintingStyle.fill
+        ..color = accentColor.withValues(alpha: 0.035 * t);
+      canvas.drawRRect(currentRRect, fillPaint);
+
+      final outlinePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = accentColor.withValues(alpha: 0.88 * t);
+      canvas.drawRRect(currentRRect, outlinePaint);
+
+      // Faint leading echo wave while expanding outward from circular orb
+      if (t > 0.02 && t < 0.98) {
+        final echoT = math.min(1.0, t * 1.12);
+        final echoRRect = RRect.lerp(startRRect, fullRRect, echoT)!;
+        final echoPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = accentColor.withValues(alpha: (1.0 - t) * 0.55);
+        canvas.drawRRect(echoRRect, echoPaint);
+      }
+    }
+
+    if (p > 0.001 && p < 0.999 && t > 0.25) {
+      final pulseRRect = fullRRect.inflate(p * 3.0);
+      final pulsePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..color = accentColor.withValues(alpha: (1.0 - p) * 0.48 * t);
+      canvas.drawRRect(pulseRRect, pulsePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TasbihTapZonePainter oldDelegate) {
+    return oldDelegate.accentColor != accentColor;
   }
 }
 

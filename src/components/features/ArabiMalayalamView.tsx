@@ -32,6 +32,17 @@ import {
   SuggestionItem,
   transliterateMalayalamToArabiMalayalam,
 } from '@/lib/arabiMalayalamEngine';
+import {
+  CARD_BOTTOM_FOOTER_RESERVE,
+  CARD_HIDPI_SCALE,
+  CARD_LOGICAL_WIDTH,
+  CARD_SIDE_PAD,
+  CARD_TOP_PAD,
+  drawUnifiedCardShell,
+  ensureExportFontsReady,
+  exportPngBlobAction,
+  formatUnifiedExportText,
+} from '@/lib/cardExport';
 
 type StudioMode = 0 | 1 | 2; // 0: Manglish, 1: Malayalam, 2: Keyboard
 
@@ -317,7 +328,7 @@ export function ArabiMalayalamView() {
   };
 
   const handleCopy = async (value: string, toastMsg: string) => {
-    const trimmed = value.trim();
+    const trimmed = formatUnifiedExportText([value]);
     if (!trimmed) return;
     try {
       await navigator.clipboard.writeText(trimmed);
@@ -330,10 +341,8 @@ export function ArabiMalayalamView() {
   };
 
   const handleShareText = async () => {
-    const am = arabiText.trim();
-    if (!am) return;
-    const ml = (malayalamPreview || malayalamInput).trim();
-    const combined = ml ? `${am}\n\n${ml}` : am;
+    const combined = formatUnifiedExportText([arabiText]);
+    if (!combined) return;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
@@ -349,21 +358,13 @@ export function ArabiMalayalamView() {
   };
 
   const renderCardPngBlob = async (): Promise<Blob | null> => {
-    const am = arabiText.trim();
-    const ml = (malayalamPreview || malayalamInput).trim();
+    const am = formatUnifiedExportText([arabiText]);
     if (!am) return null;
 
-    if (typeof document !== 'undefined' && document.fonts) {
-      try {
-        await document.fonts.load('700 54px "IbadiaArabiMalayalam"');
-      } catch {
-        // Ignore font load errors
-      }
-      await document.fonts.ready;
-    }
+    await ensureExportFontsReady();
 
-    const width = 1080;
-    const padX = 72;
+    const width = CARD_LOGICAL_WIDTH;
+    const padX = CARD_SIDE_PAD;
     const maxW = width - padX * 2;
     const measureCanvas = document.createElement('canvas');
     const mCtx = measureCanvas.getContext('2d');
@@ -376,10 +377,10 @@ export function ArabiMalayalamView() {
     ): string[] => {
       mCtx.font = fontSpec;
       const paragraphs = text.split('\n');
-      const lines: string[] = [];
+      const wrapped: string[] = [];
       for (const para of paragraphs) {
         if (!para) {
-          lines.push('');
+          wrapped.push('');
           continue;
         }
         const words = para.split(/\s+/);
@@ -389,13 +390,13 @@ export function ArabiMalayalamView() {
           if (mCtx.measureText(cand).width <= widthLimit || !cur) {
             cur = cand;
           } else {
-            lines.push(cur);
+            wrapped.push(cur);
             cur = w;
           }
         }
-        if (cur) lines.push(cur);
+        if (cur) wrapped.push(cur);
       }
-      return lines;
+      return wrapped;
     };
 
     const computedScheherazade = getComputedStyle(document.documentElement)
@@ -408,78 +409,36 @@ export function ArabiMalayalamView() {
       .getPropertyValue('--font-amiri')
       .trim();
     const amFont = `700 54px "IbadiaArabiMalayalam", ${computedScheherazade || '"Scheherazade New"'}, ${computedNaskh || '"Noto Naskh Arabic"'}, ${computedAmiri || '"Amiri"'}, serif`;
-    const mlFont = '500 30px "Noto Sans Malayalam", system-ui, sans-serif';
 
     const amLines = wrapLines(am, amFont, maxW);
-    const mlLines = ml ? wrapLines(ml, mlFont, maxW) : [];
-
-    const amLineHeight = 90;
-    const mlLineHeight = 48;
+    const amLineHeight = 94;
     const height = Math.max(
       520,
-      190 +
+      CARD_TOP_PAD +
+        48 +
         amLines.length * amLineHeight +
-        (mlLines.length > 0 ? 52 + mlLines.length * mlLineHeight : 0) +
-        80
+        CARD_BOTTOM_FOOTER_RESERVE
     );
 
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = width * CARD_HIDPI_SCALE;
+    canvas.height = height * CARD_HIDPI_SCALE;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.fillStyle = '#f4f9f6';
-    ctx.fillRect(0, 0, width, height);
+    ctx.scale(CARD_HIDPI_SCALE, CARD_HIDPI_SCALE);
+    drawUnifiedCardShell(ctx, width, height, 'Arabi-Malayalam Studio');
 
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#b7dec8';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(32, 32, width - 64, height - 64, 28);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#047857';
-    ctx.font = '700 24px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.direction = 'ltr';
-    ctx.fillText('Ibadia · Arabi-Malayalam Studio', padX, 94);
-
-    ctx.strokeStyle = '#e2ebe6';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(padX, 118);
-    ctx.lineTo(width - padX, 118);
-    ctx.stroke();
-
-    let y = 196;
+    let y = CARD_TOP_PAD + 56;
     ctx.fillStyle = '#064e3b';
     ctx.font = amFont;
     ctx.textAlign = 'right';
     ctx.direction = 'rtl';
     for (const line of amLines) {
-      ctx.fillText(line, width - padX, y);
-      y += amLineHeight;
-    }
-
-    if (mlLines.length > 0) {
-      ctx.strokeStyle = '#f1f5f9';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(padX, y - 24);
-      ctx.lineTo(width - padX, y - 24);
-      ctx.stroke();
-
-      y += 28;
-      ctx.fillStyle = '#334155';
-      ctx.font = mlFont;
-      ctx.textAlign = 'left';
-      ctx.direction = 'ltr';
-      for (const line of mlLines) {
-        ctx.fillText(line, padX, y);
-        y += mlLineHeight;
+      if (line.trim()) {
+        ctx.fillText(line, width - padX, y);
       }
+      y += amLineHeight;
     }
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -491,36 +450,12 @@ export function ArabiMalayalamView() {
     try {
       const blob = await renderCardPngBlob();
       if (!blob) return;
-
-      if (
-        share &&
-        typeof navigator !== 'undefined' &&
-        navigator.share &&
-        typeof File !== 'undefined'
-      ) {
-        const file = new File([blob], 'ibadia_arabi_malayalam.png', {
-          type: 'image/png',
-        });
-        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              title: t.arabiMalayalamTitle,
-              files: [file],
-            });
-            showToast(t.arabiMalayalamPngReady);
-            return;
-          } catch {
-            // Fall through to download
-          }
-        }
-      }
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'ibadia_arabi_malayalam.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await exportPngBlobAction({
+        blob,
+        filename: 'ibadia_arabi_malayalam.png',
+        title: t.arabiMalayalamTitle,
+        share,
+      });
       showToast(t.arabiMalayalamPngReady);
     } finally {
       setExportingPng(false);

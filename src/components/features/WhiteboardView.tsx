@@ -12,7 +12,9 @@ import {
   Delete,
   Download,
   Eraser,
+  Grid,
   GripHorizontal,
+  Image as ImageIcon,
   Keyboard,
   Loader2,
   Maximize2,
@@ -23,6 +25,7 @@ import {
   PencilLine,
   Plus,
   Save,
+  Share2,
   Sparkles,
   Trash2,
   Undo2,
@@ -60,6 +63,17 @@ import {
   saveNewWhiteboardNote,
   updateSavedWhiteboardNote,
 } from '@/lib/whiteboardStorage';
+import {
+  CARD_BOTTOM_FOOTER_RESERVE,
+  CARD_HIDPI_SCALE,
+  CARD_LOGICAL_WIDTH,
+  CARD_SIDE_PAD,
+  CARD_TOP_PAD,
+  drawUnifiedCardShell,
+  ensureExportFontsReady,
+  exportPngBlobAction,
+  formatUnifiedExportText,
+} from '@/lib/cardExport';
 
 type ToolMode = 'type' | 'draw' | 'handwrite';
 type LineAlign = 'right' | 'center' | 'left';
@@ -211,9 +225,11 @@ export function WhiteboardView() {
 
   // 4-Language Phonetic + Smart Assist
   const [showSmartBar, setShowSmartBar] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
   const [phoneticInput, setPhoneticInput] = useState('');
   const [selectedClusterIdx, setSelectedClusterIdx] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
 
   // Start Gallery vs Active Editor ('gallery' unless opened with Converter seed)
   const [viewMode, setViewMode] = useState<'gallery' | 'editor'>(() =>
@@ -283,7 +299,10 @@ export function WhiteboardView() {
   const supportsArabicKeyboard =
     language === 'arabiMalayalam' || language === 'arabic';
   const hasAnyBoardText = lines.some((l) => l.text.trim().length > 0);
-  const fullBoardText = lines.map((l) => l.text).join('\n');
+  const fullBoardText = useMemo(
+    () => formatUnifiedExportText(lines.map((l) => l.text)),
+    [lines]
+  );
 
   const activeClusters = useMemo(() => {
     if (!activeLine || !supportsArabicKeyboard) return [];
@@ -969,7 +988,7 @@ export function WhiteboardView() {
   };
 
   const handleCopy = async () => {
-    if (!hasAnyBoardText) return;
+    if (!fullBoardText) return;
     try {
       await navigator.clipboard.writeText(fullBoardText);
       setCopied(true);
@@ -980,83 +999,157 @@ export function WhiteboardView() {
     }
   };
 
-  const handleSavePng = async () => {
-    if (!hasAnyBoardText && strokes.length === 0) return;
-    if (typeof document !== 'undefined' && document.fonts) {
+  const handleShareText = async () => {
+    if (!fullBoardText) return;
+    if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await Promise.all([
-          document.fonts.load('400 48px "IbadiaArabiMalayalam"'),
-          document.fonts.load('700 48px "IbadiaArabiMalayalam"'),
-        ]);
+        await navigator.share({
+          title: t.whiteboardTitle,
+          text: fullBoardText,
+        });
+        return;
       } catch {
-        // Ignore font-load fallback errors
-      }
-      if (document.fonts.ready) {
-        await document.fonts.ready;
+        // Fall through to copy
       }
     }
+    await handleCopy();
+  };
 
-    const out = document.createElement('canvas');
-    out.width = 1080;
-    out.height = 680;
-    const ctx = out.getContext('2d');
-    if (!ctx) return;
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, out.width, out.height);
-
-    // Subtle ruled lines
-    ctx.strokeStyle = '#e5efe9';
-    ctx.lineWidth = 1.5;
-    for (let y = 84; y < out.height - 40; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(36, y);
-      ctx.lineTo(out.width - 36, y);
-      ctx.stroke();
+  const handleExportPng = async (share: boolean) => {
+    if ((!hasAnyBoardText && strokes.length === 0 && pendingStrokes.length === 0) || exportingPng) {
+      return;
     }
+    setExportingPng(true);
+    try {
+      await ensureExportFontsReady();
 
-    let y = 104;
-    for (const line of lines) {
-      const step = Math.round(line.fontSize * 2.05);
-      if (line.text.trim()) {
-        const lineRtl = isRtlLang(line.language);
-        const fontFamily =
-          line.language === 'arabiMalayalam'
-            ? '"IbadiaArabiMalayalam", "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
-            : line.language === 'arabic'
-            ? '"Amiri", "Noto Naskh Arabic", serif'
-            : '"Noto Sans Malayalam", system-ui, sans-serif';
-        ctx.fillStyle = line.color;
-        ctx.font = `${line.isBold ? 700 : 400} ${Math.round(
-          line.fontSize * 1.4
-        )}px ${fontFamily}`;
-        ctx.direction = lineRtl ? 'rtl' : 'ltr';
-        ctx.textAlign = line.align;
-        const x =
-          line.align === 'center'
-            ? out.width / 2
-            : line.align === 'right'
-            ? out.width - 56
-            : 56;
-        ctx.fillText(line.text, x, y);
+      const width = CARD_LOGICAL_WIDTH;
+      const padX = CARD_SIDE_PAD;
+      const maxW = width - padX * 2;
+      const measureCanvas = document.createElement('canvas');
+      const mCtx = measureCanvas.getContext('2d');
+      if (!mCtx) return;
+
+      const fontFamilyForLine = (lang: BoardLang) =>
+        lang === 'arabiMalayalam'
+          ? '"IbadiaArabiMalayalam", "Scheherazade New", "Noto Naskh Arabic", "Amiri", serif'
+          : lang === 'arabic'
+          ? '"Amiri", "Noto Naskh Arabic", serif'
+          : '"Noto Sans Malayalam", system-ui, sans-serif';
+
+      const wrappedEntries: Array<{
+        text: string;
+        line: BoardLine;
+        fontSpec: string;
+        stepY: number;
+      }> = [];
+
+      for (const line of lines) {
+        const fontPx = Math.round(line.fontSize * 1.4);
+        const stepY = Math.round(line.fontSize * 2.1);
+        const fontSpec = `${line.isBold ? 700 : 400} ${fontPx}px ${fontFamilyForLine(
+          line.language
+        )}`;
+        if (!line.text.trim()) {
+          wrappedEntries.push({ text: '', line, fontSpec, stepY: Math.round(stepY * 0.55) });
+          continue;
+        }
+        mCtx.font = fontSpec;
+        const words = line.text.split(/\s+/);
+        let cur = '';
+        for (const w of words) {
+          const cand = cur ? `${cur} ${w}` : w;
+          if (mCtx.measureText(cand).width <= maxW || !cur) {
+            cur = cand;
+          } else {
+            wrappedEntries.push({ text: cur, line, fontSpec, stepY });
+            cur = w;
+          }
+        }
+        if (cur) {
+          wrappedEntries.push({ text: cur, line, fontSpec, stepY });
+        }
       }
-      y += step;
-    }
 
-    if (canvasRef.current) {
-      ctx.drawImage(canvasRef.current, 0, 0, out.width, out.height);
-    }
+      const textTotalH = wrappedEntries.reduce((acc, item) => acc + item.stepY, 0);
+      const combinedStrokes =
+        pendingStrokes.length > 0 ? [...strokes, ...pendingStrokes] : strokes;
+      const inkMinHeight = combinedStrokes.length > 0 ? 520 : 0;
+      const bodyHeight = Math.max(textTotalH + 24, inkMinHeight);
+      const height = Math.max(
+        580,
+        CARD_TOP_PAD + bodyHeight + CARD_BOTTOM_FOOTER_RESERVE
+      );
 
-    out.toBlob((blob) => {
+      const out = document.createElement('canvas');
+      out.width = width * CARD_HIDPI_SCALE;
+      out.height = height * CARD_HIDPI_SCALE;
+      const ctx = out.getContext('2d');
+      if (!ctx) return;
+
+      ctx.scale(CARD_HIDPI_SCALE, CARD_HIDPI_SCALE);
+      drawUnifiedCardShell(ctx, width, height, 'Whiteboard');
+
+      let y = CARD_TOP_PAD + 48;
+      for (const item of wrappedEntries) {
+        if (item.text.trim()) {
+          const lineRtl = isRtlLang(item.line.language);
+          ctx.fillStyle = item.line.color;
+          ctx.font = item.fontSpec;
+          ctx.direction = lineRtl ? 'rtl' : 'ltr';
+          ctx.textAlign = item.line.align;
+          const x =
+            item.line.align === 'center'
+              ? width / 2
+              : item.line.align === 'right'
+              ? width - padX
+              : padX;
+          ctx.fillText(item.text, x, y);
+        }
+        y += item.stepY;
+      }
+
+      // Render crisp vector ink strokes inside content bounds
+      if (combinedStrokes.length > 0) {
+        const innerW = width - padX * 2;
+        const innerH = height - CARD_TOP_PAD - CARD_BOTTOM_FOOTER_RESERVE;
+        const scaleX = innerW / 1080;
+        const scaleY = innerH / 680;
+        const strokeScale = Math.min(scaleX, scaleY);
+        const offsetX = padX + (innerW - 1080 * strokeScale) / 2;
+        const offsetY = CARD_TOP_PAD;
+        for (const s of combinedStrokes) {
+          drawStrokeOnCanvas(
+            ctx,
+            {
+              color: s.color,
+              width: s.width * strokeScale,
+              points: s.points.map((p) => ({
+                x: offsetX + p.x * strokeScale,
+                y: offsetY + p.y * strokeScale,
+                t: p.t,
+              })),
+            },
+            1
+          );
+        }
+      }
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        out.toBlob(resolve, 'image/png')
+      );
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'ibadia_whiteboard.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      await exportPngBlobAction({
+        blob,
+        filename: 'ibadia_whiteboard.png',
+        title: t.whiteboardTitle,
+        share,
+      });
       showToast(t.arabiMalayalamPngReady);
-    }, 'image/png');
+    } finally {
+      setExportingPng(false);
+    }
   };
 
   const activeColor = activeLine?.color ?? inkColor;
@@ -1520,6 +1613,20 @@ export function WhiteboardView() {
             <span>{toolMode === 'draw' ? 'Draw ON' : 'Draw'}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowGrid((v) => !v)}
+            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer transition ${
+              showGrid
+                ? 'border-emerald-600/45 bg-emerald-500/12 text-[var(--emerald-primary)]'
+                : 'border-[var(--border-color)] bg-[var(--bg-page)] text-[var(--text-muted)]'
+            }`}
+            title="Toggle background grid"
+          >
+            <Grid className="w-3.5 h-3.5" />
+            <span>Grid</span>
+          </button>
+
           {pendingStrokes.length > 0 && (
             <button
               type="button"
@@ -1656,10 +1763,15 @@ export function WhiteboardView() {
       >
         <div
           className="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(to bottom, transparent, transparent 62px, rgba(16, 185, 129, 0.12) 63px)',
-          }}
+          style={
+            showGrid
+              ? {
+                  backgroundImage:
+                    'radial-gradient(rgba(16, 185, 129, 0.22) 1.2px, transparent 1.2px)',
+                  backgroundSize: '26px 26px',
+                }
+              : undefined
+          }
         >
           {lines.map((line, index) => {
             const isActive = line.id === activeLine?.id;
@@ -2003,12 +2115,32 @@ export function WhiteboardView() {
 
         <button
           type="button"
-          onClick={handleSavePng}
-          disabled={!hasAnyBoardText && strokes.length === 0}
+          onClick={handleShareText}
+          disabled={!hasAnyBoardText}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <Share2 className="w-4 h-4" />
+          <span>{t.arabiMalayalamShareText}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleExportPng(false)}
+          disabled={(!hasAnyBoardText && strokes.length === 0 && pendingStrokes.length === 0) || exportingPng}
           className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           <span>{t.arabiMalayalamSavePng}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleExportPng(true)}
+          disabled={(!hasAnyBoardText && strokes.length === 0 && pendingStrokes.length === 0) || exportingPng}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+        >
+          <ImageIcon className="w-4 h-4" />
+          <span>{t.arabiMalayalamSharePng}</span>
         </button>
 
         <button

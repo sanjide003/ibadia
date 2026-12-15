@@ -9,6 +9,7 @@ import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/digital_ink_types.dart';
 import '../services/export_service.dart';
+import '../services/unified_card_export.dart';
 import '../widgets/arabi_malayalam_studio_tab.dart';
 import '../widgets/tv_mode_widgets.dart';
 import 'whiteboard_screen.dart';
@@ -50,13 +51,13 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
   }
 
   Future<void> _shareText(AppStrings t) async {
-    final am = _studioCtrl.text.trim();
+    final am = UnifiedCardExport.formatText([_studioCtrl.text]);
     if (am.isEmpty) return;
     await ExportService.shareText(am, subject: t.actionArabiMalayalam);
   }
 
   void _sendToWhiteboard() {
-    final am = _studioCtrl.text.trim();
+    final am = UnifiedCardExport.formatText([_studioCtrl.text]);
     if (am.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -69,10 +70,10 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
   }
 
   Future<Uint8List> _renderCardPngBytes() async {
-    const double width = 1080;
-    const double padX = 72;
+    const double width = UnifiedCardExport.logicalWidth;
+    const double padX = UnifiedCardExport.sidePad;
     const double maxW = width - padX * 2;
-    final amText = _studioCtrl.text.trim();
+    final amText = UnifiedCardExport.formatText([_studioCtrl.text]);
 
     final amPainter = TextPainter(
       text: TextSpan(
@@ -83,64 +84,43 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
       textAlign: TextAlign.right,
     )..layout(maxWidth: maxW);
 
-    final headerPainter = TextPainter(
-      text: TextSpan(
-        text: 'Ibadia · Arabi-Malayalam Studio',
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
-          color: const Color(0xFF047857),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: maxW);
-
-    final double contentHeight = 96 +
-        headerPainter.height +
-        42 +
+    final double contentHeight = UnifiedCardExport.topContentPad +
+        24 +
         amPainter.height +
-        96;
+        UnifiedCardExport.bottomFooterReserve;
     final double height = contentHeight.clamp(520.0, 2400.0);
+    final double scale = UnifiedCardExport.computeScale(width, height);
+    final int pxW = (width * scale).round().clamp(1, 4096);
+    final int pxH = (height * scale).round().clamp(1, 4096);
 
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width, height));
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, pxW.toDouble(), pxH.toDouble()));
+    canvas.scale(scale, scale);
 
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, width, height),
-      Paint()..color = const Color(0xFFF4F9F6),
-    );
-    final cardRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(32, 32, width - 64, height - 64),
-      const Radius.circular(28),
-    );
-    canvas.drawRRect(cardRect, Paint()..color = Colors.white);
-    canvas.drawRRect(
-      cardRect,
-      Paint()
-        ..color = const Color(0xFFB7DEC8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
+    UnifiedCardExport.drawCardShell(canvas, width, height);
 
-    double y = 76;
-    headerPainter.paint(canvas, Offset(padX, y));
-    y += headerPainter.height + 24;
-
-    canvas.drawLine(
-      Offset(padX, y),
-      Offset(width - padX, y),
-      Paint()
-        ..color = const Color(0xFFE2EBE6)
-        ..strokeWidth = 2,
+    amPainter.paint(
+      canvas,
+      Offset(width - padX - amPainter.width, UnifiedCardExport.topContentPad + 12),
     );
-    y += 28;
+    amPainter.dispose();
 
-    amPainter.paint(canvas, Offset(width - padX - amPainter.width, y));
+    UnifiedCardExport.drawBottomFooter(
+      canvas,
+      width,
+      height,
+      contextLabel: 'Arabi-Malayalam Studio',
+    );
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage(width.toInt(), height.toInt());
-    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    final img = await picture.toImage(pxW, pxH);
+    picture.dispose();
+    try {
+      final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+      return byteData!.buffer.asUint8List();
+    } finally {
+      img.dispose();
+    }
   }
 
   Future<void> _exportPng(AppStrings t, {required bool share}) async {

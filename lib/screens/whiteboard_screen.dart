@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -14,6 +15,7 @@ import '../providers/tv_annotation_provider.dart';
 import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
+import '../services/unified_card_export.dart';
 import '../services/whiteboard_intelligence.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/tv_mode_widgets.dart';
@@ -22,7 +24,7 @@ import '../widgets/whiteboard_harakat_keypad.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
 
-enum _BoardExportAction { savePng, sharePng }
+enum _BoardExportAction { savePng, sharePng, copyText, shareText }
 
 enum _NotebookListKind { none, numbered, bullet }
 
@@ -3071,8 +3073,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     return math.max(minViewH, contentH) + _extraBottomSpace;
   }
 
-  /// Renders the ENTIRE scrollable notebook cleanly using an isolated offscreen
-  /// PictureRecorder canvas (completely immune to GPU RepaintBoundary glyph bugs).
+  /// Renders the ENTIRE scrollable notebook cleanly at HiDPI clarity using
+  /// the unified dot-free double-border card layout and bottom Ibadia footer.
   Future<Uint8List?> _renderBoardPngBytes() async {
     _textStyleFor(WhiteboardLanguage.arabic, 28, Colors.black);
     _textStyleFor(WhiteboardLanguage.arabiMalayalam, 28, Colors.black);
@@ -3081,52 +3083,59 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     await GoogleFonts.pendingFonts();
     if (!mounted) return null;
 
+    const double cardWidth = UnifiedCardExport.logicalWidth;
+    const double padX = UnifiedCardExport.sidePad;
+    const double contentMaxWidth = cardWidth - padX * 2;
     final double boardWidth =
         _viewportSize.width > 120 ? _viewportSize.width : 800.0;
+    final double boardToCardScale = contentMaxWidth / boardWidth;
+
     final layouts = _measureLineLayouts(boardWidth);
     final double textBottomY =
         layouts.isEmpty ? 0.0 : layouts.last.y + layouts.last.height + 10.0;
     final double strokeBottomY = _maxStrokeY();
     final double contentBottom = math.max(textBottomY, strokeBottomY);
+    final double bodyHeight = math.max(
+      (contentBottom > 0 ? contentBottom : 340.0) * boardToCardScale + 24.0,
+      360.0,
+    );
     final double exportHeight = math.max(
-      contentBottom > 0 ? contentBottom + 32.0 : _viewportSize.height,
-      420.0,
+      580.0,
+      UnifiedCardExport.topContentPad +
+          bodyHeight +
+          UnifiedCardExport.bottomFooterReserve,
     );
 
-    final Color boardBg =
-        _darkBoard ? const Color(0xFF0F1714) : const Color(0xFFFCFDFC);
-    final Color gridColor = _darkBoard
-        ? Colors.white.withValues(alpha: 0.08)
-        : const Color(0xFF047857).withValues(alpha: 0.09);
-
-    double pixelRatio = 2.5;
-    final double maxDim = math.max(boardWidth, exportHeight);
-    if (maxDim * pixelRatio > 4096.0 && maxDim > 0) {
-      pixelRatio = (4096.0 / maxDim).clamp(0.75, 2.5);
-    }
-    final int pxW = (boardWidth * pixelRatio).round().clamp(1, 4096);
+    final double pixelRatio =
+        UnifiedCardExport.computeScale(cardWidth, exportHeight);
+    final int pxW = (cardWidth * pixelRatio).round().clamp(1, 4096);
     final int pxH = (exportHeight * pixelRatio).round().clamp(1, 4096);
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.scale(pixelRatio, pixelRatio);
 
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, boardWidth, exportHeight),
-      Paint()..color = boardBg,
+    UnifiedCardExport.drawCardShell(
+      canvas,
+      cardWidth,
+      exportHeight,
+      darkMode: _darkBoard,
     );
 
-    if (_showGrid) {
-      final gridPaint = Paint()
-        ..color = gridColor
-        ..strokeWidth = 1.0;
-      const double step = 28.0;
-      for (double y = step; y < exportHeight; y += step) {
-        for (double x = step; x < boardWidth; x += step) {
-          canvas.drawCircle(Offset(x, y), 1.15, gridPaint);
-        }
-      }
-    }
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(
+        padX - 4,
+        UnifiedCardExport.topContentPad - 4,
+        contentMaxWidth + 8,
+        exportHeight -
+            UnifiedCardExport.topContentPad -
+            UnifiedCardExport.bottomFooterReserve +
+            8,
+      ),
+    );
+    canvas.translate(padX, UnifiedCardExport.topContentPad);
+    canvas.scale(boardToCardScale, boardToCardScale);
 
     for (final layout in layouts) {
       final line = _lines[layout.index];
@@ -3150,6 +3159,15 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         s.width,
       );
     }
+    canvas.restore();
+
+    UnifiedCardExport.drawBottomFooter(
+      canvas,
+      cardWidth,
+      exportHeight,
+      contextLabel: 'Whiteboard',
+      darkMode: _darkBoard,
+    );
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(pxW, pxH);
@@ -3160,6 +3178,25 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     } finally {
       image.dispose();
     }
+  }
+
+  Future<void> _copyBoardText(AppStrings t) async {
+    final text = UnifiedCardExport.formatText(_lines.map((l) => l.plainText));
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    showTopForegroundNotice(
+      context,
+      message: t.arabiMalayalamCopied,
+      textDirection: t.textDirection,
+      icon: Icons.copy_rounded,
+    );
+  }
+
+  Future<void> _shareBoardText(AppStrings t) async {
+    final text = UnifiedCardExport.formatText(_lines.map((l) => l.plainText));
+    if (text.isEmpty) return;
+    await ExportService.shareText(text, subject: t.whiteboardTitle);
   }
 
   Future<void> _saveAsPng({required bool share}) async {
@@ -3202,9 +3239,18 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     return PopupMenuButton<_BoardExportAction>(
       tooltip: t.whiteboardSavePng,
       enabled: !_isSavingPng,
-      onSelected: (action) => unawaited(
-        _saveAsPng(share: action == _BoardExportAction.sharePng),
-      ),
+      onSelected: (action) {
+        switch (action) {
+          case _BoardExportAction.savePng:
+            unawaited(_saveAsPng(share: false));
+          case _BoardExportAction.sharePng:
+            unawaited(_saveAsPng(share: true));
+          case _BoardExportAction.copyText:
+            unawaited(_copyBoardText(t));
+          case _BoardExportAction.shareText:
+            unawaited(_shareBoardText(t));
+        }
+      },
       itemBuilder: (_) => [
         PopupMenuItem(
           value: _BoardExportAction.savePng,
@@ -3227,6 +3273,33 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               const SizedBox(width: 10),
               Text(
                 t.whiteboardSharePng,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: _BoardExportAction.copyText,
+          child: Row(
+            children: [
+              const Icon(Icons.copy_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(
+                t.copyLabel,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _BoardExportAction.shareText,
+          child: Row(
+            children: [
+              const Icon(Icons.ios_share_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(
+                t.share,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ],

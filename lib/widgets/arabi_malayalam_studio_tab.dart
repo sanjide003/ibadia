@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/arabi_malayalam_engine.dart';
+import '../services/unified_card_export.dart';
 import 'arabi_malayalam_keyboard.dart';
 
 /// Self-contained, reusable 3-mode Arabi-Malayalam Studio tab widget.
@@ -529,7 +530,7 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
   }
 
   Future<void> _copyText(String value, String label) async {
-    final trimmed = value.trim();
+    final trimmed = UnifiedCardExport.formatText([value]);
     if (trimmed.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: trimmed));
     if (!mounted) return;
