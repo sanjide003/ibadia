@@ -94,7 +94,7 @@ html.dark {
 
 @font-face {
   font-family: "IbadiaArabiMalayalam";
-  src: url("/fonts/IbadiaArabiMalayalam.ttf") format("truetype");
+  src: url("/fonts/IbadiaArabiMalayalam.ttf?v=2") format("truetype");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
