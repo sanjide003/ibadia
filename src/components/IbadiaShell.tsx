@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Home, Settings } from 'lucide-react';
 import { AudioPlayerBar } from '@/components/AudioPlayerBar';
 import { HomeTabView } from '@/components/HomeTabView';
@@ -30,8 +30,74 @@ export function IbadiaShell() {
     homeFeatureView,
     openHomeFeature,
     readerTarget,
+    closeReader,
     toastMessage,
   } = useIbadia();
+
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const allowingBrowserExitRef = useRef(false);
+  const navSnapshotRef = useRef({
+    readerOpen: Boolean(readerTarget),
+    featureOpen: Boolean(homeFeatureView),
+    activeTab,
+    exitModalOpen: showExitConfirm,
+  });
+
+  useEffect(() => {
+    navSnapshotRef.current = {
+      readerOpen: Boolean(readerTarget),
+      featureOpen: Boolean(homeFeatureView),
+      activeTab,
+      exitModalOpen: showExitConfirm,
+    };
+  }, [readerTarget, homeFeatureView, activeTab, showExitConfirm]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.history.state || !window.history.state.ibadiaGuard) {
+      window.history.pushState({ ibadiaGuard: true }, '');
+    }
+
+    const onPopState = () => {
+      if (allowingBrowserExitRef.current) return;
+      const snap = navSnapshotRef.current;
+
+      if (snap.exitModalOpen) {
+        setShowExitConfirm(false);
+        window.history.pushState({ ibadiaGuard: true }, '');
+        return;
+      }
+      if (snap.readerOpen) {
+        closeReader();
+        window.history.pushState({ ibadiaGuard: true }, '');
+        return;
+      }
+      if (snap.featureOpen) {
+        openHomeFeature(null);
+        window.history.pushState({ ibadiaGuard: true }, '');
+        return;
+      }
+      if (snap.activeTab !== 'home') {
+        setActiveTab('home');
+        window.history.pushState({ ibadiaGuard: true }, '');
+        return;
+      }
+
+      setShowExitConfirm(true);
+      window.history.pushState({ ibadiaGuard: true }, '');
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [closeReader, openHomeFeature, setActiveTab]);
+
+  const handleConfirmExit = () => {
+    setShowExitConfirm(false);
+    allowingBrowserExitRef.current = true;
+    if (typeof window !== 'undefined') {
+      window.history.go(-2);
+    }
+  };
 
   const brandName = localizedBrandName(settings.appLanguage);
 
@@ -229,6 +295,41 @@ export function IbadiaShell() {
       {toastMessage && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 rounded-2xl bg-slate-900 dark:bg-emerald-950 text-white border border-emerald-500/30 px-4 py-2.5 text-xs font-bold shadow-xl pointer-events-none">
           {toastMessage}
+        </div>
+      )}
+
+      {/* Back-Press Exit Confirmation Dialog */}
+      {showExitConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exit-confirm-title"
+            className="w-full max-w-xs rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 shadow-2xl space-y-3"
+          >
+            <h2 id="exit-confirm-title" className="text-base font-extrabold text-[var(--text-primary)]">
+              {t.exitAppTitle}
+            </h2>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {t.exitAppMessage}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="rounded-xl border border-[var(--border-color)] px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                {t.stayInAppBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmExit}
+                className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+              >
+                {t.exitConfirmBtn}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

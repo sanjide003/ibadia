@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/config/api_config.dart';
@@ -65,6 +66,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   double? _pendingJuzScrollOffset;
   double? _pendingBookmarksScrollOffset;
   Timer? _homeScrollDebounce;
+  final GlobalKey<ScaffoldState> _homeScaffoldKey = GlobalKey<ScaffoldState>();
+  bool _isExitDialogOpen = false;
+
+  Future<void> _confirmAndExitApp(AppStrings t) async {
+    if (_isExitDialogOpen || !mounted) return;
+    _isExitDialogOpen = true;
+    try {
+      final shouldExit = await showDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogCtx) => Directionality(
+          textDirection: t.textDirection,
+          child: AlertDialog(
+            title: Text(
+              t.exitAppTitle,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            content: Text(t.exitAppMessage),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(false),
+                child: Text(t.stayInAppBtn),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(true),
+                child: Text(t.exitConfirmBtn),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (shouldExit == true) {
+        await HiveDb.instance.flushAll();
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _isExitDialogOpen = false;
+    }
+  }
 
   TabController _ensureQuranTabController() {
     final existing = _quranTabCtrl;
@@ -320,10 +360,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ? const Color(0xFF23302A)
         : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
 
-    return Directionality(
-      textDirection: t.textDirection,
-      child: Scaffold(
-        backgroundColor: canvasBg,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_homeScaffoldKey.currentState?.isEndDrawerOpen ?? false) {
+          _homeScaffoldKey.currentState?.closeEndDrawer();
+          return;
+        }
+        if (_tabIndex != 0) {
+          setState(() => _tabIndex = 0);
+          _persistHomeState(forceHomeActive: true);
+          return;
+        }
+        _confirmAndExitApp(t);
+      },
+      child: Directionality(
+        textDirection: t.textDirection,
+        child: Scaffold(
+          key: _homeScaffoldKey,
+          backgroundColor: canvasBg,
         appBar: _tabIndex == 1
             ? null
               : AppBar(
@@ -810,6 +866,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ],
         ),
       ),
+    ),
     );
   }
 

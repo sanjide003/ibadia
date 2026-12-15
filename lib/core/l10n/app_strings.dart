@@ -1416,4 +1416,18 @@ class AppStrings {
     if (lang == 'ar') return ar[idx];
     return en[idx];
   }
+
+  String get exitAppTitle => _p(
+        'Exit Ibadia?',
+        'ആപ്പിൽ നിന്ന് പുറത്തുപോകണോ?',
+        'هل تريد الخروج من التطبيق؟',
+      );
+  String get exitAppMessage => _p(
+        'Are you sure you want to exit the app?',
+        'ആപ്പിൽ നിന്നും പുറത്തുപോകാൻ നിങ്ങൾക്ക് ഉറപ്പാണോ?',
+        'هل أنت متأكد أنك تريد الخروج من التطبيق؟',
+      );
+  String get exitConfirmBtn => _p('Exit', 'പുറത്തുപോകുക', 'خروج');
+  String get stayInAppBtn => _p('Stay', 'തുടരുക', 'البقاء');
 }
+

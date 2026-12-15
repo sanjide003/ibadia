@@ -306,6 +306,14 @@ export function getStrings(lang: AppLanguage) {
       'പുതിയത് തുടങ്ങുക അല്ലെങ്കിൽ സേവ് ചെയ്തത് തുറക്കുക',
       'ابدأ لوحة جديدة أو افتح لوحة محفوظة'
     ),
+    exitAppTitle: p('Exit Ibadia?', 'ആപ്പിൽ നിന്ന് പുറത്തുപോകണോ?', 'هل تريد الخروج من التطبيق؟'),
+    exitAppMessage: p(
+      'Are you sure you want to exit the app?',
+      'ആപ്പിൽ നിന്നും പുറത്തുപോകാൻ നിങ്ങൾക്ക് ഉറപ്പാണോ?',
+      'هل أنت متأكد أنك تريد الخروج من التطبيق؟'
+    ),
+    exitConfirmBtn: p('Exit', 'പുറത്തുപോകുക', 'خروج'),
+    stayInAppBtn: p('Stay', 'തുടരുക', 'البقاء'),
     revelationLabel: (raw: string) =>
       raw.toLowerCase().includes('mecc') || raw.toLowerCase().includes('makk')
         ? p('Meccan', 'മക്കി', 'مكية')
