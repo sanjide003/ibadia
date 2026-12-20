@@ -13,7 +13,9 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -28,17 +30,21 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 import android.widget.RemoteViews
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -48,14 +54,21 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "com.ibadia/app_updater"
         private const val ALARM_CHANNEL = "com.ibadia/prayer_alarm"
+        private const val TTS_CHANNEL = "com.ibadia/arabic_tts"
         private const val REQ_POST_NOTIF = 4102
     }
 
     private var alarmChannel: MethodChannel? = null
+    private var ttsChannel: MethodChannel? = null
+    private var arabicTts: TextToSpeech? = null
+    private var arabicTtsReady = false
+    private var arabicTtsUnavailable = false
+    private var pendingTtsText: String? = null
     private var pendingLaunchAction: Map<String, Any>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -120,25 +133,15 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getAppVersionInfo" -> {
                         try {
-                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                packageManager.getPackageInfo(
-                                    packageName,
-                                    PackageManager.PackageInfoFlags.of(0)
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                packageManager.getPackageInfo(packageName, 0)
-                            }
-                            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                pkgInfo.longVersionCode
-                            } else {
-                                @Suppress("DEPRECATION")
-                                pkgInfo.versionCode.toLong()
-                            }
+                            val pkgInfo = getInstalledPackageInfoWithSigners()
+                            val versionCode = extractVersionCode(pkgInfo)
+                            val signingSha256 = extractSigningCertSha256(pkgInfo)
                             result.success(
                                 mapOf(
+                                    "packageName" to packageName,
                                     "versionName" to (pkgInfo.versionName ?: "1.0.0"),
-                                    "versionCode" to versionCode
+                                    "versionCode" to versionCode,
+                                    "signingCertSha256" to (signingSha256 ?: "")
                                 )
                             )
                         } catch (e: Exception) {
@@ -154,6 +157,15 @@ class MainActivity : FlutterActivity() {
                         result.success(dir.absolutePath)
                     }
 
+                    "canRequestPackageInstalls" -> {
+                        val canInstall = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            packageManager.canRequestPackageInstalls()
+                        } else {
+                            true
+                        }
+                        result.success(canInstall)
+                    }
+
                     "installApk" -> {
                         val filePath = call.argument<String>("filePath")
                         if (filePath.isNullOrBlank()) {
@@ -161,8 +173,14 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         val apkFile = File(filePath)
-                        if (!apkFile.exists()) {
-                            result.error("MISSING_FILE", "APK file not found", null)
+                        if (!apkFile.exists() || apkFile.length() < 1024L) {
+                            result.error("MISSING_FILE", "APK file not found or invalid", null)
+                            return@setMethodCallHandler
+                        }
+
+                        val precheckIssue = validateApkBeforeInstall(apkFile)
+                        if (precheckIssue != null) {
+                            result.success(precheckIssue)
                             return@setMethodCallHandler
                         }
 
@@ -194,10 +212,48 @@ class MainActivity : FlutterActivity() {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            startActivity(installIntent)
+                            try {
+                                startActivity(installIntent)
+                            } catch (_: Exception) {
+                                @Suppress("DEPRECATION")
+                                val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                                    data = contentUri
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                                    putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                                }
+                                startActivity(fallbackIntent)
+                            }
                             result.success("started")
                         } catch (e: Exception) {
                             result.error("INSTALL_ERROR", e.message, null)
+                        }
+                    }
+
+                    "openAppUninstallOrInfo" -> {
+                        try {
+                            val uninstallIntent = Intent(
+                                Intent.ACTION_DELETE,
+                                Uri.parse("package:$packageName")
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(uninstallIntent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                val infoIntent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:$packageName")
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(infoIntent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
 
@@ -433,6 +489,220 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val ttsCh = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TTS_CHANNEL)
+        ttsChannel = ttsCh
+        ttsCh.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speakArabic" -> {
+                    val text = call.argument<String>("text")?.trim().orEmpty()
+                    if (text.isEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    speakArabicNative(text) { started ->
+                        result.success(started)
+                    }
+                }
+
+                "stop" -> {
+                    pendingTtsText = null
+                    try {
+                        arabicTts?.stop()
+                    } catch (_: Exception) {}
+                    result.success(true)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun speakArabicNative(text: String, onReadyCallback: (Boolean) -> Unit) {
+        if (arabicTtsUnavailable) {
+            onReadyCallback(false)
+            return
+        }
+        val existing = arabicTts
+        if (existing != null && arabicTtsReady) {
+            val utteranceId = "ttq_${System.currentTimeMillis()}"
+            val status = existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            onReadyCallback(status == TextToSpeech.SUCCESS)
+            return
+        }
+
+        pendingTtsText = text
+        if (existing != null) {
+            onReadyCallback(true)
+            return
+        }
+
+        var ttsRef: TextToSpeech? = null
+        ttsRef = TextToSpeech(applicationContext) { status ->
+            if (status != TextToSpeech.SUCCESS || ttsRef == null) {
+                arabicTtsUnavailable = true
+                pendingTtsText = null
+                Handler(Looper.getMainLooper()).post {
+                    ttsChannel?.invokeMethod("onTtsState", "error")
+                }
+                return@TextToSpeech
+            }
+            val engine = ttsRef!!
+            val langResult = engine.setLanguage(Locale("ar", "SA"))
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                val fallbackResult = engine.setLanguage(Locale("ar"))
+                if (fallbackResult == TextToSpeech.LANG_MISSING_DATA || fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    arabicTtsUnavailable = true
+                    pendingTtsText = null
+                    Handler(Looper.getMainLooper()).post {
+                        ttsChannel?.invokeMethod("onTtsState", "error")
+                    }
+                    return@TextToSpeech
+                }
+            }
+            engine.setSpeechRate(0.85f)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    Handler(Looper.getMainLooper()).post {
+                        ttsChannel?.invokeMethod("onTtsState", "done")
+                    }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    Handler(Looper.getMainLooper()).post {
+                        ttsChannel?.invokeMethod("onTtsState", "error")
+                    }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    Handler(Looper.getMainLooper()).post {
+                        ttsChannel?.invokeMethod("onTtsState", "error")
+                    }
+                }
+            })
+            arabicTtsReady = true
+            val queued = pendingTtsText
+            pendingTtsText = null
+            if (!queued.isNullOrBlank()) {
+                val utteranceId = "ttq_${System.currentTimeMillis()}"
+                val speakStatus = engine.speak(queued, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (speakStatus != TextToSpeech.SUCCESS) {
+                    Handler(Looper.getMainLooper()).post {
+                        ttsChannel?.invokeMethod("onTtsState", "error")
+                    }
+                }
+            }
+        }
+        arabicTts = ttsRef
+        onReadyCallback(true)
+    }
+
+    private fun getInstalledPackageInfoWithSigners(): PackageInfo {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(
+                packageName,
+                PackageManager.PackageInfoFlags.of(
+                    PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                )
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+        }
+    }
+
+    private fun getArchivePackageInfoWithSigners(apkPath: String): PackageInfo? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.PackageInfoFlags.of(
+                    PackageManager.GET_SIGNING_CERTIFICATES.toLong() or
+                        PackageManager.GET_SIGNATURES.toLong()
+                )
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+        }
+    }
+
+    private fun extractVersionCode(pkgInfo: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.versionCode.toLong()
+        }
+    }
+
+    private fun extractSigningCertSha256(pkgInfo: PackageInfo): String? {
+        val signers: Array<Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pkgInfo.signingInfo
+            val modern = if (info != null) {
+                if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+            } else {
+                null
+            }
+            @Suppress("DEPRECATION")
+            if (modern != null && modern.isNotEmpty()) modern else pkgInfo.signatures
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures
+        }
+        val first = signers?.firstOrNull() ?: return null
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256").digest(first.toByteArray())
+            digest.joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun validateApkBeforeInstall(apkFile: File): String? {
+        return try {
+            val archiveInfo = getArchivePackageInfoWithSigners(apkFile.absolutePath)
+                ?: return "corrupt_apk"
+            if (!archiveInfo.packageName.isNullOrBlank() && archiveInfo.packageName != packageName) {
+                return "package_mismatch"
+            }
+            val installedInfo = getInstalledPackageInfoWithSigners()
+            val installedCode = extractVersionCode(installedInfo)
+            val archiveCode = extractVersionCode(archiveInfo)
+            if (archiveCode > 0 && installedCode > 0 && archiveCode < installedCode) {
+                return "version_downgrade"
+            }
+            val installedSha = extractSigningCertSha256(installedInfo)
+            val archiveSha = extractSigningCertSha256(archiveInfo)
+            if (!installedSha.isNullOrBlank() &&
+                !archiveSha.isNullOrBlank() &&
+                !installedSha.equals(archiveSha, ignoreCase = true)
+            ) {
+                return "signature_mismatch"
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            arabicTts?.stop()
+            arabicTts?.shutdown()
+        } catch (_: Exception) {}
+        arabicTts = null
+        super.onDestroy()
     }
 }
 

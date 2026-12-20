@@ -3199,14 +3199,14 @@ export const TTQ_UNITS: TtqUnit[] = [
     "id": "ttq_unit_8",
     "unitNumber": 8,
     "title": {
-      "en": "Noon Sakinah & Tanween (4 Rules)",
-      "ml": "നൂൻ സാകിന & തൻവീൻ (4 നിയമങ്ങൾ)"
+      "en": "Noon Sakinah, Tanween & Meem Sakinah",
+      "ml": "നൂൻ സാകിന, തൻവീൻ & മീം സാകിന നിയമങ്ങൾ"
     },
     "subtitle": {
-      "en": "Idhhar, Idgham (+ Idhar Mutlaq), Iqlab & Ikhfa across 28 letters",
-      "ml": "ഇള്ഹാർ, ഇദ്ഗാം (+ ഇള്ഹാർ മുത്‌ലഖ്), ഇഖ്‌ലാബ് & ഇഖ്ഫാഅ്"
+      "en": "Idhhar, Idgham, Iqlab, Ikhfa & 3 Meem Sakinah (Shafawi) rules",
+      "ml": "നൂൻ സാകിനയിലെ 4 നിയമങ്ങളും മീം സാകിനയിലെ 3 നിയമങ്ങളും"
     },
-    "arabicTitle": "أَحْكَامُ النُّونِ السَّاكِنَةِ وَالتَّنْوِينِ",
+    "arabicTitle": "أَحْكَامُ النُّونِ وَالْمِيمِ السَّاكِنَتَيْنِ",
     "pagesRange": "131–192",
     "accentLight": "#2E7D32",
     "accentDark": "#81C784",
@@ -4055,6 +4055,209 @@ export const TTQ_UNITS: TtqUnit[] = [
             ]
           }
         ]
+      },
+      {
+        "id": "u8_l5_meem_sakinah",
+        "lessonNumber": 23,
+        "title": {
+          "en": "5. Ahkam al-Meem al-Sakinah (3 Shafawi Rules)",
+          "ml": "5. അഹ്കാമുൽ മീമിസ്സാകിന (മീം സാകിന നിയമങ്ങൾ)"
+        },
+        "subtitle": {
+          "en": "Idgham Shafawi (م), Ikhfa Shafawi (ب) & Idhhar Shafawi (26 letters)",
+          "ml": "ഇദ്ഗാം ശഫവി (م), ഇഖ്ഫാഅ് ശഫവി (ب), ഇള്ഹാർ ശഫവി (26 അക്ഷരങ്ങൾ)"
+        },
+        "arabicTitle": "أَحْكَامُ الْمِيمِ السَّاكِنَةِ",
+        "pagesRef": "131–192 · Chart",
+        "accentLight": "#0F766E",
+        "accentDark": "#5EEAD4",
+        "blocks": [
+          {
+            "kind": "intro",
+            "heading": {
+              "en": "How Meem Sakinah (مْ) Interacts With the Following Letter",
+              "ml": "സുകൂനുള്ള മീമിന് (مْ) ശേഷമുള്ള അക്ഷരങ്ങൾ വരുമ്പോൾ"
+            },
+            "body": {
+              "en": "Meem Sakinah is a vowelless Meem (مْ) fixed in both continuation and pause. Because Meem is articulated from the two lips (Ash-Shafatan), all three of its rules are titled Shafawi (Labial): Idgham Shafawi before م, Ikhfa Shafawi before ب, and Idhhar Shafawi before the remaining 26 letters.",
+              "ml": "വഖ്ഫിലും വസ്‌ലിലും സ്ഥിരമായി നിൽക്കുന്ന സുകൂനുള്ള മീമാണ് (مْ) മീം സാകിന. മീം ചുണ്ടുകളിൽ (അശ്ശഫതാൻ) നിന്നാണ് ഉച്ചരിക്കുന്നത് എന്നതിനാൽ ഇതിന്റെ 3 നിയമങ്ങളും ശഫവി എന്ന് അറിയപ്പെടുന്നു."
+            },
+            "highlightAr": "مْ + م (إِدْغَامٌ) · مْ + ب (إِخْفَاءٌ) · مْ + ٢٦ (إِظْهَارٌ)"
+          },
+          {
+            "kind": "diagram",
+            "assetPath": "/assets/data/tajweed_ttq/meem_sakinah_rules.jpg",
+            "title": {
+              "en": "The 3 Rules of Meem Sakinah",
+              "ml": "സാക്കിനായ മീമിന്റെ 3 നിയമങ്ങൾ"
+            },
+            "caption": {
+              "en": "Idgham Shafawi merges مْ into م with 2-count Ghunnah; Ikhfa Shafawi conceals مْ lightly before ب with 2-count Ghunnah; Idhhar Shafawi pronounces مْ clearly without extra hold before all other 26 letters.",
+              "ml": "മീമിന് ശേഷം മീം വന്നാൽ ലയിപ്പിച്ച് മണിക്കുക (ഇദ്ഗാം ശഫവി), ബാഅ് വന്നാൽ ചുണ്ടുകൾ മറച്ച് മണിക്കുക (ഇഖ്ഫാഅ് ശഫവി), മറ്റു 26 അക്ഷരങ്ങൾ വന്നാൽ വ്യക്തമാക്കി ഉച്ചരിക്കുക (ഇള്ഹാർ ശഫവി)."
+            },
+            "labels": [
+              {
+                "en": "1. Idgham Shafawi (إِدْغَامٌ شَفَوِيٌّ): مْ + م — Full 2-count Ghunnah",
+                "ml": "1. ഇദ്ഗാം ശഫവി: مْ + م — ശദ്ദോടെ 2 ഹറകത്ത് മണിക്കുക"
+              },
+              {
+                "en": "2. Ikhfa Shafawi (إِخْفَاءٌ شَفَوِيٌّ): مْ + ب — Light lip contact + 2-count Ghunnah",
+                "ml": "2. ഇഖ്ഫാഅ് ശഫവി: مْ + ب — മൃദുവായി മറച്ച് 2 ഹറകത്ത് മണിക്കുക"
+              },
+              {
+                "en": "3. Idhhar Shafawi (إِظْهَارٌ شَفَوِيٌّ): مْ + 26 letters — Crisp & clear, NO extra Ghunnah",
+                "ml": "3. ഇള്ഹാർ ശഫവി: مْ + 26 അക്ഷരങ്ങൾ — അധിക മണിക്കലില്ലാതെ വ്യക്തമാക്കുക"
+              }
+            ]
+          },
+          {
+            "kind": "ruleList",
+            "title": {
+              "en": "Detailed Rules & Crucial Recitation Cautions",
+              "ml": "വിശദ നിയമങ്ങളും ശ്രദ്ധിക്കേണ്ട കാര്യങ്ങളും"
+            },
+            "items": [
+              {
+                "title": {
+                  "en": "1. Idgham Shafawi (Idgham Mithlayn Saghir)",
+                  "ml": "1. ഇദ്ഗാം ശഫവി (രണ്ട് മീമുകൾ ലയിക്കൽ)"
+                },
+                "badgeAr": "مْ + م",
+                "detail": {
+                  "en": "When Meem Sakinah is followed by a vowelled Meem (م), merge both into one stressed Meem (مّ) with a full 2-count nasal Ghunnah.",
+                  "ml": "മീം സാകിനക്ക് ശേഷം ഹറകത്തുള്ള മറ്റൊരു മീം വന്നാൽ രണ്ടിനെയും ഒന്നിപ്പിച്ച് ശദ്ദുള്ള മീമായി 2 ഹറകത്ത് മണിക്കുക."
+                },
+                "examplesAr": [
+                  "قَبْلَهُمْ مِّنْ قَرْيَةٍ",
+                  "لَهُمْ مَّغْفِرَةٌ",
+                  "أَطْعَمَهُمْ مِّن جُوعٍ"
+                ]
+              },
+              {
+                "title": {
+                  "en": "2. Ikhfa Shafawi (Labial Concealment)",
+                  "ml": "2. ഇഖ്ഫാഅ് ശഫവി (ബാഇന് മുമ്പിൽ മറയ്ക്കൽ)"
+                },
+                "badgeAr": "مْ + ب",
+                "detail": {
+                  "en": "When Meem Sakinah meets Baa (ب) across two words, close the lips gently without pressing hard or forcing a gap, holding a 2-count Ghunnah.",
+                  "ml": "മീം സാകിനക്ക് ശേഷം ബാഅ് (ب) വന്നാൽ ചുണ്ടുകൾ അമിതമായി അമർത്താതെ മൃദുവായി ചേർത്തുപിടിച്ച് 2 ഹറകത്ത് മണിക്കുക."
+                },
+                "examplesAr": [
+                  "تَرْمِيهِمْ بِحِجَارَةٍ",
+                  "تَأْتِيهِمْ بَغْتَةً",
+                  "وَمَا هُمْ بِمُؤْمِنِينَ"
+                ]
+              },
+              {
+                "title": {
+                  "en": "3. Idhhar Shafawi (Clear Pronunciation)",
+                  "ml": "3. ഇള്ഹാർ ശഫവി (വ്യക്തമാക്കി ഉച്ചരിക്കൽ)"
+                },
+                "badgeAr": "مْ + ٢٦ حَرْفًا",
+                "detail": {
+                  "en": "Before the remaining 26 Arabic letters, pronounce Meem Sakinah cleanly and quickly from the lips without lingering Ghunnah. Pay EXTRA attention before Waw (و) and Faa (ف) so you do not accidentally hide the Meem.",
+                  "ml": "മീം, ബാഅ് എന്നിവയൊഴികെയുള്ള 26 അക്ഷരങ്ങൾക്ക് മുമ്പിൽ മീം വ്യക്തമാക്കി ഉച്ചരിക്കുക. വാവ് (و), ഫാഅ് (ف) എന്നിവ വരുമ്പോൾ മീം മറഞ്ഞുപോകാതെ പ്രത്യേകം ശ്രദ്ധിക്കണം."
+                },
+                "examplesAr": [
+                  "أَنْعَمْتَ عَلَيْهِمْ غَيْرِ",
+                  "عَلَيْهِمْ وَلَا الضَّالِّينَ",
+                  "هُمْ فِيهَا خَالِدُونَ"
+                ],
+                "isWarning": true
+              }
+            ]
+          },
+          {
+            "kind": "comparison",
+            "title": {
+              "en": "Meem Sakinah vs. Noon Sakinah at a Glance",
+              "ml": "മീം സാകിനയും നൂൻ സാകിനയും — താരതമ്യം"
+            },
+            "leftTitle": {
+              "en": "Meem Sakinah (مْ)",
+              "ml": "മീം സാകിന (مْ)"
+            },
+            "rightTitle": {
+              "en": "Noon Sakinah (نْ)",
+              "ml": "നൂൻ സാകിന (نْ)"
+            },
+            "rows": [
+              {
+                "aspect": {
+                  "en": "Total Rules",
+                  "ml": "ആകെ നിയമങ്ങൾ"
+                },
+                "leftValue": {
+                  "en": "3 Rules: Idgham Shafawi (م), Ikhfa Shafawi (ب), Idhhar Shafawi (26 letters)",
+                  "ml": "3 നിയമങ്ങൾ: ഇദ്ഗാം (م), ഇഖ്ഫാഅ് (ب), ഇള്ഹാർ (26)"
+                },
+                "rightValue": {
+                  "en": "4 Rules: Idhhar (6), Idgham (6), Iqlab (1), Ikhfa (15)",
+                  "ml": "4 നിയമങ്ങൾ: ഇള്ഹാർ (6), ഇദ്ഗാം (6), ഇഖ്‌ലാബ് (1), ഇഖ്ഫാഅ് (15)"
+                }
+              },
+              {
+                "aspect": {
+                  "en": "Before Baa (ب)",
+                  "ml": "ബാഅ് (ب) വന്നാൽ"
+                },
+                "leftValue": {
+                  "en": "Ikhfa Shafawi directly (مْ + ب)",
+                  "ml": "നേരിട്ട് ഇഖ്ഫാഅ് ശഫവി"
+                },
+                "rightValue": {
+                  "en": "Iqlab converts نْ into مْ first, then Ikhfa",
+                  "ml": "ഇഖ്‌ലാബ് വഴി മീമായി മാറി ഇഖ്ഫാഅ്"
+                },
+                "leftAr": "تَرْمِيهِمْ بِحِجَارَةٍ",
+                "rightAr": "سَمِيعٌ ۢ بَصِيرٌ"
+              }
+            ]
+          },
+          {
+            "kind": "ayahExamples",
+            "title": {
+              "en": "Quranic Meem Sakinah Examples",
+              "ml": "ഖുർആൻ ഉദാഹരണങ്ങൾ"
+            },
+            "examples": [
+              {
+                "surahRef": {
+                  "en": "Al-Fil 105:4",
+                  "ml": "അൽ-ഫീൽ 105:4"
+                },
+                "arabicText": "تَرْمِيهِم بِحِجَارَةٍ مِّن سِجِّيلٍ",
+                "ruleNote": {
+                  "en": "تَرْمِيهِم بِحِجَارَةٍ: Ikhfa Shafawi (مْ + ب) with gentle lip closure and 2-count Ghunnah.",
+                  "ml": "تَرْمِيهِم بِحِجَارَةٍ എന്നതിൽ മീമിന് ശേഷം ബാഅ് വന്നതിനാൽ ഇഖ്ഫാഅ് ശഫവി."
+                }
+              },
+              {
+                "surahRef": {
+                  "en": "Quraysh 106:4",
+                  "ml": "ഖുറൈശ് 106:4"
+                },
+                "arabicText": "الَّذِي أَطْعَمَهُم مِّن جُوعٍ وَآمَنَهُم مِّنْ خَوْفٍ",
+                "ruleNote": {
+                  "en": "أَطْعَمَهُم مِّن and وَآمَنَهُم مِّنْ: Idgham Shafawi (مْ + م) with 2-count Ghunnah.",
+                  "ml": "രണ്ടിടത്തും മീം സാകിനക്ക് ശേഷം മീം വന്നതിനാൽ ഇദ്ഗാം ശഫവി."
+                }
+              },
+              {
+                "surahRef": {
+                  "en": "Al-Fatihah 1:7",
+                  "ml": "അൽ-ഫാതിഹ 1:7"
+                },
+                "arabicText": "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+                "ruleNote": {
+                  "en": "أَنْعَمْتَ (مْ + ت), عَلَيْهِمْ غَيْرِ (مْ + غ), عَلَيْهِمْ وَلَا (مْ + و): All three are Idhhar Shafawi — pronounce Meem crisply, especially before Waw (و)!",
+                  "ml": "മൂന്നിടത്തും ഇള്ഹാർ ശഫവിയാണ്; പ്രത്യേകിച്ച് عَلَيْهِمْ وَلَا-ൽ വാവ് വരുന്നതിനാൽ മീം വ്യക്തമായി ഉച്ചരിക്കണം."
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -4076,7 +4279,7 @@ export const TTQ_UNITS: TtqUnit[] = [
     "lessons": [
       {
         "id": "u9_l1_madd_lazim_types",
-        "lessonNumber": 23,
+        "lessonNumber": 24,
         "title": {
           "en": "Madd Lazim: Kalimi & Harfi (6 Counts)",
           "ml": "മദ്ദ് ലാസിം: കലിമിയും ഹർഫിയും (6 ഹറകത്ത്)"
@@ -4204,7 +4407,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "u9_l2_huroof_muqattaat",
-        "lessonNumber": 24,
+        "lessonNumber": 25,
         "title": {
           "en": "Huroof al-Muqatta'at (29 Surahs)",
           "ml": "ഹുറൂഫുൽ മുഖത്തആത്ത് (29 സൂറത്തുകൾ)"
@@ -4564,7 +4767,7 @@ export const TTQ_UNITS: TtqUnit[] = [
     "lessons": [
       {
         "id": "ttq_l25",
-        "lessonNumber": 25,
+        "lessonNumber": 26,
         "title": {
           "en": "Hamzatul Wasl in the 10 Nouns & Definite Article",
           "ml": "പത്ത് നാമങ്ങളിലും അൽ-ലാമിലും ഹംസതുൽ വസ്‌ൽ"
@@ -4736,7 +4939,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l26",
-        "lessonNumber": 26,
+        "lessonNumber": 27,
         "title": {
           "en": "Hamzatul Wasl in Verbs (3-, 5- & 6-Letter Forms)",
           "ml": "ക്രിയകളിലെ ഹംസതുൽ വസ്‌ൽ (ത്രിയക്ഷര, പഞ്ചാക്ഷര, ഷഡക്ഷര രൂപങ്ങൾ)"
@@ -4855,7 +5058,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l27",
-        "lessonNumber": 27,
+        "lessonNumber": 28,
         "title": {
           "en": "Iltiqa' as-Sakinayn & Istifham on Wasl (آلْآنَ)",
           "ml": "ഇൽതിഖാഉസ്സാകിനൈനും ചോദ്യഹംസയും (آلْآنَ)"
@@ -4997,7 +5200,7 @@ export const TTQ_UNITS: TtqUnit[] = [
     "lessons": [
       {
         "id": "ttq_l28",
-        "lessonNumber": 28,
+        "lessonNumber": 29,
         "title": {
           "en": "Madd 'Arid lis-Sukoon & Madd al-Leen",
           "ml": "മദ്ദ് ആരിള് ലിസ്സുകൂനും മദ്ദ് അൽ-ലീനും"
@@ -5116,7 +5319,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l29",
-        "lessonNumber": 29,
+        "lessonNumber": 30,
         "title": {
           "en": "Strongest Madd Hierarchy & Stopping on Shaddah",
           "ml": "അഖ്‌വസ്സബബൈൻ (ബലക്രമം) & ശദ്ദിൽ നിർത്തുമ്പോൾ ഉള്ള നിയമം"
@@ -5261,7 +5464,7 @@ export const TTQ_UNITS: TtqUnit[] = [
     "lessons": [
       {
         "id": "ttq_l30",
-        "lessonNumber": 30,
+        "lessonNumber": 31,
         "title": {
           "en": "Waqf Signs & Traffic-Light Pause Guide",
           "ml": "വഖ്ഫ് ചിഹ്നങ്ങളും ട്രാഫിക്-ലൈറ്റ് ഗൈഡും"
@@ -5390,7 +5593,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l31",
-        "lessonNumber": 31,
+        "lessonNumber": 32,
         "title": {
           "en": "Special Hafs Readings: Imalah, Ishmam, Tasheel & Saktah",
           "ml": "പ്രത്യേക പാരായണങ്ങൾ: ഇമാല, ഇശ്മാം, തസ്ഹീൽ & സക്ത"
@@ -5507,7 +5710,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l32",
-        "lessonNumber": 32,
+        "lessonNumber": 33,
         "title": {
           "en": "The Seven Alifs (الأَلِفَاتُ السَّبْعَةُ) & Silent Circles",
           "ml": "ഏഴ് അലിഫുകളും (الأَلِفَاتُ السَّبْعَةُ) ശൂന്യ ചിഹ്നങ്ങളും"
@@ -5689,21 +5892,21 @@ export const TTQ_UNITS: TtqUnit[] = [
     "id": "ttq_unit_13",
     "unitNumber": 13,
     "title": {
-      "en": "Idgham Relations & Complete Makharij Atlas",
-      "ml": "ഇദ്ഗാം ബന്ധങ്ങളും പൂർണ്ണ മഖ്റജ് അറ്റ്‌ലസും"
+      "en": "Idgham Relations, Sifat & Complete Makharij Atlas",
+      "ml": "ഇദ്ഗാം ബന്ധങ്ങൾ, സിഫാത്ത് & പൂർണ്ണ മഖ്റജ് അറ്റ്‌ലസ്"
     },
     "subtitle": {
-      "en": "Mutamathilayn/Mutajanisayn/Mutaqaribayn & Tongue/Lip Anatomy",
-      "ml": "മുതമാസിലൈൻ/മുതജാനിസൈൻ/മുതഖാരിബൈൻ & ശുദ്ധ മലയാളം അറ്റ്‌ലസ്"
+      "en": "Mutamathilayn/Mutajanisayn/Mutaqaribayn, Sifat al-Huruf & Tongue/Lip Anatomy",
+      "ml": "അക്ഷരബന്ധങ്ങൾ, അക്ഷര ഗുണങ്ങൾ (സിഫാത്ത്) & സമ്പൂർണ്ണ മഖ്റജ് അറ്റ്‌ലസ്"
     },
-    "arabicTitle": "عَلَاقَاتُ الحُرُوفِ وَأَطْلَسُ المَخَارِجِ",
+    "arabicTitle": "عَلَاقَاتُ الحُرُوفِ وَالصِّفَاتُ وَالمَخَارِجُ",
     "pagesRange": "296–342",
     "accentLight": "#0B7A43",
     "accentDark": "#4CD994",
     "lessons": [
       {
         "id": "ttq_l33",
-        "lessonNumber": 33,
+        "lessonNumber": 34,
         "title": {
           "en": "Letter Relations: Mutamathilayn, Mutajanisayn & Mutaqaribayn",
           "ml": "അക്ഷരബന്ധങ്ങൾ: മുതമാസിലൈൻ, മുതജാനിസൈൻ & മുതഖാരിബൈൻ"
@@ -5798,7 +6001,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l34",
-        "lessonNumber": 34,
+        "lessonNumber": 35,
         "title": {
           "en": "Makharij Atlas I: Back, Middle & Edges of the Tongue",
           "ml": "മഖ്റജ് അറ്റ്‌ലസ് 1: നാവിന്റെ പിൻഭാഗം, മധ്യം & പാർശ്വങ്ങൾ"
@@ -6007,7 +6210,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l35",
-        "lessonNumber": 35,
+        "lessonNumber": 36,
         "title": {
           "en": "Makharij Atlas II: Tip of the Tongue (11 Letters)",
           "ml": "മഖ്റജ് അറ്റ്‌ലസ് 2: നാവറ്റത്തെ 11 അക്ഷരങ്ങൾ"
@@ -6248,7 +6451,7 @@ export const TTQ_UNITS: TtqUnit[] = [
       },
       {
         "id": "ttq_l36",
-        "lessonNumber": 36,
+        "lessonNumber": 37,
         "title": {
           "en": "Makharij Atlas III: The Two Lips & Nasal Passage",
           "ml": "മഖ്റജ് അറ്റ്‌ലസ് 3: ചുണ്ടുകളും ഖൈശൂമും (ف و ب م)"
@@ -6443,6 +6646,288 @@ export const TTQ_UNITS: TtqUnit[] = [
                 "detail": {
                   "en": "Nasal chamber giving resonance to Noon & Meem in Ghunnah, Idgham, Ikhfa & Iqlab.",
                   "ml": "നൂനിനും മീമിനും മണിക്കൽ (ഗുന്നത്ത്) നൽകുന്ന മൂക്കിന്റെ അന്തർനാളം."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ttq_l38_sifat_al_huruf",
+        "lessonNumber": 38,
+        "title": {
+          "en": "Sifat al-Huruf: Intrinsic Qualities of Letters",
+          "ml": "സ്വിഫാത്തുൽ ഹുറൂഫ്: അക്ഷരങ്ങളുടെ സ്വഭാവ ഗുണങ്ങൾ"
+        },
+        "subtitle": {
+          "en": "5 Opposing Pairs (Hams/Jahr, Shiddah/Rakhawah, Isti'la/Istifalah, Itbaq/Infitah) & 7 Unique Qualities",
+          "ml": "വിപരീതമുള്ള 10 ഗുണങ്ങളും വിപരീതമില്ലാത്ത 7 പ്രത്യേക ഗുണങ്ങളും"
+        },
+        "arabicTitle": "صِفَاتُ الحُرُوفِ الأَصْلِيَّة",
+        "pagesRef": "304–342 · Sifat",
+        "accentLight": "#0F766E",
+        "accentDark": "#5EEAD4",
+        "blocks": [
+          {
+            "kind": "intro",
+            "heading": {
+              "en": "Why Sifat Matter Alongside Makharij",
+              "ml": "മഖ്റജിനൊപ്പം സ്വിഫാത്ത് (അക്ഷരഗുണങ്ങൾ) എന്തിനാണ്?"
+            },
+            "body": {
+              "en": "While a Makhraj identifies WHERE a letter exits, its Sifat (qualities) define HOW it sounds—controlling breath, vocal cord vibration, tongue height, and airflow. Letters sharing the exact same Makhraj (such as ط د ت or ظ ذ ث) are distinguished solely by their Sifat.",
+              "ml": "അക്ഷരം പുറപ്പെടുന്ന സ്ഥാനമാണ് മഖ്റജ് എങ്കിൽ, ആ അക്ഷരത്തിന്റെ ശബ്ദഗുണവും ഉച്ചാരണ സ്വഭാവവുമാണ് സ്വിഫത്ത്. ഒരേ മഖ്റജിൽ നിന്നുള്ള അക്ഷരങ്ങളെ (ഉദാ: ط د ت അഥവാ ظ ذ ث) വേർതിരിച്ചറിയുന്നത് അവയുടെ സ്വിഫത്തുകൾ കൊണ്ടാണ്."
+            },
+            "highlightAr": "الحَمْسُ · الشِّدَّةُ · الاِسْتِعْلَاءُ · الإِطْبَاقُ · القَلْقَلَةُ"
+          },
+          {
+            "kind": "diagram",
+            "assetPath": "/assets/data/tajweed_ttq/sifat_al_huruf_matrix.jpg",
+            "title": {
+              "en": "Core Sifat Matrix: Breath, Tongue Posture & Airflow",
+              "ml": "അടിസ്ഥാന സ്വിഫത്തുകളുടെ ചിത്രരൂപം"
+            },
+            "caption": {
+              "en": "Visual comparison of Vocal Fold Vibration (Jahr vs. Hams), Tongue Root Posture (Isti'la vs. Istifalah), and Sound Continuity (Shiddah, Tawassut, Rakhawah).",
+              "ml": "ശ്വാസപ്രവാഹം (ജഹ്ർ / ഹംസ്), നാക്കിന്റെ ഉയർച്ച (ഇസ്തിഅ്‌ലാഅ് / ഇസ്തിഫാല), ശബ്ദത്തിന്റെ ഒഴുക്ക് (ശിദ്ദത്ത് / തവസ്സുത്വ് / റഖാവത്ത്) എന്നിവയുടെ താരതമ്യം."
+            },
+            "labels": [
+              {
+                "en": "1. Breath: Hams (فَحَثَّهُ شَخْصٌ سَكَتَ — 10 letters) vs. Jahr (18 voiced letters)",
+                "ml": "1. ശ്വാസം: ഹംസ് (10 അക്ഷരങ്ങൾ) vs ജഹ്ർ (ശബ്ദത്തോടെയുള്ള 18 അക്ഷരങ്ങൾ)"
+              },
+              {
+                "en": "2. Airflow: Shiddah (أَجِدْ قَطٍ بَكَتْ) · Tawassut (لِنْ عُمَرْ) · Rakhawah (rest)",
+                "ml": "2. ശബ്ദ ഒഴുക്ക്: ശിദ്ദത്ത് (അടയൽ) · തവസ്സുത്വ് (لِنْ عُمَرْ) · റഖാവത്ത് (ഒഴുക്ക്)"
+              },
+              {
+                "en": "3. Elevation: Isti'la (خُصَّ ضَغْطٍ قِظْ — 7 Heavy) vs. Istifalah (21 Light)",
+                "ml": "3. കനം: ഇസ്തിഅ്‌ലാഅ് (خُصَّ ضَغْطٍ قِظْ — 7 കനം) vs ഇസ്തിഫാല (21 നേർമ)"
+              }
+            ]
+          },
+          {
+            "kind": "comparison",
+            "title": {
+              "en": "The 5 Opposing Pairs of Sifat (الصِّفَاتُ المُتَضَادَّة)",
+              "ml": "വിപരീത ജോഡികളായ 5 പ്രധാന സ്വിഫത്തുകൾ"
+            },
+            "leftTitle": {
+              "en": "Primary / Strong Quality",
+              "ml": "പ്രഥമ ഗുണം"
+            },
+            "rightTitle": {
+              "en": "Opposing Quality",
+              "ml": "വിപരീത ഗുണം"
+            },
+            "rows": [
+              {
+                "aspect": {
+                  "en": "1. Breath Flow",
+                  "ml": "1. ശ്വാസപ്രവാഹം"
+                },
+                "leftValue": {
+                  "en": "Hams (الهَمْس): Soft breath flows (فَحَثَّهُ شَخْصٌ سَكَتَ — 10 letters)",
+                  "ml": "ഹംസ്: ശ്വാസം ഒഴുകുന്നു (فَحَثَّهُ شَخْصٌ سَكَتَ — 10)"
+                },
+                "rightValue": {
+                  "en": "Jahr (الجَهْر): Vocal cords vibrate, breath held (remaining 18)",
+                  "ml": "ജഹ്ർ: ശബ്ദതന്തുക്കൾ കമ്പനം ചെയ്യുന്നു (ബാക്കി 18)"
+                },
+                "leftAr": "ف ح ث هـ ش خ ص س ك ت",
+                "rightAr": "باقي الحروف (١٨)"
+              },
+              {
+                "aspect": {
+                  "en": "2. Sound Continuity",
+                  "ml": "2. ശബ്ദത്തിന്റെ ഒഴുക്ക്"
+                },
+                "leftValue": {
+                  "en": "Shiddah (الشِّدَّة): Complete stop (أَجِدْ قَطٍ بَكَتْ) · Tawassut: لِنْ عُمَرْ",
+                  "ml": "ശിദ്ദത്ത്: പൂർണ്ണ തടസ്സം (أَجِدْ قَطٍ بَكَتْ) · തവസ്സുത്വ്: لِنْ عُمَرْ"
+                },
+                "rightValue": {
+                  "en": "Rakhawah (الرَّخَاوَة): Smooth continuous airflow (remaining 15)",
+                  "ml": "റഖാവത്ത്: ശബ്ദം സുഗമമായി ഒഴുകുന്നു (ബാക്കി 15)"
+                },
+                "leftAr": "أ ج د ق ط ب ك ت / ل ن ع م ر",
+                "rightAr": "ث ح خ ذ ز س ش ص ض ظ غ ف هـ و ي"
+              },
+              {
+                "aspect": {
+                  "en": "3. Tongue Height (Weight)",
+                  "ml": "3. നാക്കിന്റെ ഉയർച്ച (കനം)"
+                },
+                "leftValue": {
+                  "en": "Isti'la (الاِسْتِعْلَاء): Back tongue rises — 7 Always Heavy (خُصَّ ضَغْطٍ قِظْ)",
+                  "ml": "ഇസ്തിഅ്‌ലാഅ്: നാക്ക് ഉയർന്ന് കനമാകുന്നു (خُصَّ ضَغْطٍ قِظْ)"
+                },
+                "rightValue": {
+                  "en": "Istifalah (الاِسْتِفَال): Tongue rests low — light Tarqeeq (21 letters)",
+                  "ml": "ഇസ്തിഫാല: നാക്ക് താഴ്ന്ന് നേർമയാകുന്നു (21 അക്ഷരങ്ങൾ)"
+                },
+                "leftAr": "خ ص ض غ ط ق ظ",
+                "rightAr": "باقي الحروف (٢١)"
+              },
+              {
+                "aspect": {
+                  "en": "4. Palate Enclosure",
+                  "ml": "4. അണ്ണാക്കിലേക്കുള്ള അടുപ്പം"
+                },
+                "leftValue": {
+                  "en": "Itbaq (الإِطْبَاق): Strongest enclosure against upper palate (ص ض ط ظ)",
+                  "ml": "ഇത്വ്ബാഖ്: നാക്ക് അണ്ണാക്കിലേക്ക് ചേർന്നു നിൽക്കുന്നു (ص ض ط ظ)"
+                },
+                "rightValue": {
+                  "en": "Infitah (الاِنْفِتَاح): Open space between tongue and palate (24 letters)",
+                  "ml": "ഇൻഫിതാഹ്: നാക്കിനും അണ്ണാക്കിനുമിടയിൽ തുറസ്സുണ്ട് (24)"
+                },
+                "leftAr": "ص ض ط ظ",
+                "rightAr": "باقي الحروف (٢٤)"
+              },
+              {
+                "aspect": {
+                  "en": "5. Fluency & Ease",
+                  "ml": "5. ഉച്ചാരണ വേഗത"
+                },
+                "leftValue": {
+                  "en": "Idhlaq (الإِذْلَاق): Quick tip/lip letters (فِرَّ مِنْ لُبٍّ — 6 letters)",
+                  "ml": "ഇദ്‌ലാഖ്: നാക്കറ്റത്തോ ചുണ്ടിലോ വേഗത്തിൽ (فِرَّ مِنْ لُبٍّ)"
+                },
+                "rightValue": {
+                  "en": "Ismat (الإِصْمَات): Steady, weighty articulation (22 letters)",
+                  "ml": "ഇസ്മാത്ത്: ഉറപ്പോടെ ഉച്ചരിക്കുന്നവ (22 അക്ഷരങ്ങൾ)"
+                },
+                "leftAr": "ف ر م ن ل ب",
+                "rightAr": "باقي الحروف (٢٢)"
+              }
+            ]
+          },
+          {
+            "kind": "ruleList",
+            "title": {
+              "en": "The 7 Non-Opposing Unique Sifat (الصِّفَاتُ الَّتِي لَا ضِدَّ لَهَا)",
+              "ml": "വിപരീതമില്ലാത്ത 7 പ്രത്യേക ഗുണങ്ങൾ"
+            },
+            "items": [
+              {
+                "title": {
+                  "en": "1. Safir (الصَّفِير) — Sharp Whistle",
+                  "ml": "1. സ്വഫീർ — മൂർച്ചയുള്ള സീൽക്കാര ശബ്ദം"
+                },
+                "badgeAr": "ص · ز · س",
+                "detail": {
+                  "en": "Sharp hissing/whistling resonance between tongue tip and lower incisors.",
+                  "ml": "നാക്കിന്റെ അറ്റവും കീഴ്‌പ്പല്ലുകളും ചേരുമ്പോൾ ഉണ്ടാകുന്ന സീൽക്കാര ശബ്ദം."
+                }
+              },
+              {
+                "title": {
+                  "en": "2. Qalqalah (القَلْقَلَة) — Echoing Bounce",
+                  "ml": "2. ഖൽഖലത്ത് — പ്രതിധ്വനിക്കുന്ന ഉച്ചാരണം"
+                },
+                "badgeAr": "قُطْبُ جَدٍّ (ق ط ب ج د)",
+                "detail": {
+                  "en": "Crisp release bounce when any of the 5 letters carries Sukoon (stronger on pause/Shaddah).",
+                  "ml": "ق ط ب ج د എന്നീ 5 അക്ഷരങ്ങൾക്ക് സുകൂൻ വന്നാൽ മഖ്റജിൽ നിന്നുള്ള വ്യക്തമായ പ്രതിധ്വനി."
+                }
+              },
+              {
+                "title": {
+                  "en": "3. Leen (اللِّين) — Soft Glide",
+                  "ml": "3. ലീൻ — മൃദുവായ ഉച്ചാരണം"
+                },
+                "badgeAr": "وْ · يْ (بَعْدَ فَتْحٍ)",
+                "detail": {
+                  "en": "Effortless, soft release of Waw Sakinah or Yaa Sakinah preceded by Fathah.",
+                  "ml": "ഫത്ഹിന് ശേഷം വരുന്ന സുകൂനുള്ള വാവും യാഉം (خَوْفٌ, بَيْتٌ) പ്രയാസമില്ലാതെ ഉച്ചരിക്കൽ."
+                }
+              },
+              {
+                "title": {
+                  "en": "4. Inhiraf (الاِنْحِرَاف) — Airflow Deflection",
+                  "ml": "4. ഇൻഹിറാഫ് — ശബ്ദഗതി മാറ്റം"
+                },
+                "badgeAr": "ل · ر",
+                "detail": {
+                  "en": "Airflow gently bends around the tongue sides for Lam and toward the tip center for Raa.",
+                  "ml": "ലാമിന്റെയും റാഇന്റെയും ഉച്ചാരണത്തിൽ ശബ്ദം നാക്കിന്റെ അരികുകളിലേക്ക് ചെരിയുന്ന ഗുണം."
+                }
+              },
+              {
+                "title": {
+                  "en": "5. Takrir (التَّكْرِير) — Controlled Trill (Caution)",
+                  "ml": "5. തക്‌രീർ — നാക്കറ്റത്തിന്റെ കമ്പനം (അധികരിക്കരുത്)"
+                },
+                "badgeAr": "ر",
+                "detail": {
+                  "en": "Natural slight vibration of Raa — studied so reciters AVOID multiple rolling trills on Raa.",
+                  "ml": "റാഅ് ഉച്ചരിക്കുമ്പോൾ നാക്കറ്റത്തുണ്ടാകുന്ന നേരിയ വിറയൽ; ഇത് പലതവണ ആവർത്തിക്കാതെ നിയന്ത്രിക്കണം."
+                },
+                "isWarning": true
+              },
+              {
+                "title": {
+                  "en": "6. Tafashshi (التَّفَشِّي) — Spreading Air",
+                  "ml": "6. തഫശ്ശി — വായയിലുടനീളം ശബ്ദവ്യാപനം"
+                },
+                "badgeAr": "ش",
+                "detail": {
+                  "en": "Wide spreading of breath across the middle palate exclusively for Sheen (ش).",
+                  "ml": "ശീൻ (ش) ഉച്ചരിക്കുമ്പോൾ വായിലുടനീളം വായു പരന്നൊഴുകുന്ന ഗുണം."
+                }
+              },
+              {
+                "title": {
+                  "en": "7. Istitalah (الاِسْتِطَالَة) — Elongated Side-Tongue Glide",
+                  "ml": "7. ഇസ്തിത്വാലത്ത് — നാക്കിന്റെ പാർശ്വത്തിലൂടെ നീണ്ട ചലനം"
+                },
+                "badgeAr": "ض",
+                "detail": {
+                  "en": "Unique forward glide along the tongue edge against the upper molars exclusively for Daad (ض).",
+                  "ml": "ള്വാദ് (ض) ഉച്ചരിക്കുമ്പോൾ നാക്കിന്റെ അരിക് അണപ്പല്ലുകളിൽ ചേർന്ന് അല്പം മുന്നോട്ട് നീങ്ങുന്ന ഗുണം."
+                }
+              }
+            ]
+          },
+          {
+            "kind": "ayahExamples",
+            "title": {
+              "en": "Quranic Sifat Contrast Examples",
+              "ml": "സ്വിഫാത്ത് ഖുർആൻ ഉദാഹരണങ്ങൾ"
+            },
+            "examples": [
+              {
+                "surahRef": {
+                  "en": "Al-Ikhlas 112:1",
+                  "ml": "അൽ-ഇഖ്‌ലാസ് 112:1"
+                },
+                "arabicText": "قُلْ هُوَ اللَّهُ أَحَدٌ",
+                "ruleNote": {
+                  "en": "قُ (Isti'la + Qalqalah on root), هُ (Hams + Rakhawah), دٌ (Jahr + Shiddah + Qalqalah on pause).",
+                  "ml": "ഖാഫ് കനത്തിലും (ഇസ്തിഅ്‌ലാഅ്), ദാൽ നിർത്തുമ്പോൾ ഖൽഖലത്തോടും കൂടി ഉച്ചരിക്കുക."
+                }
+              },
+              {
+                "surahRef": {
+                  "en": "Al-Asr 103:1–3",
+                  "ml": "അൽ-അസ്ർ 103:1–3"
+                },
+                "arabicText": "وَالْعَصْرِ ۝ إِنَّ الْإِنسَانَ لَفِي خُسْرٍ",
+                "ruleNote": {
+                  "en": "عَصْرِ contrasts heavy ص (Itbaq + Safir) against sibilant س in الْإِنسَانَ and خُسْرٍ (light Istifalah).",
+                  "ml": "عَصْرِ-ലെ കനമുള്ള ص (ഇത്വ്ബാഖ് + സ്വഫീർ), خُسْرٍ-ലെ നേർത്ത س എന്നിവ തമ്മിലുള്ള വ്യത്യാസം ശ്രദ്ധിക്കുക."
+                }
+              },
+              {
+                "surahRef": {
+                  "en": "Al-Qari'ah 101:4",
+                  "ml": "അൽ-ഖാരിഅ 101:4"
+                },
+                "arabicText": "يَوْمَ يَكُونُ النَّاسُ كَالْفَرَاشِ الْمَبْثُوثِ",
+                "ruleNote": {
+                  "en": "يَوْمَ (Leen), كَالْفَرَاشِ (Tafashshi on ش), الْمَبْثُوثِ (Qalqalah on ب + Hams/Rakhawah on ث).",
+                  "ml": "يَوْمَ (ലീൻ), ش (തഫശ്ശി), بْ (ഖൽഖലത്ത്), ث (ഹംസ് + റഖാവത്ത്) എന്നിവ ഒറ്റ ആയത്തിൽ പരിശീലിക്കാം."
                 }
               }
             ]

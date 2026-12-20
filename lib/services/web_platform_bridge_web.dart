@@ -6,11 +6,7 @@ import 'package:web/web.dart' as web;
 @JS('__ibadiaPwa')
 external _IbadiaPwaJs? get _ibadiaPwa;
 
-@JS()
-@staticInterop
-class _IbadiaPwaJs {}
-
-extension _IbadiaPwaJsExt on _IbadiaPwaJs {
+extension type _IbadiaPwaJs._(JSObject _) implements JSObject {
   external bool isIOS();
   external bool isStandalone();
   external bool canInstall();
@@ -20,6 +16,31 @@ extension _IbadiaPwaJsExt on _IbadiaPwaJs {
   external bool openExternal(String url);
   external JSPromise<JSBoolean> applyWebUpdate();
   external JSPromise<JSBoolean> setTvMode(bool enabled);
+  external void syncThemeColor(String hexColor, bool isDark);
+  external void dismissSplash();
+}
+
+@JS('speechSynthesis')
+external _SpeechSynthesisJs? get _speechSynthesis;
+
+extension type _SpeechSynthesisJs._(JSObject _) implements JSObject {
+  external void cancel();
+  external void speak(_SpeechSynthesisUtteranceJs utterance);
+  external JSArray<_SpeechSynthesisVoiceJs> getVoices();
+}
+
+extension type _SpeechSynthesisVoiceJs._(JSObject _) implements JSObject {
+  external String get lang;
+}
+
+@JS('SpeechSynthesisUtterance')
+extension type _SpeechSynthesisUtteranceJs._(JSObject _) implements JSObject {
+  external factory _SpeechSynthesisUtteranceJs(String text);
+  external set lang(String value);
+  external set rate(num value);
+  external set voice(_SpeechSynthesisVoiceJs? value);
+  external set onend(JSFunction? handler);
+  external set onerror(JSFunction? handler);
 }
 
 class WebPlatformBridge {
@@ -119,6 +140,66 @@ class WebPlatformBridge {
     if (pwa == null) return;
     try {
       await pwa.setTvMode(enabled).toDart;
+    } catch (_) {}
+  }
+
+  void syncBrowserTheme(String hexColor, {bool isDark = false}) {
+    try {
+      _ibadiaPwa?.syncThemeColor(hexColor, isDark);
+    } catch (_) {}
+  }
+
+  void dismissWebSplash() {
+    try {
+      _ibadiaPwa?.dismissSplash();
+    } catch (_) {}
+  }
+
+  bool speakArabic(
+    String text, {
+    VoidCallback? onDone,
+    VoidCallback? onError,
+  }) {
+    final synth = _speechSynthesis;
+    if (synth == null) return false;
+    try {
+      synth.cancel();
+      final utterance = _SpeechSynthesisUtteranceJs(text);
+      utterance.lang = 'ar-SA';
+      utterance.rate = 0.85;
+      try {
+        final voices = synth.getVoices().toDart;
+        _SpeechSynthesisVoiceJs? preferred;
+        for (final v in voices) {
+          final l = v.lang.toLowerCase();
+          if (l.startsWith('ar-sa')) {
+            preferred = v;
+            break;
+          }
+          if (preferred == null && l.startsWith('ar')) {
+            preferred = v;
+          }
+        }
+        if (preferred != null) {
+          utterance.voice = preferred;
+        }
+      } catch (_) {}
+      utterance.onend = ((JSAny? _) {
+        onDone?.call();
+      }).toJS;
+      utterance.onerror = ((JSAny? _) {
+        onError?.call();
+      }).toJS;
+      synth.speak(utterance);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void stopArabicSpeech() {
+    try {
+      _speechSynthesis?.cancel();
     } catch (_) {}
   }
 }

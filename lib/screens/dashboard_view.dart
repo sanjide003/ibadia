@@ -3,23 +3,30 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
-import '../data/adhkar_data.dart';
-import '../data/asmaul_husna_data.dart';
-import '../models/adhkar_tasbih_model.dart';
+import '../models/deep_search_models.dart';
 import '../models/islamic_features_model.dart';
 import '../models/recent_activity_model.dart';
 import '../models/surah_model.dart';
 import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
+import '../services/deep_search_service.dart';
+import '../services/quran_api_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/tajweed_widgets.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
-import 'asmaul_husna_view.dart';
+import 'adhkar_tasbih_views.dart';
 import 'features_views.dart';
+import 'haddad_screen.dart';
+import 'home_screen.dart';
+import 'ibadah_guide_screen.dart';
+import 'majlisunnoor_screen.dart';
+import 'makharij_atlas_screen.dart';
+import 'tajweed_screens.dart';
 
 class _DashboardQuickAction {
   final String id;
@@ -119,6 +126,29 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     }
   }
 
+  DeepSearchCategory _categoryForToolId(String id) {
+    switch (id) {
+      case 'read_quran':
+        return DeepSearchCategory.quran;
+      case 'tajweed_guide':
+        return DeepSearchCategory.tajweed;
+      case 'ibadah_hub':
+      case 'ibadah_niyyah':
+      case 'ibadah_salah':
+      case 'ibadah_rawatib':
+      case 'ibadah_mayyith':
+        return DeepSearchCategory.ibadah;
+      case 'dhikr_dua':
+      case 'dhikrs':
+      case 'duas':
+      case 'majlisunnoor':
+      case 'haddad':
+        return DeepSearchCategory.adhkar;
+      default:
+        return DeepSearchCategory.namesAndTools;
+    }
+  }
+
   void _showUniversalSearchSheet({
     required BuildContext context,
     required AppStrings strings,
@@ -129,291 +159,42 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     required List<SurahSummary> surahs,
     required ({Color cardBg, Color cardBorder, Color headerBg}) palette,
   }) {
+    final allActionLists = [
+      ...readingActions,
+      ...salahSubActions,
+      ...toolActions,
+    ];
+    final tools = [
+      for (final a in allActionLists)
+        DeepSearchToolItem(
+          featureId: a.id,
+          icon: a.icon,
+          accent: a.accent,
+          title: a.titleFor(settings.appLanguage),
+          subtitle: a.subtitleFor(settings.appLanguage),
+          keywords: a.keywords,
+          category: _categoryForToolId(a.id),
+        ),
+    ];
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) {
-        String rawQuery = '';
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            final cs = Theme.of(sheetCtx).colorScheme;
-            final trimmedQuery = rawQuery.trim().toLowerCase();
-            final bool isSearching = trimmedQuery.isNotEmpty;
-
-            bool matchesAction(_DashboardQuickAction a) {
-              return a.titleEn.toLowerCase().contains(trimmedQuery) ||
-                  a.titleMl.toLowerCase().contains(trimmedQuery) ||
-                  a.titleAr.contains(rawQuery.trim()) ||
-                  a.subtitleEn.toLowerCase().contains(trimmedQuery) ||
-                  a.subtitleMl.toLowerCase().contains(trimmedQuery) ||
-                  a.keywords.any((k) => k.toLowerCase().contains(trimmedQuery));
-            }
-
-            final List<_DashboardQuickAction> matchedReading = isSearching
-                ? readingActions.where(matchesAction).toList()
-                : readingActions;
-
-            final List<_DashboardQuickAction> matchedSalahSubs = isSearching
-                ? salahSubActions.where(matchesAction).toList()
-                : const [];
-
-            final List<_DashboardQuickAction> matchedTools = isSearching
-                ? toolActions.where(matchesAction).toList()
-                : toolActions;
-
-            final List<SurahSummary> matchedSurahs = isSearching
-                ? surahs
-                    .where((s) =>
-                        s.number.toString() == trimmedQuery ||
-                        s.englishName.toLowerCase().contains(trimmedQuery) ||
-                        s.nameArabic.contains(rawQuery.trim()))
-                    .take(6)
-                    .toList()
-                : const [];
-
-            final List<AsmaulHusnaItem> matchedNames = isSearching
-                ? AsmaulHusnaCatalog.names
-                    .where((n) =>
-                        n.number.toString() == trimmedQuery ||
-                        n.transliteration
-                            .toLowerCase()
-                            .contains(trimmedQuery) ||
-                        n.englishMeaning
-                            .toLowerCase()
-                            .contains(trimmedQuery) ||
-                        n.malayalamMeaning
-                            .toLowerCase()
-                            .contains(trimmedQuery) ||
-                        n.arabicMeaning.contains(rawQuery.trim()) ||
-                        n.arabic.contains(rawQuery.trim()))
-                    .take(6)
-                    .toList()
-                : const [];
-
-            final List<AdhkarEntry> matchedAdhkar = isSearching
-                ? AdhkarCatalog.entries
-                    .where((d) =>
-                        d.titleEn.toLowerCase().contains(trimmedQuery) ||
-                        d.titleMl.toLowerCase().contains(trimmedQuery) ||
-                        d.arabic.contains(rawQuery.trim()))
-                    .take(5)
-                    .toList()
-                : const [];
-
-            final bool hasAnyMatch = matchedReading.isNotEmpty ||
-                matchedSalahSubs.isNotEmpty ||
-                matchedTools.isNotEmpty ||
-                matchedSurahs.isNotEmpty ||
-                matchedNames.isNotEmpty ||
-                matchedAdhkar.isNotEmpty;
-
-            return Directionality(
-              textDirection: strings.textDirection,
-              child: DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.82,
-                minChildSize: 0.5,
-                maxChildSize: 0.94,
-                builder: (_, scrollCtrl) {
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                        child: TextField(
-                          autofocus: true,
-                          decoration: InputDecoration(
-                            hintText: strings.dashboardSearchHint,
-                            prefixIcon:
-                                const Icon(Icons.search_rounded, size: 21),
-                            suffixIcon: rawQuery.isNotEmpty
-                                ? IconButton(
-                                    onPressed: () =>
-                                        setSheetState(() => rawQuery = ''),
-                                    icon:
-                                        const Icon(Icons.close_rounded, size: 19),
-                                  )
-                                : null,
-                            isDense: true,
-                            filled: true,
-                            fillColor: palette.cardBg,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(color: palette.cardBorder),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(color: palette.cardBorder),
-                            ),
-                          ),
-                          onChanged: (v) => setSheetState(() => rawQuery = v),
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView(
-                          controller: scrollCtrl,
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          children: [
-                            if (!hasAnyMatch)
-                              Container(
-                                padding: const EdgeInsets.all(20),
-                                decoration: BoxDecoration(
-                                  color: palette.cardBg,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: palette.cardBorder),
-                                ),
-                                child: Text(
-                                  strings.noSearchResults,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: cs.onSurfaceVariant),
-                                ),
-                              )
-                            else ...[
-                              if (matchedReading.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: strings.homeReadingSectionTitle,
-                                  cs: cs,
-                                ),
-                                ...matchedReading.map((a) => _SearchResultTile(
-                                      icon: a.icon,
-                                      accent: a.accent,
-                                      title: a.titleFor(settings.appLanguage),
-                                      subtitle:
-                                          a.subtitleFor(settings.appLanguage),
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        a.onTap();
-                                      },
-                                    )),
-                                const SizedBox(height: 10),
-                              ],
-                              if (matchedSalahSubs.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: strings.actionSalahGuide,
-                                  cs: cs,
-                                ),
-                                ...matchedSalahSubs.map((a) => _SearchResultTile(
-                                      icon: a.icon,
-                                      accent: a.accent,
-                                      title: a.titleFor(settings.appLanguage),
-                                      subtitle:
-                                          a.subtitleFor(settings.appLanguage),
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        a.onTap();
-                                      },
-                                    )),
-                                const SizedBox(height: 10),
-                              ],
-                              if (matchedTools.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: strings.homeToolsSectionTitle,
-                                  cs: cs,
-                                ),
-                                ...matchedTools.map((a) => _SearchResultTile(
-                                      icon: a.icon,
-                                      accent: a.accent,
-                                      title: a.titleFor(settings.appLanguage),
-                                      subtitle:
-                                          a.subtitleFor(settings.appLanguage),
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        a.onTap();
-                                      },
-                                    )),
-                                const SizedBox(height: 10),
-                              ],
-                              if (matchedSurahs.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: strings.surahTabLabel,
-                                  cs: cs,
-                                ),
-                                ...matchedSurahs.map((s) => _SearchResultTile(
-                                      icon: Icons.menu_book_rounded,
-                                      accent: cs.primary,
-                                      title: '${s.number}. ${s.englishName}',
-                                      subtitle:
-                                          '${s.nameArabic} · ${s.numberOfAyahs} ${strings.ayahsLabel}',
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        widget.onOpenSurah(s.number);
-                                      },
-                                    )),
-                                const SizedBox(height: 10),
-                              ],
-                              if (matchedNames.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: strings.actionNames99,
-                                  cs: cs,
-                                ),
-                                ...matchedNames.map((n) => _SearchResultTile(
-                                      icon: Icons.auto_awesome_rounded,
-                                      accent: const Color(0xFF8E24AA),
-                                      title:
-                                          '${n.number}. ${n.transliteration} — ${n.arabic}',
-                                      subtitle:
-                                          '${n.malayalamMeaning} · ${n.arabicMeaning}',
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        showAsmaulHusnaDetailSheet(
-                                          context,
-                                          initialIndex: n.number - 1,
-                                          strings: strings,
-                                          appLanguage: settings.appLanguage,
-                                          arabicFontSize: settings.arabicFontSize,
-                                          translationFontSize:
-                                              settings.translationFontSize,
-                                        );
-                                      },
-                                    )),
-                                const SizedBox(height: 10),
-                              ],
-                              if (matchedAdhkar.isNotEmpty) ...[
-                                _SearchSectionHeader(
-                                  label: '${strings.actionDhikrs} · ${strings.actionDuas}',
-                                  cs: cs,
-                                ),
-                                ...matchedAdhkar.map((d) => _SearchResultTile(
-                                      icon: d.kind == 'dua'
-                                          ? Icons.volunteer_activism_rounded
-                                          : Icons.auto_stories_rounded,
-                                      accent: const Color(0xFF0B7A43),
-                                      title: d.titleFor(
-                                          contentLangFor(settings.appLanguage)),
-                                      subtitle: d.reference,
-                                      cardBg: palette.cardBg,
-                                      cardBorder: palette.cardBorder,
-                                      onTap: () {
-                                        Navigator.pop(ctx);
-                                        widget.onOpenFeature(
-                                          d.kind == 'dua' ? 'duas' : 'dhikrs',
-                                        );
-                                      },
-                                    )),
-                              ],
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => _UniversalSearchSheet(
+        parentContext: context,
+        strings: strings,
+        settings: settings,
+        surahs: surahs,
+        tools: tools,
+        palette: palette,
+        onNavigateTab: widget.onNavigateTab,
+        onOpenFeature: widget.onOpenFeature,
+        onOpenSurah: widget.onOpenSurah,
+        onOpenTajweedGuide: () => _openTajweedGuide(strings),
+        onOpenAutoSilent: () => _openAutoSilent(strings),
+      ),
     );
   }
 
@@ -436,18 +217,18 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
       normalMaxWidth: 1040,
     );
 
-    // Section 1: Reading & Learning (Quran, Tajweed, Salah Hub, Adhkar, 99 Names)
+    // Section 1: Reading & Learning (Fixed English titles + Arabic subtitles)
     final readingActions = <_DashboardQuickAction>[
       _DashboardQuickAction(
         id: 'read_quran',
         icon: Icons.menu_book_rounded,
         accent: cs.primary,
-        titleEn: t.actionReadQuran,
-        titleMl: t.actionReadQuran,
-        titleAr: t.actionReadQuran,
-        subtitleEn: '114 Surahs & Tajweed',
-        subtitleMl: '114 സൂറത്തുകൾ & തജ്‌വീദ്',
-        subtitleAr: '114 سورة بالتجويد',
+        titleEn: 'Read Quran',
+        titleMl: 'Read Quran',
+        titleAr: 'Read Quran',
+        subtitleEn: '١١٤ سورة بالتجويد',
+        subtitleMl: '١١٤ سورة بالتجويد',
+        subtitleAr: '١١٤ سورة بالتجويد',
         keywords: const ['quran', 'surah', 'read', 'ഖുർആൻ', 'സൂറത്ത്'],
         onTap: () => widget.onNavigateTab(1, subTab: 0),
       ),
@@ -455,12 +236,12 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         id: 'tajweed_guide',
         icon: Icons.palette_rounded,
         accent: const Color(0xFF558B2F),
-        titleEn: t.actionTajweed,
-        titleMl: t.actionTajweed,
-        titleAr: t.actionTajweed,
-        subtitleEn: 'Rules & Lessons',
-        subtitleMl: 'നിയമങ്ങൾ & പാഠങ്ങൾ',
-        subtitleAr: 'القواعد والدروس',
+        titleEn: 'Tajweed Guide',
+        titleMl: 'Tajweed Guide',
+        titleAr: 'Tajweed Guide',
+        subtitleEn: 'أحكام التجويد والدروس',
+        subtitleMl: 'أحكام التجويد والدروس',
+        subtitleAr: 'أحكام التجويد والدروس',
         keywords: const [
           'tajweed',
           'ghunnah',
@@ -475,11 +256,11 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         id: 'ibadah_hub',
         icon: Icons.menu_book_outlined,
         accent: const Color(0xFF0F766E),
-        titleEn: t.actionSalahGuide,
-        titleMl: t.actionSalahGuide,
-        titleAr: t.actionSalahGuide,
-        subtitleEn: 'Niyyah, Steps & Mayyith',
-        subtitleMl: 'നിയ്യത്ത്, ക്രമം, മയ്യിത്ത്',
+        titleEn: 'Salah Guide',
+        titleMl: 'Salah Guide',
+        titleAr: 'Salah Guide',
+        subtitleEn: 'النية والصفة والجنازة',
+        subtitleMl: 'النية والصفة والجنازة',
         subtitleAr: 'النية والصفة والجنازة',
         keywords: const [
           'salah',
@@ -498,43 +279,96 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
         onTap: () => widget.onOpenFeature('ibadah_hub'),
       ),
       _DashboardQuickAction(
-        id: 'dhikrs',
-        icon: Icons.auto_stories_rounded,
-        accent: const Color(0xFF00838F),
-        titleEn: t.actionDhikrs,
-        titleMl: t.actionDhikrs,
-        titleAr: t.actionDhikrs,
-        subtitleEn: 'Morning, Evening & Salah',
-        subtitleMl: 'രാവിലെ, വൈകിട്ട്, നിസ്കാരം',
-        subtitleAr: 'أذكار الصباح والمساء والصلاة',
-        keywords: const ['dhikr', 'adhkar', 'morning', 'evening', 'zikr', 'ദിക്ർ', 'ദിക്റുകൾ'],
-        onTap: () => widget.onOpenFeature('dhikrs'),
-      ),
-      _DashboardQuickAction(
-        id: 'duas',
+        id: 'dhikr_dua',
         icon: Icons.volunteer_activism_rounded,
         accent: const Color(0xFF0B7A43),
-        titleEn: t.actionDuas,
-        titleMl: t.actionDuas,
-        titleAr: t.actionDuas,
-        subtitleEn: 'Hisnul Muslim',
-        subtitleMl: 'ദിനചര്യ ദുആകൾ',
-        subtitleAr: 'حصن المسلم والأدعية',
-        keywords: const ['dua', 'duas', 'hisnul', 'wudu', 'adhan', 'ദുആ', 'ദുആകൾ'],
-        onTap: () => widget.onOpenFeature('duas'),
+        titleEn: 'Dhikr & Dua',
+        titleMl: 'Dhikr & Dua',
+        titleAr: 'Dhikr & Dua',
+        subtitleEn: 'الأذكار والأدعية',
+        subtitleMl: 'الأذكار والأدعية',
+        subtitleAr: 'الأذكار والأدعية',
+        keywords: const [
+          'dhikr',
+          'adhkar',
+          'dua',
+          'duas',
+          'hisnul',
+          'wudu',
+          'adhan',
+          'morning',
+          'evening',
+          'zikr',
+          'ദിക്ർ',
+          'ദിക്റുകൾ',
+          'ദുആ',
+          'ദുആകൾ',
+          'الأذكار',
+          'الأدعية',
+        ],
+        onTap: () => widget.onOpenFeature('dhikr_dua'),
       ),
       _DashboardQuickAction(
         id: 'names_99',
         icon: Icons.auto_awesome_rounded,
         accent: const Color(0xFF8E24AA),
-        titleEn: t.actionNames99,
-        titleMl: t.actionNames99,
-        titleAr: t.actionNames99,
-        subtitleEn: 'Asmaul Husna',
-        subtitleMl: 'അസ്മാഉൽ ഹുസ്ന',
+        titleEn: '99 Names',
+        titleMl: '99 Names',
+        titleAr: '99 Names',
+        subtitleEn: 'أسماء الله الحسنى',
+        subtitleMl: 'أسماء الله الحسنى',
         subtitleAr: 'أسماء الله الحسنى',
         keywords: const ['99', 'names', 'allah', 'asma', 'നാമങ്ങൾ', 'അല്ലാഹു'],
         onTap: () => widget.onOpenFeature('names_99'),
+      ),
+      _DashboardQuickAction(
+        id: 'majlisunnoor',
+        icon: Icons.menu_book_rounded,
+        accent: const Color(0xFF047857),
+        titleEn: 'Majlisunnoor',
+        titleMl: 'Majlisunnoor',
+        titleAr: 'Majlisunnoor',
+        subtitleEn: 'مَجْلِسُ النُّورْ',
+        subtitleMl: 'مَجْلِسُ النُّورْ',
+        subtitleAr: 'مَجْلِسُ النُّورْ',
+        keywords: const [
+          'majlisunnoor',
+          'majlisul noor',
+          'majlis',
+          'badriyyeen',
+          'badriyyath',
+          'yaseen',
+          'മജ്‌ലിസുനൂർ',
+          'മജ്ലിസുനൂർ',
+          'ബദ്‌രിയ്യീൻ',
+          'ബദ്‌രീങ്ങൾ',
+          'യാസീൻ',
+          'مجلس النور',
+        ],
+        onTap: () => widget.onOpenFeature('majlisunnoor'),
+      ),
+      _DashboardQuickAction(
+        id: 'haddad',
+        icon: Icons.auto_stories_outlined,
+        accent: const Color(0xFFB45309),
+        titleEn: 'Ratib al-Haddad',
+        titleMl: 'Ratib al-Haddad',
+        titleAr: 'Ratib al-Haddad',
+        subtitleEn: 'رَاتِبُ الْحَدَّادْ',
+        subtitleMl: 'رَاتِبُ الْحَدَّادْ',
+        subtitleAr: 'رَاتِبُ الْحَدَّادْ',
+        keywords: const [
+          'haddad',
+          'ratib',
+          'ratib al haddad',
+          'rathib',
+          'ഹദ്ദാദ്',
+          'റാതിബ്',
+          'റാതിബുൽ ഹദ്ദാദ്',
+          'راتب الحداد',
+          'الحداد',
+        ],
+        onTap: () => widget.onOpenFeature('haddad'),
       ),
     ];
 
@@ -917,8 +751,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 cs: cs,
                 isDark: isDark,
                 crossAxisCount: 3,
-                mainAxisExtent: 112,
+                mainAxisExtent: 116,
                 showSubtitle: true,
+                arabicSubtitles: true,
               ),
             ),
 
@@ -1586,6 +1421,7 @@ class _DashboardActionGrid extends StatelessWidget {
   final int crossAxisCount;
   final double mainAxisExtent;
   final bool showSubtitle;
+  final bool arabicSubtitles;
 
   const _DashboardActionGrid({
     required this.actions,
@@ -1597,6 +1433,7 @@ class _DashboardActionGrid extends StatelessWidget {
     this.crossAxisCount = 3,
     this.mainAxisExtent = 102,
     this.showSubtitle = false,
+    this.arabicSubtitles = false,
   });
 
   @override
@@ -1679,15 +1516,29 @@ class _DashboardActionGrid extends StatelessWidget {
                   ),
                   if (showSubtitle) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      action.subtitleFor(appLanguage),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 10.0,
-                        fontWeight: FontWeight.w500,
-                        color: cs.onSurfaceVariant,
+                    Directionality(
+                      textDirection: arabicSubtitles
+                          ? TextDirection.rtl
+                          : Directionality.of(context),
+                      child: Text(
+                        action.subtitleFor(appLanguage),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: arabicSubtitles
+                            ? TextStyle(
+                                fontFamily: 'Amiri',
+                                fontFamilyFallback: const ['NotoSansArabic'],
+                                fontSize: 11.4,
+                                fontWeight: FontWeight.w600,
+                                height: 1.32,
+                                color: cs.onSurfaceVariant,
+                              )
+                            : TextStyle(
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w500,
+                                color: cs.onSurfaceVariant,
+                              ),
                       ),
                     ),
                   ],
@@ -1702,23 +1553,510 @@ class _DashboardActionGrid extends StatelessWidget {
 }
 
 
-class _SearchSectionHeader extends StatelessWidget {
-  final String label;
-  final ColorScheme cs;
+class _UniversalSearchSheet extends ConsumerStatefulWidget {
+  final BuildContext parentContext;
+  final AppStrings strings;
+  final AppSettings settings;
+  final List<SurahSummary> surahs;
+  final List<DeepSearchToolItem> tools;
+  final ({Color cardBg, Color cardBorder, Color headerBg}) palette;
+  final void Function(int tabIndex, {int? subTab}) onNavigateTab;
+  final Future<void> Function(String featureId) onOpenFeature;
+  final void Function(
+    int surahNo, {
+    int? ayahNo,
+    double? anchorOffsetPx,
+    String? savedReadingMode,
+  }) onOpenSurah;
+  final VoidCallback onOpenTajweedGuide;
+  final VoidCallback onOpenAutoSilent;
 
-  const _SearchSectionHeader({required this.label, required this.cs});
+  const _UniversalSearchSheet({
+    required this.parentContext,
+    required this.strings,
+    required this.settings,
+    required this.surahs,
+    required this.tools,
+    required this.palette,
+    required this.onNavigateTab,
+    required this.onOpenFeature,
+    required this.onOpenSurah,
+    required this.onOpenTajweedGuide,
+    required this.onOpenAutoSilent,
+  });
+
+  @override
+  ConsumerState<_UniversalSearchSheet> createState() =>
+      _UniversalSearchSheetState();
+}
+
+class _UniversalSearchSheetState extends ConsumerState<_UniversalSearchSheet> {
+  final TextEditingController _textCtrl = TextEditingController();
+  String _rawQuery = '';
+  DeepSearchCategory _selectedCategory = DeepSearchCategory.all;
+  IbadahSearchBundles _ibadah = const IbadahSearchBundles();
+  List<QuranAyahSearchHit> _cachedHits = const [];
+  List<QuranAyahSearchHit> _onlineHits = const [];
+  bool _isSearchingOnline = false;
+  bool _onlineFailed = false;
+  Timer? _debounce;
+  int _searchSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    IbadahSearchBundles.loadAll().then((loaded) {
+      if (mounted) {
+        setState(() => _ibadah = loaded);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    final seq = ++_searchSeq;
+    final trimmed = value.trim();
+
+    setState(() {
+      _rawQuery = value;
+      _onlineFailed = false;
+      if (trimmed.length < 2) {
+        _cachedHits = const [];
+        _onlineHits = const [];
+        _isSearchingOnline = false;
+      }
+    });
+
+    if (trimmed.length < 2) return;
+
+    // 1. Offline cached Surah / translation search immediately
+    QuranApiService()
+        .searchCachedAyahsOffline(
+          trimmed,
+          surahs: widget.surahs,
+          maxResults: 14,
+        )
+        .then((hits) {
+          if (!mounted || seq != _searchSeq) return;
+          setState(() => _cachedHits = hits);
+        });
+
+    // 2. Debounced online Ayah search if not purely a direct surah:ayah reference
+    final isPureRef =
+        DeepSearchService.parseAyahReference(trimmed, widget.surahs) != null &&
+            RegExp(r'^[\d\u0660-\u0669\u06F0-\u06F9:\s./]+$').hasMatch(trimmed);
+    if (!isPureRef && trimmed.length >= 3) {
+      setState(() => _isSearchingOnline = true);
+      _debounce = Timer(const Duration(milliseconds: 420), () {
+        _runOnlineSearch(seq, trimmed);
+      });
+    } else {
+      setState(() {
+        _onlineHits = const [];
+        _isSearchingOnline = false;
+      });
+    }
+  }
+
+  Future<void> _runOnlineSearch(int seq, String query) async {
+    final res = await QuranApiService().searchAyahsOnline(
+      query,
+      appLanguage: widget.settings.appLanguage,
+      maxResults: 16,
+    );
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _onlineHits = res.hits;
+      _onlineFailed = res.offlineOrFailed;
+      _isSearchingOnline = false;
+    });
+  }
+
+  String _categoryLabel(DeepSearchCategory cat) {
+    final t = widget.strings;
+    switch (cat) {
+      case DeepSearchCategory.all:
+        return t.searchFilterAll;
+      case DeepSearchCategory.quran:
+        return t.searchFilterQuran;
+      case DeepSearchCategory.ibadah:
+        return t.searchFilterIbadah;
+      case DeepSearchCategory.adhkar:
+        return t.searchFilterAdhkar;
+      case DeepSearchCategory.tajweed:
+        return t.searchFilterTajweed;
+      case DeepSearchCategory.namesAndTools:
+        return t.searchFilterNamesTools;
+    }
+  }
+
+  void _routeResult(DeepSearchResult result) {
+    final navCtx = widget.parentContext;
+    Navigator.of(context).pop();
+    final target = result.target;
+    switch (target) {
+      case DeepSurahTarget(:final surahNumber):
+        widget.onOpenSurah(surahNumber);
+        break;
+      case DeepAyahTarget(:final surahNumber, :final ayahNumber):
+        widget.onOpenSurah(surahNumber, ayahNo: ayahNumber);
+        break;
+      case DeepIbadahTarget(:final section, :final itemIndex, :final anchorId):
+        openIbadahTargetPage(
+          navCtx,
+          section: section,
+          itemIndex: itemIndex,
+          anchorId: anchorId,
+          onOpenSurah: (s) => widget.onOpenSurah(s),
+        );
+        break;
+      case DeepAdhkarTarget(
+          :final kind,
+          :final categoryKey,
+          :final entryId,
+        ):
+        openAdhkarEntryDetail(
+          navCtx,
+          kind: kind,
+          categoryKey: categoryKey,
+          entryId: entryId,
+        );
+        break;
+      case DeepTasbihTarget(:final presetId):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => StandaloneFeatureScreen(
+              featureId: 'tasbih',
+              initialTasbihPresetId: presetId,
+              onOpenSurah: (s, {ayahNo}) =>
+                  widget.onOpenSurah(s, ayahNo: ayahNo),
+            ),
+          ),
+        );
+        break;
+      case DeepAsmaulHusnaTarget(:final nameNumber):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => StandaloneFeatureScreen(
+              featureId: 'names_99',
+              initialNameNumber: nameNumber,
+              onOpenSurah: (s, {ayahNo}) =>
+                  widget.onOpenSurah(s, ayahNo: ayahNo),
+            ),
+          ),
+        );
+        break;
+      case DeepTajweedRuleTarget(:final rule):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => TajweedColorPaletteScreen(initialRule: rule),
+          ),
+        );
+        break;
+      case DeepTajweedPrimerTarget(:final chapterIndex, :final blockIndex):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => TajweedBriefGuideChapterScreen(
+              initialIndex: chapterIndex,
+              initialBlockIndex: blockIndex,
+            ),
+          ),
+        );
+        break;
+      case DeepTtqLessonTarget(:final lessonId, :final blockIndex):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => TtqLessonScreen(
+              lessonId: lessonId,
+              initialBlockIndex: blockIndex,
+            ),
+          ),
+        );
+        break;
+      case DeepTajweedChartTarget(:final tableId, :final rowIndex):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => TajweedChartScreen(
+              initialTableId: tableId,
+              initialRowIndex: rowIndex,
+            ),
+          ),
+        );
+        break;
+      case DeepMakharijTarget(
+          :final letterId,
+          :final compareIdA,
+          :final compareIdB,
+        ):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => MakharijPhotoAtlasScreen(
+              initialLetterId: letterId,
+              initialCompareIdA: compareIdA,
+              initialCompareIdB: compareIdB,
+            ),
+          ),
+        );
+        break;
+      case DeepFeatureActionTarget(:final featureId):
+        switch (featureId) {
+          case 'read_quran':
+            widget.onNavigateTab(1, subTab: 0);
+            break;
+          case 'settings':
+            widget.onNavigateTab(2);
+            break;
+          case 'tajweed_guide':
+            widget.onOpenTajweedGuide();
+            break;
+          case 'auto_silent':
+            widget.onOpenAutoSilent();
+            break;
+          default:
+            widget.onOpenFeature(featureId);
+            break;
+        }
+        break;
+      case DeepMajlisunnoorTarget(:final anchorId):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => MajlisunnoorScreen(initialAnchorId: anchorId),
+          ),
+        );
+        break;
+      case DeepHaddadTarget(:final anchorId):
+        Navigator.of(navCtx).push<void>(
+          MaterialPageRoute(
+            builder: (_) => HaddadScreen(initialAnchorId: anchorId),
+          ),
+        );
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w800,
-          color: cs.primary,
-        ),
+    final t = widget.strings;
+    final settings = widget.settings;
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tasbihPresets = ref.watch(tasbihProvider).allPresets;
+    final headingLang = settings.ibadahMalayalamHeadings
+        ? 'ml'
+        : contentLangFor(settings.appLanguage);
+    final expLang = explanationLangFor(settings.appLanguage);
+
+    final allResults = DeepSearchService.searchLocal(
+      rawQuery: _rawQuery,
+      strings: t,
+      appLanguage: settings.appLanguage,
+      headingLang: headingLang,
+      expLang: expLang,
+      isDark: isDark,
+      surahs: widget.surahs,
+      ibadah: _ibadah,
+      tasbihPresets: tasbihPresets,
+      tools: widget.tools,
+      cachedAyahHits: _cachedHits,
+      onlineAyahHits: _onlineHits,
+    );
+
+    final countsByCategory = <DeepSearchCategory, int>{
+      for (final c in DeepSearchCategory.values) c: 0,
+    };
+    for (final r in allResults) {
+      countsByCategory[r.category] = (countsByCategory[r.category] ?? 0) + 1;
+    }
+
+    final visibleResults = _selectedCategory == DeepSearchCategory.all
+        ? allResults
+        : allResults
+            .where((r) => r.category == _selectedCategory)
+            .toList(growable: false);
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.86,
+        minChildSize: 0.52,
+        maxChildSize: 0.95,
+        builder: (_, scrollCtrl) {
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: TextField(
+                  controller: _textCtrl,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: t.dashboardSearchHint,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 21),
+                    suffixIcon: _rawQuery.isNotEmpty
+                        ? IconButton(
+                            onPressed: () {
+                              _textCtrl.clear();
+                              _onQueryChanged('');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 19),
+                          )
+                        : null,
+                    isDense: true,
+                    filled: true,
+                    fillColor: widget.palette.cardBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: widget.palette.cardBorder),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: widget.palette.cardBorder),
+                    ),
+                  ),
+                  onChanged: _onQueryChanged,
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (final cat in DeepSearchCategory.values)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            _rawQuery.trim().isNotEmpty &&
+                                    cat != DeepSearchCategory.all &&
+                                    (countsByCategory[cat] ?? 0) > 0
+                                ? '${_categoryLabel(cat)} (${countsByCategory[cat]})'
+                                : _categoryLabel(cat),
+                            style: const TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          selected: _selectedCategory == cat,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = cat),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (_isSearchingOnline) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const LinearProgressIndicator(minHeight: 2.5),
+                      const SizedBox(height: 4),
+                      Text(
+                        t.searchingQuranAyahsLabel,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (_onlineFailed && _rawQuery.trim().length >= 3) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          size: 15,
+                          color: cs.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            t.offlineSearchNotice,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Expanded(
+                child: visibleResults.isEmpty
+                    ? ListView(
+                        controller: scrollCtrl,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(22),
+                            decoration: BoxDecoration(
+                              color: widget.palette.cardBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border:
+                                  Border.all(color: widget.palette.cardBorder),
+                            ),
+                            child: Text(
+                              t.noSearchResults,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.builder(
+                        controller: scrollCtrl,
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                        itemCount: visibleResults.length,
+                        itemBuilder: (_, idx) {
+                          final item = visibleResults[idx];
+                          return _SearchResultTile(
+                            icon: item.icon,
+                            accent: item.accent,
+                            title: item.title,
+                            arabicPreview: item.arabicPreview,
+                            breadcrumb: item.breadcrumb,
+                            snippet: item.snippet,
+                            directBadgeLabel:
+                                item.isDirectJump ? t.directJumpBadge : null,
+                            cardBg: widget.palette.cardBg,
+                            cardBorder: widget.palette.cardBorder,
+                            onTap: () => _routeResult(item),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1728,7 +2066,10 @@ class _SearchResultTile extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String title;
-  final String subtitle;
+  final String? arabicPreview;
+  final String breadcrumb;
+  final String? snippet;
+  final String? directBadgeLabel;
   final Color cardBg;
   final Color cardBorder;
   final VoidCallback onTap;
@@ -1737,7 +2078,10 @@ class _SearchResultTile extends StatelessWidget {
     required this.icon,
     required this.accent,
     required this.title,
-    required this.subtitle,
+    this.arabicPreview,
+    required this.breadcrumb,
+    this.snippet,
+    this.directBadgeLabel,
     required this.cardBg,
     required this.cardBorder,
     required this.onTap,
@@ -1746,41 +2090,144 @@ class _SearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final hasArabic = arabicPreview != null && arabicPreview!.trim().isNotEmpty;
+    final hasSnippet = snippet != null && snippet!.trim().isNotEmpty;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: cardBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: cardBorder),
         ),
         clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          dense: true,
-          leading: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: accent),
-          ),
-          title: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-          ),
-          subtitle: Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+        child: InkWell(
           onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  margin: const EdgeInsets.only(top: 2),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 19, color: accent),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.8,
+                                fontWeight: FontWeight.w800,
+                                height: 1.28,
+                              ),
+                            ),
+                          ),
+                          if (hasArabic) ...[
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 130),
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: Text(
+                                  arabicPreview!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.amiri(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              breadcrumb,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.4,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                          if (directBadgeLabel != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                directBadgeLabel!,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (hasSnippet) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          snippet!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.38,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

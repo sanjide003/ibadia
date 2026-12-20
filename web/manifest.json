@@ -3,10 +3,10 @@
   "short_name": "Ibadia",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#047857",
-  "theme_color": "#047857",
+  "background_color": "#065F46",
+  "theme_color": "#065F46",
   "description": "Ibadia — Offline-cached Quran, Prayer Times, Auto-Silent DND, Hijri Calendar, Adhkar, Tasbih, 99 Names, and PDF/PNG export.",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "prefer_related_applications": false,
   "icons": [
     {

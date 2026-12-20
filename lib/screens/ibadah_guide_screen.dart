@@ -22,6 +22,202 @@ enum IbadahSection {
   mayyith,
 }
 
+Future<void> openIbadahTargetPage(
+  BuildContext context, {
+  required IbadahSection section,
+  required int itemIndex,
+  String? anchorId,
+  void Function(int surahNo)? onOpenSurah,
+}) async {
+  switch (section) {
+    case IbadahSection.niyyah:
+      final bundle = await IbadahDataService.instance.loadNiyyah();
+      final entries = <_NiyyahIndexEntry>[
+        for (final fard in bundle.fardPrayers) _NiyyahIndexEntry.fard(fard),
+        for (final sunnah in bundle.sunnahPrayers)
+          _NiyyahIndexEntry.sunnah(sunnah),
+        for (final other in bundle.otherNiyyahs) _NiyyahIndexEntry.other(other),
+      ];
+      if (!context.mounted || entries.isEmpty) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FocusedDetailPage(
+            initialIndex: itemIndex.clamp(0, entries.length - 1),
+            initialScrollAnchorId: anchorId,
+            itemCount: entries.length,
+            settingsScope: SettingsScope.ibadah,
+            titleBuilder: (idx, _, hLang) {
+              final e = entries[idx];
+              return e.fard != null
+                  ? e.fard!.titleFor(hLang)
+                  : e.sunnah!.titleFor(hLang);
+            },
+            itemBuilder: (_, idx, __, ___, ____) {
+              final e = entries[idx];
+              return _NiyyahFocusedDetailBody(
+                entry: e,
+                orderNumber: idx + 1,
+              );
+            },
+            onIndexChanged: (_) {
+              IbadahAudioController.instance.stopOnDispose();
+            },
+          ),
+        ),
+      );
+      IbadahAudioController.instance.stopOnDispose();
+      break;
+
+    case IbadahSection.salah:
+      final bundle = await IbadahDataService.instance.loadSalahGuide();
+      final entries = <_SalahIndexEntry>[
+        if (bundle.conditions.isNotEmpty)
+          _SalahIndexEntry.shart(bundle.conditions),
+        if (bundle.arkan.isNotEmpty) _SalahIndexEntry.arkan(bundle.arkan),
+        for (final step in bundle.steps) _SalahIndexEntry.step(step),
+      ];
+      final int stepOffset =
+          (bundle.conditions.isNotEmpty ? 1 : 0) +
+              (bundle.arkan.isNotEmpty ? 1 : 0);
+      if (!context.mounted || entries.isEmpty) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FocusedDetailPage(
+            initialIndex: itemIndex.clamp(0, entries.length - 1),
+            initialScrollAnchorId: anchorId,
+            itemCount: entries.length,
+            settingsScope: SettingsScope.ibadah,
+            titleBuilder: (idx, _, hLang) {
+              final e = entries[idx];
+              final hs = AppStrings(hLang);
+              if (e.conditions != null) return hs.shartChecklistTitle;
+              if (e.arkan != null) return hs.arkanSectionTitle;
+              return e.step!.titleFor(hLang);
+            },
+            itemBuilder: (_, idx, __, ___, ____) {
+              final e = entries[idx];
+              if (e.conditions != null) {
+                return _SalahShartFocusedBody(conditions: e.conditions!);
+              }
+              if (e.arkan != null) {
+                return _SalahArkanFocusedBody(
+                  arkan: e.arkan!,
+                  steps: bundle.steps,
+                  stepOffset: stepOffset,
+                );
+              }
+              return _SalahStepFocusedBody(step: e.step!);
+            },
+            onIndexChanged: (_) {
+              IbadahAudioController.instance.stopOnDispose();
+            },
+          ),
+        ),
+      );
+      IbadahAudioController.instance.stopOnDispose();
+      break;
+
+    case IbadahSection.rawatib:
+      final bundle = await IbadahDataService.instance.loadSunnahAndSurahs();
+      final entries = <_RawatibIndexEntry>[
+        for (final g in bundle.rawatib) ...[
+          for (final item in g.before)
+            _RawatibIndexEntry.rawatib(
+              prayerGroup: g,
+              rawatibItem: item,
+              isBefore: true,
+            ),
+          for (final item in g.after)
+            _RawatibIndexEntry.rawatib(
+              prayerGroup: g,
+              rawatibItem: item,
+              isBefore: false,
+            ),
+        ],
+        for (final sGroup in bundle.recommendedSurahs)
+          _RawatibIndexEntry.surahGroup(sGroup),
+      ];
+      if (!context.mounted || entries.isEmpty) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FocusedDetailPage(
+            initialIndex: itemIndex.clamp(0, entries.length - 1),
+            initialScrollAnchorId: anchorId,
+            itemCount: entries.length,
+            settingsScope: SettingsScope.ibadah,
+            titleBuilder: (idx, _, hLang) {
+              final e = entries[idx];
+              if (e.rawatibItem != null) {
+                return '${e.prayerGroup!.prayerFor(hLang)} — ${e.rawatibItem!.timingFor(hLang)}';
+              }
+              return e.surahGroup!.occasionFor(hLang);
+            },
+            itemBuilder: (_, idx, __, ___, ____) {
+              final e = entries[idx];
+              if (e.rawatibItem != null) {
+                return _RawatibItemFocusedBody(
+                  group: e.prayerGroup!,
+                  item: e.rawatibItem!,
+                  isBefore: e.isBefore,
+                  orderNumber: idx + 1,
+                );
+              }
+              return _RecommendedSurahsFocusedBody(
+                group: e.surahGroup!,
+                onOpenSurah: onOpenSurah,
+              );
+            },
+            onIndexChanged: (_) {
+              IbadahAudioController.instance.stopOnDispose();
+            },
+          ),
+        ),
+      );
+      IbadahAudioController.instance.stopOnDispose();
+      break;
+
+    case IbadahSection.mayyith:
+      final bundle = await IbadahDataService.instance.loadMayyithGuide();
+      final entries = <_MayyithIndexEntry>[
+        for (final stage in bundle.preparationStages)
+          _MayyithIndexEntry.prep(stage),
+        for (final n in bundle.niyyah) _MayyithIndexEntry.niyyah(n),
+        for (final tk in bundle.takbirs) _MayyithIndexEntry.takbir(tk),
+        for (final b in bundle.burialAndTalqeen) _MayyithIndexEntry.burial(b),
+      ];
+      if (!context.mounted || entries.isEmpty) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FocusedDetailPage(
+            initialIndex: itemIndex.clamp(0, entries.length - 1),
+            initialScrollAnchorId: anchorId,
+            itemCount: entries.length,
+            settingsScope: SettingsScope.ibadah,
+            titleBuilder: (idx, _, hLang) {
+              final e = entries[idx];
+              if (e.prep != null) return e.prep!.titleFor(hLang);
+              if (e.niyyah != null) return e.niyyah!.titleFor(hLang);
+              if (e.takbir != null) return e.takbir!.titleFor(hLang);
+              return e.burial!.titleFor(hLang);
+            },
+            itemBuilder: (_, idx, __, ___, ____) {
+              final e = entries[idx];
+              return _MayyithFocusedBody(
+                entry: e,
+                orderNumber: idx + 1,
+              );
+            },
+            onIndexChanged: (_) {
+              IbadahAudioController.instance.stopOnDispose();
+            },
+          ),
+        ),
+      );
+      IbadahAudioController.instance.stopOnDispose();
+      break;
+  }
+}
+
 class SalahHubView extends ConsumerWidget {
   final Future<void> Function(String featureId) onOpenFeature;
 
@@ -1305,60 +1501,76 @@ class _SalahShartFocusedBody extends ConsumerWidget {
             ),
             Divider(height: 1, color: palette.cardBorder),
             for (int i = 0; i < conditions.length; i++) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: accentColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '${i + 1}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: accentColor,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+              Builder(
+                builder: (anchorCtx) {
+                  final anchorId = 'cond_${conditions[i].id}';
+                  final isHl =
+                      SearchAnchorRegistry.isHighlighted(anchorCtx, anchorId);
+                  return AnimatedContainer(
+                    key: SearchAnchorRegistry.keyForAnchor(anchorCtx, anchorId),
+                    duration: const Duration(milliseconds: 280),
+                    decoration: BoxDecoration(
+                      color: isHl
+                          ? accentColor.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: accentColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: accentColor,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            conditions[i].titleFor(headingLang),
-                            style: TextStyle(
-                              fontSize: AppTypography.scaled(14.5, scale),
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
-                              color: cs.onSurface,
-                            ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                conditions[i].titleFor(headingLang),
+                                style: TextStyle(
+                                  fontSize: AppTypography.scaled(14.5, scale),
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.35,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                conditions[i].descFor(expLang),
+                                style: TextStyle(
+                                  fontSize: AppTypography.scaled(15.0, scale),
+                                  height: 1.5,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            conditions[i].descFor(expLang),
-                            style: TextStyle(
-                              fontSize: AppTypography.scaled(15.0, scale),
-                              height: 1.5,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
               if (i < conditions.length - 1)
                 Divider(height: 1, color: palette.cardBorder),
@@ -1390,8 +1602,25 @@ class _SalahArkanFocusedBodyState
     extends ConsumerState<_SalahArkanFocusedBody> {
   final Set<int> _expandedRuknOrders = {};
   final Set<int> _expandedSunnahStepOrders = {};
+  bool _checkedInitialAnchor = false;
 
   static const List<int> _qawliSunnahStepOrders = [2, 4, 9, 10, 13];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_checkedInitialAnchor) {
+      _checkedInitialAnchor = true;
+      final anchorId = SearchAnchorRegistry.activeAnchorOf(context);
+      if (anchorId != null && anchorId.startsWith('rukn_')) {
+        final order = int.tryParse(anchorId.substring(5));
+        if (order != null &&
+            widget.arkan.any((r) => r.order == order && r.isQawli)) {
+          _expandedRuknOrders.add(order);
+        }
+      }
+    }
+  }
 
   String _categoryLabel(SalahRukn rukn, AppStrings t, String headingLang) {
     final jsonType = rukn.typeFor(headingLang);
@@ -1525,26 +1754,35 @@ class _SalahArkanFocusedBodyState
               Divider(height: 1, color: palette.cardBorder),
               for (int i = 0; i < widget.arkan.length; i++)
                 Builder(
-                  builder: (_) {
+                  builder: (anchorCtx) {
                     final rukn = widget.arkan[i];
                     final isQawli = rukn.isQawli;
                     final isExpanded =
                         isQawli && _expandedRuknOrders.contains(rukn.order);
                     final Color badgeColor =
                         isQawli ? accentColor : cs.onSurfaceVariant;
+                    final anchorId = 'rukn_${rukn.order}';
+                    final isHl =
+                        SearchAnchorRegistry.isHighlighted(anchorCtx, anchorId);
 
                     return Column(
+                      key: SearchAnchorRegistry.keyForAnchor(anchorCtx, anchorId),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Material(
-                          color: isQawli
+                          color: isHl
                               ? Color.alphaBlend(
-                                  accentColor.withValues(
-                                    alpha: isExpanded ? 0.09 : 0.035,
-                                  ),
+                                  accentColor.withValues(alpha: 0.16),
                                   palette.cardBg,
                                 )
-                              : Colors.transparent,
+                              : (isQawli
+                                  ? Color.alphaBlend(
+                                      accentColor.withValues(
+                                        alpha: isExpanded ? 0.09 : 0.035,
+                                      ),
+                                      palette.cardBg,
+                                    )
+                                  : Colors.transparent),
                           child: InkWell(
                             onTap: isQawli
                                 ? () {
@@ -2329,6 +2567,7 @@ class _MayyithFocusedBody extends ConsumerWidget {
 
     if (entry.prep != null) {
       final stage = entry.prep!;
+      final pts = stage.pointsFor(expLang);
       return IbadahAudioCard(
         orderBadge: '$orderNumber',
         title: stage.titleFor(headingLang),
@@ -2348,39 +2587,60 @@ class _MayyithFocusedBody extends ConsumerWidget {
         footerExtra: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final pt in stage.pointsFor(expLang))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 7),
-                      child: Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: accentColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
+            for (int pi = 0; pi < pts.length; pi++)
+              Builder(
+                builder: (anchorCtx) {
+                  final anchorId = 'prep_pt_$pi';
+                  final isHl = SearchAnchorRegistry.isHighlighted(
+                    anchorCtx,
+                    anchorId,
+                  );
+                  return AnimatedContainer(
+                    key: SearchAnchorRegistry.keyForAnchor(anchorCtx, anchorId),
+                    duration: const Duration(milliseconds: 280),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isHl ? 8 : 0,
+                      vertical: isHl ? 5 : 3.5,
                     ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        pt,
-                        style: TextStyle(
-                          fontSize: AppTypography.scaled(
-                            15.0,
-                            AppTypography.unifiedScale(settings),
+                    margin: const EdgeInsets.only(bottom: 3),
+                    decoration: BoxDecoration(
+                      color: isHl
+                          ? accentColor.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 7),
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: accentColor,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                          height: 1.55,
-                          color: cs.onSurface,
                         ),
-                      ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            pts[pi],
+                            style: TextStyle(
+                              fontSize: AppTypography.scaled(
+                                15.0,
+                                AppTypography.unifiedScale(settings),
+                              ),
+                              height: 1.55,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
           ],
         ),

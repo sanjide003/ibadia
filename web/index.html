@@ -6,7 +6,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Ibadia — Fast offline-cached Quran, Prayer Times, Auto-Silent DND, Hijri Calendar, Adhkar, Tasbih, 99 Names, and PDF/PNG Export.">
-  <meta name="theme-color" content="#047857">
+  <meta id="ibadia-theme-color" name="theme-color" content="#065F46">
 
   <!-- OpenGraph -->
   <meta property="og:title" content="Ibadia">
@@ -24,12 +24,88 @@
   <title>Ibadia</title>
   <link rel="manifest" href="manifest.json">
 
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #045A3D;
+      overscroll-behavior: none;
+    }
+
+    #ibadia-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, #065F46 0%, #045A3D 100%);
+      color: #ffffff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      transition: opacity 0.24s ease-out;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    #ibadia-splash.ibadia-splash-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #ibadia-splash-logo {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      object-fit: cover;
+    }
+
+    #ibadia-splash-title {
+      margin-top: 16px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+
+    #ibadia-splash-spinner {
+      margin-top: 18px;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2.5px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #ffffff;
+      animation: ibadiaSpin 0.8s linear infinite;
+    }
+
+    @keyframes ibadiaSpin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+
   <script>
     (function () {
       var deferredPrompt = null;
+      var splashDismissed = false;
       var notify = function () {
         window.dispatchEvent(new Event('ibadia-pwa-changed'));
         window.dispatchEvent(new Event('ibadia-install-ready'));
+      };
+
+      var hideSplash = function () {
+        if (splashDismissed) return;
+        splashDismissed = true;
+        var el = document.getElementById('ibadia-splash');
+        if (!el) return;
+        el.classList.add('ibadia-splash-hidden');
+        window.setTimeout(function () {
+          if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+          }
+        }, 280);
       };
 
       window.__ibadiaDeferredPrompt = null;
@@ -51,6 +127,25 @@
         },
         currentUrl: function () {
           return window.location.href || 'https://ibadia.vercel.app';
+        },
+        syncThemeColor: function (hexColor, isDark) {
+          try {
+            var meta = document.getElementById('ibadia-theme-color') ||
+              document.querySelector('meta[name="theme-color"]');
+            if (meta && hexColor) {
+              meta.setAttribute('content', hexColor);
+            }
+            var bg = isDark ? '#0A0D0C' : (hexColor || '#065F46');
+            if (document.documentElement) {
+              document.documentElement.style.backgroundColor = bg;
+            }
+            if (document.body) {
+              document.body.style.backgroundColor = bg;
+            }
+          } catch (_) {}
+        },
+        dismissSplash: function () {
+          hideSplash();
         },
         promptInstall: function () {
           if (!deferredPrompt) {
@@ -141,6 +236,9 @@
         }
       };
 
+      window.addEventListener('flutter-first-frame', hideSplash);
+      window.setTimeout(hideSplash, 8000);
+
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         deferredPrompt = e;
@@ -158,6 +256,11 @@
   </script>
 </head>
 <body>
+  <div id="ibadia-splash" aria-hidden="true">
+    <img id="ibadia-splash-logo" src="icons/Icon-192.png" alt="Ibadia" />
+    <div id="ibadia-splash-title">Ibadia</div>
+    <div id="ibadia-splash-spinner"></div>
+  </div>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

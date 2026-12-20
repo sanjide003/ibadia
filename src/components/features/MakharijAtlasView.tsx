@@ -7,7 +7,10 @@ import {
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  Loader2,
   SlidersHorizontal,
+  Square,
+  Volume2,
   ZoomIn,
 } from 'lucide-react';
 import {
@@ -19,6 +22,8 @@ import {
   type MakhrajWeight,
   type MakhrajZone,
 } from '@/data/makharijAtlas';
+import { useIbadia } from '@/context/IbadiaProvider';
+import { useTtqAudio } from '@/lib/ttqAudio';
 
 type AtlasMode = 'letters' | 'compare';
 type OrderMode = 'makhraj' | 'alphabetical';
@@ -116,6 +121,8 @@ function DiagramFrame({
 }
 
 export function MakharijAtlasView({ lang, onZoomDiagram }: MakharijAtlasViewProps) {
+  const { settings, showToast } = useIbadia();
+  const ttqAudio = useTtqAudio(settings.reciterId, showToast);
   const [mode, setMode] = useState<AtlasMode>('letters');
   const [orderMode, setOrderMode] = useState<OrderMode>('makhraj');
   const [zoneFilter, setZoneFilter] = useState<MakhrajZone | 'all'>('all');
@@ -276,6 +283,7 @@ export function MakharijAtlasView({ lang, onZoomDiagram }: MakharijAtlasViewProp
               lang={lang}
               onZoomDiagram={onZoomDiagram}
               onCompare={() => jumpToComparisonGroup(entry.compareGroupId)}
+              ttqAudio={ttqAudio}
             />
           ))}
         </div>
@@ -306,6 +314,7 @@ export function MakharijAtlasView({ lang, onZoomDiagram }: MakharijAtlasViewProp
                 group={group}
                 lang={lang}
                 onZoomDiagram={onZoomDiagram}
+                ttqAudio={ttqAudio}
               />
             ))
           )}
@@ -315,18 +324,58 @@ export function MakharijAtlasView({ lang, onZoomDiagram }: MakharijAtlasViewProp
   );
 }
 
+function AtlasAudioButton({
+  audioKey,
+  activeKey,
+  isLoading,
+  label,
+  onClick,
+}: {
+  audioKey: string;
+  activeKey: string | null;
+  isLoading: boolean;
+  label?: string;
+  onClick: () => void;
+}) {
+  const isThis = activeKey === audioKey;
+  const isBusy = isThis && isLoading;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label ?? 'Listen'}
+      className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition shrink-0 ${
+        isThis
+          ? 'bg-emerald-700 text-white border-emerald-700'
+          : 'border-[var(--border-color)] bg-[var(--bg-elevated)]/70 text-[var(--emerald-primary)] hover:bg-[var(--bg-elevated)]'
+      }`}
+    >
+      {isBusy ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+      ) : isThis ? (
+        <Square className="w-3 h-3 fill-current shrink-0" />
+      ) : (
+        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+      )}
+      {label && <span>{label}</span>}
+    </button>
+  );
+}
+
 function LetterAtlasCard({
   entry,
   displayIndex,
   lang,
   onZoomDiagram,
   onCompare,
+  ttqAudio,
 }: {
   entry: MakharijAtlasEntry;
   displayIndex: number;
   lang: 'en' | 'ml' | 'ar';
   onZoomDiagram: MakharijAtlasViewProps['onZoomDiagram'];
   onCompare: () => void;
+  ttqAudio: ReturnType<typeof useTtqAudio>;
 }) {
   const isMl = lang === 'ml' || lang === 'ar';
 
@@ -441,9 +490,23 @@ function LetterAtlasCard({
           </div>
 
           <div className="border-t border-[var(--border-color)] pt-2.5 space-y-1.5">
-            <h4 className="text-xs font-extrabold text-[var(--text-muted)]">
-              {isMl ? 'ഖുർആനിലെ ഉദാഹരണങ്ങൾ' : 'Quranic Examples'}
-            </h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold text-[var(--text-muted)]">
+                {isMl ? 'ഖുർആനിലെ ഉദാഹരണങ്ങൾ' : 'Quranic Examples'}
+              </h4>
+              <AtlasAudioButton
+                audioKey={`atlas-${entry.id}`}
+                activeKey={ttqAudio.activeKey}
+                isLoading={ttqAudio.isLoading}
+                label={isMl ? 'കേൾക്കുക' : 'Listen'}
+                onClick={() =>
+                  ttqAudio.playArabicText(
+                    `atlas-${entry.id}`,
+                    `${entry.nameAr}، ${entry.examplesAr.join(' ، ')}`
+                  )
+                }
+              />
+            </div>
             <p
               dir="rtl"
               className="font-arabic text-xl sm:text-2xl font-bold text-[var(--emerald-primary)] leading-relaxed text-right"
@@ -461,10 +524,12 @@ function ComparisonGroupCard({
   group,
   lang,
   onZoomDiagram,
+  ttqAudio,
 }: {
   group: MakharijComparisonGroup;
   lang: 'en' | 'ml' | 'ar';
   onZoomDiagram: MakharijAtlasViewProps['onZoomDiagram'];
+  ttqAudio: ReturnType<typeof useTtqAudio>;
 }) {
   const isMl = lang === 'ml' || lang === 'ar';
 
@@ -562,12 +627,25 @@ function ComparisonGroupCard({
               {pickText(item.keyCue, lang)}
             </p>
 
-            <p
-              dir="rtl"
-              className="font-arabic text-lg font-bold text-[var(--text-primary)] text-right pt-1"
-            >
-              {item.exampleAr}
-            </p>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <AtlasAudioButton
+                audioKey={`cmp-${group.id}-${item.lettersAr}`}
+                activeKey={ttqAudio.activeKey}
+                isLoading={ttqAudio.isLoading}
+                onClick={() =>
+                  ttqAudio.playArabicText(
+                    `cmp-${group.id}-${item.lettersAr}`,
+                    `${item.nameAr}، ${item.exampleAr}`
+                  )
+                }
+              />
+              <p
+                dir="rtl"
+                className="font-arabic text-lg font-bold text-[var(--text-primary)] text-right flex-1"
+              >
+                {item.exampleAr}
+              </p>
+            </div>
           </div>
         ))}
       </div>

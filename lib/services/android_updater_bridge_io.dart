@@ -4,18 +4,26 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 class AndroidVersionInfo {
+  final String packageName;
   final String versionName;
   final int versionCode;
+  final String signingCertSha256;
 
   const AndroidVersionInfo({
+    this.packageName = '',
     required this.versionName,
     required this.versionCode,
+    this.signingCertSha256 = '',
   });
 }
 
 enum ApkInstallResult {
   started,
   permissionRequired,
+  signatureMismatch,
+  versionDowngrade,
+  packageMismatch,
+  corruptApk,
   failed,
 }
 
@@ -38,15 +46,20 @@ class AndroidUpdaterBridge {
         'getAppVersionInfo',
       );
       if (raw == null) return null;
+      final packageName = (raw['packageName'] ?? '').toString().trim();
       final versionName = (raw['versionName'] ?? '').toString();
       final rawCode = raw['versionCode'];
       final int versionCode = rawCode is int
           ? rawCode
           : int.tryParse(rawCode?.toString() ?? '') ?? 0;
+      final signingCertSha256 =
+          (raw['signingCertSha256'] ?? '').toString().trim().toLowerCase();
       if (versionCode <= 0) return null;
       return AndroidVersionInfo(
+        packageName: packageName,
         versionName: versionName,
         versionCode: versionCode,
+        signingCertSha256: signingCertSha256,
       );
     } catch (_) {
       return null;
@@ -75,6 +88,7 @@ class AndroidUpdaterBridge {
     try {
       final request = http.Request('GET', uri);
       request.headers['Cache-Control'] = 'no-cache';
+      request.headers['User-Agent'] = 'Ibadia-Android-Updater/1.0';
       final response =
           await client.send(request).timeout(const Duration(seconds: 30));
 
@@ -86,7 +100,8 @@ class AndroidUpdaterBridge {
       int received = 0;
       sink = partFile.openWrite();
 
-      await for (final chunk in response.stream) {
+      await for (final chunk
+          in response.stream.timeout(const Duration(seconds: 45))) {
         sink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
@@ -99,6 +114,27 @@ class AndroidUpdaterBridge {
       await sink.flush();
       await sink.close();
       sink = null;
+
+      if (received < 100 * 1024) {
+        if (await partFile.exists()) await partFile.delete();
+        return null;
+      }
+      if (totalBytes > 0 && received < totalBytes) {
+        if (await partFile.exists()) await partFile.delete();
+        return null;
+      }
+
+      // Verify ZIP/APK signature ('PK') so HTML error pages are never sent to PackageInstaller.
+      final raf = await partFile.open(mode: FileMode.read);
+      try {
+        final header = await raf.read(2);
+        if (header.length < 2 || header[0] != 0x50 || header[1] != 0x4B) {
+          if (await partFile.exists()) await partFile.delete();
+          return null;
+        }
+      } finally {
+        await raf.close();
+      }
 
       if (await finalFile.exists()) {
         await finalFile.delete();
@@ -121,6 +157,18 @@ class AndroidUpdaterBridge {
     }
   }
 
+  Future<bool> canRequestPackageInstalls() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final allowed = await _channel.invokeMethod<bool>(
+        'canRequestPackageInstalls',
+      );
+      return allowed ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<ApkInstallResult> installApk(String filePath) async {
     if (!Platform.isAndroid) return ApkInstallResult.failed;
     try {
@@ -128,13 +176,40 @@ class AndroidUpdaterBridge {
         'installApk',
         {'filePath': filePath},
       );
-      if (status == 'started') return ApkInstallResult.started;
-      if (status == 'permission_required') {
-        return ApkInstallResult.permissionRequired;
+      switch (status) {
+        case 'started':
+          return ApkInstallResult.started;
+        case 'permission_required':
+          return ApkInstallResult.permissionRequired;
+        case 'signature_mismatch':
+          return ApkInstallResult.signatureMismatch;
+        case 'version_downgrade':
+          return ApkInstallResult.versionDowngrade;
+        case 'package_mismatch':
+          return ApkInstallResult.packageMismatch;
+        case 'corrupt_apk':
+          try {
+            final f = File(filePath);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+          return ApkInstallResult.corruptApk;
+        default:
+          return ApkInstallResult.failed;
       }
-      return ApkInstallResult.failed;
     } catch (_) {
       return ApkInstallResult.failed;
+    }
+  }
+
+  Future<bool> openAppUninstallOrInfo() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final opened = await _channel.invokeMethod<bool>(
+        'openAppUninstallOrInfo',
+      );
+      return opened ?? false;
+    } catch (_) {
+      return false;
     }
   }
 

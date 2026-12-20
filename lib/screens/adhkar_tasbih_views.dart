@@ -17,38 +17,57 @@ import '../widgets/focused_index_scaffold.dart';
 import '../widgets/tv_mode_widgets.dart';
 import 'settings_screen.dart';
 
-class AdhkarDuasView extends ConsumerStatefulWidget {
-  final String kind; // 'dhikr' | 'dua'
+void openAdhkarEntryDetail(
+  BuildContext context, {
+  required String kind,
+  required String categoryKey,
+  required String entryId,
+}) {
+  final sourceEntries = AdhkarCatalog.entries
+      .where((e) => e.kind == kind)
+      .toList(growable: false);
+  final catEntries = sourceEntries
+      .where((e) => categoryKey == 'all' || e.category == categoryKey)
+      .toList(growable: false);
+  final list = catEntries.isNotEmpty ? catEntries : sourceEntries;
+  if (list.isEmpty) return;
+  final found = list.indexWhere((e) => e.id == entryId);
+  final initialIdx = found >= 0 ? found : 0;
 
-  const AdhkarDuasView({super.key, this.kind = 'dhikr'});
-
-  @override
-  ConsumerState<AdhkarDuasView> createState() => _AdhkarDuasViewState();
+  Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => FocusedDetailPage(
+        initialIndex: initialIdx,
+        itemCount: list.length,
+        settingsScope: SettingsScope.all,
+        titleBuilder: (idx, _, hLang) => list[idx].titleFor(hLang),
+        itemBuilder: (_, idx, __, hLang, expLang) {
+          final item = list[idx];
+          return _AdhkarFocusedDetailBody(
+            key: ValueKey(item.id),
+            entry: item,
+            categoryLabel: AdhkarDuasView.categoryLabel(
+              item.category,
+              AppStrings(hLang),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }
 
-class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _query = '';
-  String _selectedFilter = 'all';
+class AdhkarDuasView extends ConsumerStatefulWidget {
+  final String kind; // 'all' | 'dhikr' | 'dua'
 
-  @override
-  void didUpdateWidget(covariant AdhkarDuasView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.kind != widget.kind) {
-      _selectedFilter = 'all';
-      _query = '';
-      _searchCtrl.clear();
-    }
-  }
+  const AdhkarDuasView({super.key, this.kind = 'all'});
 
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  static String _categoryLabel(String cat, AppStrings t) {
+  static String categoryLabel(String cat, AppStrings t) {
     switch (cat) {
+      case 'all':
+        return t.allAdhkarLabel;
+      case 'favorites':
+        return t.favoritesOnlyLabel;
       case 'morning':
         return t.morningAdhkar;
       case 'evening':
@@ -74,6 +93,295 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
       default:
         return t.dailyDuasCategory;
     }
+  }
+
+  @override
+  ConsumerState<AdhkarDuasView> createState() => _AdhkarDuasViewState();
+}
+
+class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void didUpdateWidget(covariant AdhkarDuasView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.kind != widget.kind) {
+      _query = '';
+      _searchCtrl.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  static IconData _categoryIcon(String key) {
+    switch (key) {
+      case 'all':
+        return Icons.grid_view_rounded;
+      case 'favorites':
+        return Icons.favorite_rounded;
+      case 'morning':
+        return Icons.wb_sunny_rounded;
+      case 'evening':
+        return Icons.nights_stay_rounded;
+      case 'after_salah':
+        return Icons.mosque_rounded;
+      case 'inside_salah':
+        return Icons.self_improvement_rounded;
+      case 'adhan_iqamah':
+        return Icons.record_voice_over_rounded;
+      case 'general_daily':
+        return Icons.menu_book_rounded;
+      case 'after_five_prayers':
+        return Icons.mosque_rounded;
+      case 'after_adhan':
+        return Icons.notifications_active_rounded;
+      case 'after_wudu':
+        return Icons.water_drop_rounded;
+      case 'tarawih':
+        return Icons.dark_mode_rounded;
+      case 'sunnah_prayers':
+        return Icons.auto_awesome_rounded;
+      default:
+        return Icons.bookmark_rounded;
+    }
+  }
+
+  static Color _categoryAccent(String key, ColorScheme cs) {
+    switch (key) {
+      case 'all':
+        return cs.primary;
+      case 'favorites':
+        return const Color(0xFFDC2626);
+      case 'morning':
+        return const Color(0xFFD97706);
+      case 'evening':
+        return const Color(0xFF4F46E5);
+      case 'after_salah':
+      case 'after_five_prayers':
+        return const Color(0xFF0B7A43);
+      case 'inside_salah':
+        return const Color(0xFF0F766E);
+      case 'adhan_iqamah':
+      case 'after_adhan':
+        return const Color(0xFF0284C7);
+      case 'after_wudu':
+        return const Color(0xFF0891B2);
+      case 'tarawih':
+        return const Color(0xFF7C3AED);
+      case 'sunnah_prayers':
+        return const Color(0xFFB45309);
+      default:
+        return cs.primary;
+    }
+  }
+
+  void _openCategoryPage(
+    BuildContext context, {
+    required String kind,
+    required String categoryKey,
+  }) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AdhkarCategoryListScreen(
+          kind: kind,
+          categoryKey: categoryKey,
+        ),
+      ),
+    );
+  }
+
+  List<({
+    String kind,
+    String key,
+    String label,
+    String badgeText,
+    IconData icon,
+    Color accent,
+  })> _buildTilesForKind({
+    required String targetKind,
+    required AdhkarState adhkarState,
+    required AppStrings t,
+    required ColorScheme cs,
+  }) {
+    final entries = AdhkarCatalog.entries
+        .where((e) => e.kind == targetKind)
+        .toList(growable: false);
+    final categoryKeys = targetKind == 'dhikr'
+        ? AdhkarCatalog.dhikrCategoryKeys
+        : AdhkarCatalog.duaCategoryKeys;
+    final allKeys = <String>['all', ...categoryKeys, 'favorites'];
+
+    return [
+      for (final key in allKeys)
+        (
+          kind: targetKind,
+          key: key,
+          label: AdhkarDuasView.categoryLabel(key, t),
+          badgeText: (targetKind == 'dua' &&
+                  AdhkarCatalog.comingSoonDuaCategories.contains(key))
+              ? t.comingSoonLabel
+              : t.adhkarItemsCountLabel(
+                  switch (key) {
+                    'all' => entries.length,
+                    'favorites' => entries
+                        .where((e) => adhkarState.favoriteIds.contains(e.id))
+                        .length,
+                    _ => entries.where((e) => e.category == key).length,
+                  },
+                ),
+          icon: _categoryIcon(key),
+          accent: _categoryAccent(key, cs),
+        ),
+    ];
+  }
+
+  Widget _buildSectionHeader({
+    required IconData icon,
+    required String title,
+    required Color accent,
+    required ColorScheme cs,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 17, color: accent),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: cs.onSurface,
+            letterSpacing: 0.15,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryGrid({
+    required List<({
+      String kind,
+      String key,
+      String label,
+      String badgeText,
+      IconData icon,
+      Color accent,
+    })> tiles,
+    required bool isCompactPhone,
+    required double tileExtent,
+    required Color cardBg,
+    required Color cardBorder,
+    required ColorScheme cs,
+    required bool isDark,
+  }) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: isCompactPhone ? 8 : 11,
+        crossAxisSpacing: isCompactPhone ? 8 : 11,
+        mainAxisExtent: tileExtent,
+      ),
+      itemCount: tiles.length,
+      itemBuilder: (ctx, idx) {
+        final tile = tiles[idx];
+        final iconTint =
+            isDark && tile.accent == cs.primary ? AppBranding.accentGold : tile.accent;
+        return Material(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _openCategoryPage(
+              ctx,
+              kind: tile.kind,
+              categoryKey: tile.key,
+            ),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompactPhone ? 5 : 7,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: cardBorder),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: isDark ? 0.2 : 0.035,
+                    ),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: iconTint.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: iconTint.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      tile.icon,
+                      size: 21,
+                      color: iconTint,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tile.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: isCompactPhone ? 10.6 : 11.4,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    tile.badgeText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -106,52 +414,44 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
     final listStrings = AppStrings(listLang);
     final q = _query.trim().toLowerCase();
 
-    final isComingSoonCategory = widget.kind == 'dua' &&
-        AdhkarCatalog.comingSoonDuaCategories.contains(_selectedFilter);
+    final bool showBoth = widget.kind == 'all';
+    final sourceEntries = showBoth
+        ? AdhkarCatalog.entries
+        : AdhkarCatalog.entries
+            .where((e) => e.kind == widget.kind)
+            .toList(growable: false);
 
-    final sourceEntries = AdhkarCatalog.entries
-        .where((e) => e.kind == widget.kind)
-        .toList();
-
-    final visibleEntries = isComingSoonCategory
+    final searchEntries = q.isEmpty
         ? const <AdhkarEntry>[]
         : <AdhkarEntry>[
             for (final entry in sourceEntries)
-              if ((_selectedFilter == 'all' ||
-                      (_selectedFilter == 'favorites' &&
-                          adhkarState.favoriteIds.contains(entry.id)) ||
-                      entry.category == _selectedFilter) &&
-                  (q.isEmpty ||
-                      entry.titleEn.toLowerCase().contains(q) ||
-                      entry.titleMl.toLowerCase().contains(q) ||
-                      entry.reference.toLowerCase().contains(q) ||
-                      _categoryLabel(entry.category, listStrings)
-                          .toLowerCase()
-                          .contains(q) ||
-                      _categoryLabel(entry.category, t)
-                          .toLowerCase()
-                          .contains(q) ||
-                      entry.arabic.contains(_query.trim())))
+              if (entry.titleFor(listLang).toLowerCase().contains(q) ||
+                  entry.titleEn.toLowerCase().contains(q) ||
+                  entry.titleMl.toLowerCase().contains(q) ||
+                  entry.reference.toLowerCase().contains(q) ||
+                  AdhkarDuasView.categoryLabel(entry.category, listStrings)
+                      .toLowerCase()
+                      .contains(q) ||
+                  AdhkarDuasView.categoryLabel(entry.category, t)
+                      .toLowerCase()
+                      .contains(q) ||
+                  entry.arabic.contains(_query.trim()))
                 entry,
           ];
 
-    final categoryKeys = widget.kind == 'dhikr'
-        ? AdhkarCatalog.dhikrCategoryKeys
-        : AdhkarCatalog.duaCategoryKeys;
-
-    final categoryFilters = <(String key, String label)>[
-      ('all', t.allAdhkarLabel),
-      for (final key in categoryKeys) (key, _categoryLabel(key, t)),
-      ('favorites', t.favoritesOnlyLabel),
-    ];
+    final isCompactPhone = MediaQuery.sizeOf(context).width < 365;
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(0.85, 2.2);
+    final double tileExtent =
+        (isCompactPhone ? 108.0 : 114.0) + math.max(0.0, textScale - 1.0) * 44.0;
 
     return Directionality(
       textDirection: t.textDirection,
       child: Column(
         children: [
-          // Search Bar
           Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+            padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 8),
             child: FeatureIndexSearchBar(
               controller: _searchCtrl,
               query: _query,
@@ -166,113 +466,9 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
               cardBorder: cardBorder,
             ),
           ),
-
-          // Contextual Category Filter Chips
-          SizedBox(
-            height: 48,
-            child: ListView.separated(
-              padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 6),
-              scrollDirection: Axis.horizontal,
-              itemCount: categoryFilters.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (ctx, idx) {
-                final (key, label) = categoryFilters[idx];
-                final selected = _selectedFilter == key;
-                return ChoiceChip(
-                  label: Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _selectedFilter = key),
-                );
-              },
-            ),
-          ),
-
           Expanded(
-            child: isComingSoonCategory
-                ? Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: hPad,
-                        vertical: 24,
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 22,
-                          vertical: 28,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: cardBorder),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: accentColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(
-                                Icons.hourglass_top_rounded,
-                                size: 30,
-                                color: accentColor,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              _categoryLabel(_selectedFilter, t),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                color: cs.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: accentColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                t.comingSoonLabel,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: accentColor,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              t.comingSoonUpdatingDesc,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                height: 1.5,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                : visibleEntries.isEmpty
+            child: q.isNotEmpty
+                ? (searchEntries.isEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
@@ -300,18 +496,24 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                       )
                     : ListView.builder(
                         padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
-                        itemCount: visibleEntries.length,
+                        itemCount: searchEntries.length,
                         itemBuilder: (ctx, pos) {
-                          final entry = visibleEntries[pos];
+                          final entry = searchEntries[pos];
                           final isFav =
                               adhkarState.favoriteIds.contains(entry.id);
-                          final catLabel =
-                              _categoryLabel(entry.category, listStrings);
-
+                          final kindLabel = entry.kind == 'dua'
+                              ? t.actionDuas
+                              : t.actionDhikrSection;
+                          final catLabel = AdhkarDuasView.categoryLabel(
+                            entry.category,
+                            listStrings,
+                          );
                           return FeatureIndexTile(
                             indexNumber: pos + 1,
                             title: entry.titleFor(listLang),
-                            subtitleMeta: '$catLabel · ${entry.reference}',
+                            subtitleMeta: showBoth
+                                ? '$kindLabel › $catLabel · ${entry.reference}'
+                                : '$catLabel · ${entry.reference}',
                             trailingLabel: isFav ? '★' : null,
                             cardBg: cardBg,
                             cardBorder: cardBorder,
@@ -321,16 +523,17 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                                 MaterialPageRoute(
                                   builder: (_) => FocusedDetailPage(
                                     initialIndex: pos,
-                                    itemCount: visibleEntries.length,
+                                    itemCount: searchEntries.length,
                                     settingsScope: SettingsScope.all,
                                     titleBuilder: (idx, _, hLang) =>
-                                        visibleEntries[idx].titleFor(hLang),
+                                        searchEntries[idx].titleFor(hLang),
                                     itemBuilder: (_, idx, __, hLang, expLang) {
-                                      final item = visibleEntries[idx];
+                                      final item = searchEntries[idx];
                                       return _AdhkarFocusedDetailBody(
                                         key: ValueKey(item.id),
                                         entry: item,
-                                        categoryLabel: _categoryLabel(
+                                        categoryLabel:
+                                            AdhkarDuasView.categoryLabel(
                                           item.category,
                                           AppStrings(hLang),
                                         ),
@@ -342,9 +545,394 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
                             },
                           );
                         },
-                      ),
+                      ))
+                : ListView(
+                    padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 28),
+                    children: [
+                      if (showBoth || widget.kind == 'dua') ...[
+                        if (showBoth) ...[
+                          _buildSectionHeader(
+                            icon: Icons.volunteer_activism_rounded,
+                            title: t.actionDuas,
+                            accent: const Color(0xFF0B7A43),
+                            cs: cs,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        _buildCategoryGrid(
+                          tiles: _buildTilesForKind(
+                            targetKind: 'dua',
+                            adhkarState: adhkarState,
+                            t: t,
+                            cs: cs,
+                          ),
+                          isCompactPhone: isCompactPhone,
+                          tileExtent: tileExtent,
+                          cardBg: cardBg,
+                          cardBorder: cardBorder,
+                          cs: cs,
+                          isDark: isDark,
+                        ),
+                      ],
+                      if (showBoth) const SizedBox(height: 22),
+                      if (showBoth || widget.kind == 'dhikr') ...[
+                        if (showBoth) ...[
+                          _buildSectionHeader(
+                            icon: Icons.auto_stories_rounded,
+                            title: t.actionDhikrSection,
+                            accent: const Color(0xFF00838F),
+                            cs: cs,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        _buildCategoryGrid(
+                          tiles: _buildTilesForKind(
+                            targetKind: 'dhikr',
+                            adhkarState: adhkarState,
+                            t: t,
+                            cs: cs,
+                          ),
+                          isCompactPhone: isCompactPhone,
+                          tileExtent: tileExtent,
+                          cardBg: cardBg,
+                          cardBorder: cardBorder,
+                          cs: cs,
+                          isDark: isDark,
+                        ),
+                      ],
+                    ],
+                  ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class AdhkarCategoryListScreen extends ConsumerStatefulWidget {
+  final String kind;
+  final String categoryKey;
+
+  const AdhkarCategoryListScreen({
+    super.key,
+    required this.kind,
+    required this.categoryKey,
+  });
+
+  @override
+  ConsumerState<AdhkarCategoryListScreen> createState() =>
+      _AdhkarCategoryListScreenState();
+}
+
+class _AdhkarCategoryListScreenState
+    extends ConsumerState<AdhkarCategoryListScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final adhkarState = ref.watch(adhkarProvider);
+    final t = ref.watch(stringsProvider);
+    final settings = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSepia = settings.themeMode == 'sepia';
+
+    final Color headerBg =
+        isDark ? AppBranding.darkEmerald : AppBranding.headerEmerald;
+    final Color canvasBg = isDark
+        ? const Color(0xFF0A0D0C)
+        : (isSepia ? const Color(0xFFFBF6E9) : const Color(0xFFF3F6F4));
+    final Color cardBg = isDark
+        ? const Color(0xFF141A17)
+        : (isSepia ? const Color(0xFFFFFDF7) : Colors.white);
+    final Color cardBorder = isDark
+        ? const Color(0xFF23302A)
+        : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
+    final Color accentColor = isDark ? AppBranding.accentGold : cs.primary;
+    final hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 880,
+      minPad: 14.0,
+    );
+
+    final listLang = contentLangFor(settings.appLanguage);
+    final listStrings = AppStrings(listLang);
+    final q = _query.trim().toLowerCase();
+    final title = AdhkarDuasView.categoryLabel(widget.categoryKey, t);
+
+    final isComingSoonCategory = widget.kind == 'dua' &&
+        AdhkarCatalog.comingSoonDuaCategories.contains(widget.categoryKey);
+
+    final sourceEntries = AdhkarCatalog.entries
+        .where((e) => e.kind == widget.kind)
+        .toList(growable: false);
+
+    final visibleEntries = isComingSoonCategory
+        ? const <AdhkarEntry>[]
+        : <AdhkarEntry>[
+            for (final entry in sourceEntries)
+              if ((widget.categoryKey == 'all' ||
+                      (widget.categoryKey == 'favorites' &&
+                          adhkarState.favoriteIds.contains(entry.id)) ||
+                      entry.category == widget.categoryKey) &&
+                  (q.isEmpty ||
+                      entry.titleFor(listLang).toLowerCase().contains(q) ||
+                      entry.titleEn.toLowerCase().contains(q) ||
+                      entry.titleMl.toLowerCase().contains(q) ||
+                      entry.reference.toLowerCase().contains(q) ||
+                      AdhkarDuasView.categoryLabel(
+                        entry.category,
+                        listStrings,
+                      ).toLowerCase().contains(q) ||
+                      entry.arabic.contains(_query.trim())))
+                entry,
+          ];
+
+    return Directionality(
+      textDirection: t.textDirection,
+      child: Scaffold(
+        backgroundColor: canvasBg,
+        appBar: AppBar(
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 4 : null,
+          backgroundColor: headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TvHeaderControlsInline(),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                  ),
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : const [
+                  AppBarFontSizeControls(),
+                  TvModeActionButton(),
+                  SizedBox(width: 4),
+                ],
+        ),
+        body: NoTextScaling(
+          child: Column(
+            children: [
+              if (!isComingSoonCategory)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 6),
+                  child: FeatureIndexSearchBar(
+                    controller: _searchCtrl,
+                    query: _query,
+                    onChanged: (v) => setState(() => _query = v),
+                    onClear: () {
+                      _searchCtrl.clear();
+                      setState(() => _query = '');
+                    },
+                    hintText: t.searchItemsHint,
+                    clearTooltip: t.clearSearchLabel,
+                    cardBg: cardBg,
+                    cardBorder: cardBorder,
+                  ),
+                ),
+              Expanded(
+                child: isComingSoonCategory
+                    ? Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: hPad,
+                            vertical: 24,
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 22,
+                              vertical: 28,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: cardBorder),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: accentColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    Icons.hourglass_top_rounded,
+                                    size: 30,
+                                    color: accentColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  title,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: accentColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    t.comingSoonLabel,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: accentColor,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  t.comingSoonUpdatingDesc,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.5,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : visibleEntries.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    widget.categoryKey == 'favorites' &&
+                                            q.isEmpty
+                                        ? Icons.favorite_border_rounded
+                                        : Icons.search_off_rounded,
+                                    size: 40,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    t.noMatchingItems,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      color: cs.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
+                            itemCount: visibleEntries.length,
+                            itemBuilder: (ctx, pos) {
+                              final entry = visibleEntries[pos];
+                              final isFav =
+                                  adhkarState.favoriteIds.contains(entry.id);
+                              final catLabel =
+                                  AdhkarDuasView.categoryLabel(
+                                entry.category,
+                                listStrings,
+                              );
+
+                              return FeatureIndexTile(
+                                indexNumber: pos + 1,
+                                title: entry.titleFor(listLang),
+                                subtitleMeta: '$catLabel · ${entry.reference}',
+                                trailingLabel: isFav ? '★' : null,
+                                cardBg: cardBg,
+                                cardBorder: cardBorder,
+                                accentColor: accentColor,
+                                onTap: () {
+                                  Navigator.of(ctx).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => FocusedDetailPage(
+                                        initialIndex: pos,
+                                        itemCount: visibleEntries.length,
+                                        settingsScope: SettingsScope.all,
+                                        titleBuilder: (idx, _, hLang) =>
+                                            visibleEntries[idx].titleFor(hLang),
+                                        itemBuilder:
+                                            (_, idx, __, hLang, expLang) {
+                                          final item = visibleEntries[idx];
+                                          return _AdhkarFocusedDetailBody(
+                                            key: ValueKey(item.id),
+                                            entry: item,
+                                            categoryLabel:
+                                                AdhkarDuasView.categoryLabel(
+                                              item.category,
+                                              AppStrings(hLang),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -567,7 +1155,9 @@ class _AdhkarFocusedDetailBodyState
 }
 
 class DigitalTasbihView extends ConsumerStatefulWidget {
-  const DigitalTasbihView({super.key});
+  final String? initialPresetId;
+
+  const DigitalTasbihView({super.key, this.initialPresetId});
 
   @override
   ConsumerState<DigitalTasbihView> createState() => _DigitalTasbihViewState();
@@ -575,6 +1165,18 @@ class DigitalTasbihView extends ConsumerStatefulWidget {
 
 class _DigitalTasbihViewState extends ConsumerState<DigitalTasbihView> {
   int _tapPulseCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final presetId = widget.initialPresetId;
+    if (presetId != null && presetId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(tasbihProvider.notifier).selectPreset(presetId);
+      });
+    }
+  }
 
   void _handleTap(TasbihState tasbihState) {
     final hitTarget = ref.read(tasbihProvider.notifier).tap();

@@ -35,6 +35,8 @@ async function ensureChartFontsReady(): Promise<void> {
     await Promise.all([
       document.fonts.load('700 28px "Amiri"'),
       document.fonts.load('400 24px "Amiri"'),
+      document.fonts.load('700 24px "IbadiaArabiMalayalam"'),
+      document.fonts.load('400 20px "IbadiaArabiMalayalam"'),
       document.fonts.load('600 20px "Noto Sans Malayalam"'),
       document.fonts.load('700 22px "Noto Sans Malayalam"'),
       document.fonts.load('700 18px "Plus Jakarta Sans"'),
@@ -97,8 +99,10 @@ function drawRoundedTopRect(
 interface MeasuredRuleRow {
   indexText: string;
   ruleArLines: string[];
+  ruleArabiMlLines: string[];
   ruleMlLines: string[];
   letterLines: string[];
+  noteArabiMlLines: string[];
   noteMlLines: string[];
   exampleLines: string[];
   rowHeight: number;
@@ -106,58 +110,75 @@ interface MeasuredRuleRow {
 
 function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement {
   const arabicFont = getResolvedFont('--font-amiri', '"Amiri", serif');
+  const arabiMlFont = `"IbadiaArabiMalayalam", ${arabicFont}`;
   const mlFont = getResolvedFont('--font-malayalam', '"Noto Sans Malayalam", sans-serif');
 
   const contentW = CARD_LOGICAL_WIDTH - CARD_SIDE_PAD * 2; // 936px
-  // RTL column widths: right-to-left => [# (56)] [Rule (270)] [Letters (240)] [Examples (370)]
+  // RTL column widths: right-to-left => [# (56)] [Rule (278)] [Letters (236)] [Examples (366)]
   const colIndexW = 56;
-  const colRuleW = 270;
-  const colLettersW = 240;
+  const colRuleW = 278;
+  const colLettersW = 236;
   const colExamplesW = contentW - colIndexW - colRuleW - colLettersW;
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d')!;
 
   const measuredRows: MeasuredRuleRow[] = table.rows.map((row) => {
-    mctx.font = `700 24px ${arabicFont}`;
-    const ruleArLines = wrapTextLines(mctx, row.ruleAr, colRuleW - 24);
+    mctx.font = `700 23px ${arabicFont}`;
+    const ruleArLines = wrapTextLines(mctx, row.ruleAr, colRuleW - 22);
 
-    mctx.font = `500 16px ${mlFont}`;
-    const ruleMlLines = wrapTextLines(mctx, row.ruleMl, colRuleW - 24);
-
-    mctx.font = `700 22px ${arabicFont}`;
-    const letterLines = wrapTextLines(mctx, row.letters, colLettersW - 24);
+    mctx.font = `600 19px ${arabiMlFont}`;
+    const ruleArabiMlLines = wrapTextLines(mctx, row.ruleArabiMl, colRuleW - 22);
 
     mctx.font = `500 14px ${mlFont}`;
+    const ruleMlLines = wrapTextLines(mctx, row.ruleMl, colRuleW - 22);
+
+    mctx.font = `700 22px ${arabicFont}`;
+    const letterLines = wrapTextLines(mctx, row.letters, colLettersW - 22);
+
+    mctx.font = `600 16px ${arabiMlFont}`;
+    const noteArabiMlLines = row.lettersNoteArabiMl
+      ? wrapTextLines(mctx, row.lettersNoteArabiMl, colLettersW - 22)
+      : [];
+
+    mctx.font = `500 13px ${mlFont}`;
     const noteMlLines = row.lettersNoteMl
-      ? wrapTextLines(mctx, row.lettersNoteMl, colLettersW - 24)
+      ? wrapTextLines(mctx, row.lettersNoteMl, colLettersW - 22)
       : [];
 
     mctx.font = `700 22px ${arabicFont}`;
     const exampleLines = row.examples.flatMap((ex) =>
-      wrapTextLines(mctx, ex, colExamplesW - 28)
+      wrapTextLines(mctx, ex, colExamplesW - 26)
     );
 
-    const ruleHeight = ruleArLines.length * 32 + ruleMlLines.length * 24 + 8;
+    const ruleHeight =
+      ruleArLines.length * 30 +
+      ruleArabiMlLines.length * 28 +
+      ruleMlLines.length * 21 +
+      8;
     const lettersHeight =
-      letterLines.length * 32 + (noteMlLines.length > 0 ? noteMlLines.length * 21 + 6 : 0);
+      letterLines.length * 32 +
+      (noteArabiMlLines.length > 0 ? noteArabiMlLines.length * 24 + 4 : 0) +
+      (noteMlLines.length > 0 ? noteMlLines.length * 20 + 4 : 0);
     const examplesHeight = exampleLines.length * 34;
 
-    const rowHeight = Math.max(76, Math.max(ruleHeight, lettersHeight, examplesHeight) + 28);
+    const rowHeight = Math.max(88, Math.max(ruleHeight, lettersHeight, examplesHeight) + 28);
 
     return {
       indexText: toArabicIndic(row.index),
       ruleArLines,
+      ruleArabiMlLines,
       ruleMlLines,
       letterLines,
+      noteArabiMlLines,
       noteMlLines,
       exampleLines,
       rowHeight,
     };
   });
 
-  const bannerH = 104;
-  const theadH = 62;
+  const bannerH = 128;
+  const theadH = 66;
   const rowsTotalH = measuredRows.reduce((sum, r) => sum + r.rowHeight, 0);
   const logicalHeight =
     CARD_TOP_PAD + bannerH + theadH + rowsTotalH + CARD_BOTTOM_FOOTER_RESERVE + 24;
@@ -168,7 +189,12 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
   const ctx = canvas.getContext('2d')!;
   ctx.scale(CARD_HIDPI_SCALE, CARD_HIDPI_SCALE);
 
-  drawUnifiedCardShell(ctx, CARD_LOGICAL_WIDTH, logicalHeight, 'Tajweed Chart · Arabic & Malayalam');
+  drawUnifiedCardShell(
+    ctx,
+    CARD_LOGICAL_WIDTH,
+    logicalHeight,
+    'Tajweed Chart · Arabi-Malayalam & Malayalam'
+  );
 
   const x0 = CARD_SIDE_PAD;
   let y = CARD_TOP_PAD;
@@ -182,13 +208,18 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
   ctx.textBaseline = 'middle';
   ctx.direction = 'rtl';
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 32px ${arabicFont}`;
-  ctx.fillText(table.titleAr, x0 + contentW / 2, y + 38);
+  ctx.font = `700 30px ${arabicFont}`;
+  ctx.fillText(table.titleAr, x0 + contentW / 2, y + 32);
+
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#d1fae5';
+  ctx.font = `600 22px ${arabiMlFont}`;
+  ctx.fillText(table.titleArabiMl, x0 + contentW / 2, y + 70);
 
   ctx.direction = 'ltr';
-  ctx.fillStyle = '#d1fae5';
-  ctx.font = `600 18px ${mlFont}`;
-  ctx.fillText(table.titleMl, x0 + contentW / 2, y + 78);
+  ctx.fillStyle = '#ecfdf5';
+  ctx.font = `600 16px ${mlFont}`;
+  ctx.fillText(table.titleMl, x0 + contentW / 2, y + 105);
 
   y += bannerH;
 
@@ -196,23 +227,23 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
   const xIndexLeft = x0 + contentW - colIndexW;
   const xRuleLeft = xIndexLeft - colRuleW;
   const xLettersLeft = xRuleLeft - colLettersW;
-  const xExamplesLeft = x0; // matches xLettersLeft - colExamplesW
+  const xExamplesLeft = x0;
 
   // Table Head
   ctx.fillStyle = '#ecfdf5';
   ctx.fillRect(x0, y, contentW, theadH);
 
-  const drawColHeader = (cx: number, cy: number, ar: string, ml: string) => {
+  const drawColHeader = (cx: number, cy: number, arabiMl: string, ml: string) => {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
     ctx.fillStyle = '#065f46';
-    ctx.font = `700 19px ${arabicFont}`;
-    ctx.fillText(ar, cx, cy + 20);
+    ctx.font = `700 19px ${arabiMlFont}`;
+    ctx.fillText(arabiMl, cx, cy + 22);
     ctx.direction = 'ltr';
     ctx.fillStyle = '#047857';
     ctx.font = `600 13px ${mlFont}`;
-    ctx.fillText(ml, cx, cy + 44);
+    ctx.fillText(ml, cx, cy + 47);
   };
 
   ctx.textAlign = 'center';
@@ -224,19 +255,19 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
   drawColHeader(
     xRuleLeft + colRuleW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.ruleAr,
+    TAJWEED_CHART_COLUMNS.ruleColArabiMl,
     TAJWEED_CHART_COLUMNS.ruleMl
   );
   drawColHeader(
     xLettersLeft + colLettersW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.lettersAr,
+    TAJWEED_CHART_COLUMNS.lettersColArabiMl,
     TAJWEED_CHART_COLUMNS.lettersMl
   );
   drawColHeader(
     xExamplesLeft + colExamplesW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.examplesAr,
+    TAJWEED_CHART_COLUMNS.examplesColArabiMl,
     TAJWEED_CHART_COLUMNS.examplesMl
   );
 
@@ -276,29 +307,41 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
     ctx.font = `700 22px ${arabicFont}`;
     ctx.fillText(row.indexText, xIndexLeft + colIndexW / 2, y + row.rowHeight / 2);
 
-    // Col 2: Rule (Arabic + Malayalam)
-    const ruleContentH = row.ruleArLines.length * 32 + row.ruleMlLines.length * 24 + 4;
-    let ry = y + (row.rowHeight - ruleContentH) / 2 + 16;
+    // Col 2: Rule (Arabic + Arabi-Malayalam + Malayalam)
+    const ruleContentH =
+      row.ruleArLines.length * 30 +
+      row.ruleArabiMlLines.length * 28 +
+      row.ruleMlLines.length * 21 +
+      6;
+    let ry = y + (row.rowHeight - ruleContentH) / 2 + 15;
     ctx.direction = 'rtl';
     ctx.fillStyle = '#065f46';
-    ctx.font = `700 24px ${arabicFont}`;
+    ctx.font = `700 23px ${arabicFont}`;
     row.ruleArLines.forEach((line) => {
       ctx.fillText(line, xRuleLeft + colRuleW / 2, ry);
-      ry += 32;
+      ry += 30;
+    });
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `600 19px ${arabiMlFont}`;
+    row.ruleArabiMlLines.forEach((line) => {
+      ctx.fillText(line, xRuleLeft + colRuleW / 2, ry);
+      ry += 28;
     });
     ry += 2;
     ctx.direction = 'ltr';
-    ctx.fillStyle = '#1e293b';
-    ctx.font = `500 16px ${mlFont}`;
+    ctx.fillStyle = '#475569';
+    ctx.font = `500 14px ${mlFont}`;
     row.ruleMlLines.forEach((line) => {
       ctx.fillText(line, xRuleLeft + colRuleW / 2, ry);
-      ry += 24;
+      ry += 21;
     });
 
     // Col 3: Letters
     const lettersContentH =
       row.letterLines.length * 32 +
-      (row.noteMlLines.length > 0 ? row.noteMlLines.length * 21 + 6 : 0);
+      (row.noteArabiMlLines.length > 0 ? row.noteArabiMlLines.length * 24 + 4 : 0) +
+      (row.noteMlLines.length > 0 ? row.noteMlLines.length * 20 + 4 : 0);
     let ly = y + (row.rowHeight - lettersContentH) / 2 + 16;
     ctx.direction = 'rtl';
     ctx.fillStyle = '#0f172a';
@@ -307,14 +350,24 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
       ctx.fillText(line, xLettersLeft + colLettersW / 2, ly);
       ly += 32;
     });
+    if (row.noteArabiMlLines.length > 0) {
+      ly += 2;
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#334155';
+      ctx.font = `600 16px ${arabiMlFont}`;
+      row.noteArabiMlLines.forEach((line) => {
+        ctx.fillText(line, xLettersLeft + colLettersW / 2, ly);
+        ly += 24;
+      });
+    }
     if (row.noteMlLines.length > 0) {
-      ly += 4;
+      ly += 2;
       ctx.direction = 'ltr';
       ctx.fillStyle = '#475569';
-      ctx.font = `500 14px ${mlFont}`;
+      ctx.font = `500 13px ${mlFont}`;
       row.noteMlLines.forEach((line) => {
         ctx.fillText(line, xLettersLeft + colLettersW / 2, ly);
-        ly += 21;
+        ly += 20;
       });
     }
 
@@ -343,17 +396,19 @@ function renderRuleChartCanvas(table: TajweedRuleChartTable): HTMLCanvasElement 
 interface MeasuredWaqfRow {
   sign: string;
   nameArLines: string[];
+  meaningArabiMlLines: string[];
   meaningMlLines: string[];
   rowHeight: number;
 }
 
 function renderWaqfChartCanvas(): HTMLCanvasElement {
   const arabicFont = getResolvedFont('--font-amiri', '"Amiri", serif');
+  const arabiMlFont = `"IbadiaArabiMalayalam", ${arabicFont}`;
   const mlFont = getResolvedFont('--font-malayalam', '"Noto Sans Malayalam", sans-serif');
 
   const contentW = CARD_LOGICAL_WIDTH - CARD_SIDE_PAD * 2; // 936px
   const colSignW = 112;
-  const colNameW = 290;
+  const colNameW = 280;
   const colMeaningW = contentW - colSignW - colNameW;
 
   const measureCanvas = document.createElement('canvas');
@@ -361,20 +416,24 @@ function renderWaqfChartCanvas(): HTMLCanvasElement {
 
   const measuredRows: MeasuredWaqfRow[] = WAQF_CHART_ROWS.map((row) => {
     mctx.font = `700 21px ${arabicFont}`;
-    const nameArLines = wrapTextLines(mctx, row.nameAr, colNameW - 24);
-    mctx.font = `500 16px ${mlFont}`;
-    const meaningMlLines = wrapTextLines(mctx, row.meaningMl, colMeaningW - 28);
-    const contentH = Math.max(nameArLines.length * 30, meaningMlLines.length * 24);
+    const nameArLines = wrapTextLines(mctx, row.nameAr, colNameW - 22);
+    mctx.font = `600 19px ${arabiMlFont}`;
+    const meaningArabiMlLines = wrapTextLines(mctx, row.meaningArabiMl, colMeaningW - 26);
+    mctx.font = `500 14px ${mlFont}`;
+    const meaningMlLines = wrapTextLines(mctx, row.meaningMl, colMeaningW - 26);
+    const meaningH = meaningArabiMlLines.length * 28 + meaningMlLines.length * 21 + 4;
+    const contentH = Math.max(nameArLines.length * 30, meaningH);
     return {
       sign: row.sign,
       nameArLines,
+      meaningArabiMlLines,
       meaningMlLines,
-      rowHeight: Math.max(58, contentH + 26),
+      rowHeight: Math.max(70, contentH + 26),
     };
   });
 
-  const bannerH = 104;
-  const theadH = 62;
+  const bannerH = 128;
+  const theadH = 66;
   const rowsTotalH = measuredRows.reduce((sum, r) => sum + r.rowHeight, 0);
   const logicalHeight =
     CARD_TOP_PAD + bannerH + theadH + rowsTotalH + CARD_BOTTOM_FOOTER_RESERVE + 24;
@@ -385,7 +444,12 @@ function renderWaqfChartCanvas(): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   ctx.scale(CARD_HIDPI_SCALE, CARD_HIDPI_SCALE);
 
-  drawUnifiedCardShell(ctx, CARD_LOGICAL_WIDTH, logicalHeight, 'Waqf Signs · Arabic & Malayalam');
+  drawUnifiedCardShell(
+    ctx,
+    CARD_LOGICAL_WIDTH,
+    logicalHeight,
+    'Waqf Signs · Arabi-Malayalam & Malayalam'
+  );
 
   const x0 = CARD_SIDE_PAD;
   let y = CARD_TOP_PAD;
@@ -399,13 +463,18 @@ function renderWaqfChartCanvas(): HTMLCanvasElement {
   ctx.textBaseline = 'middle';
   ctx.direction = 'rtl';
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 32px ${arabicFont}`;
-  ctx.fillText(TAJWEED_CHART_COLUMNS.waqfTitleAr, x0 + contentW / 2, y + 38);
+  ctx.font = `700 30px ${arabicFont}`;
+  ctx.fillText(TAJWEED_CHART_COLUMNS.waqfTitleAr, x0 + contentW / 2, y + 32);
+
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#d1fae5';
+  ctx.font = `600 22px ${arabiMlFont}`;
+  ctx.fillText(TAJWEED_CHART_COLUMNS.waqfTitleArabiMl, x0 + contentW / 2, y + 70);
 
   ctx.direction = 'ltr';
-  ctx.fillStyle = '#d1fae5';
-  ctx.font = `600 18px ${mlFont}`;
-  ctx.fillText(TAJWEED_CHART_COLUMNS.waqfTitleMl, x0 + contentW / 2, y + 78);
+  ctx.fillStyle = '#ecfdf5';
+  ctx.font = `600 16px ${mlFont}`;
+  ctx.fillText(TAJWEED_CHART_COLUMNS.waqfTitleMl, x0 + contentW / 2, y + 105);
 
   y += bannerH;
 
@@ -416,35 +485,35 @@ function renderWaqfChartCanvas(): HTMLCanvasElement {
   ctx.fillStyle = '#ecfdf5';
   ctx.fillRect(x0, y, contentW, theadH);
 
-  const drawColHeader = (cx: number, cy: number, ar: string, ml: string) => {
+  const drawColHeader = (cx: number, cy: number, arabiMl: string, ml: string) => {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
     ctx.fillStyle = '#065f46';
-    ctx.font = `700 19px ${arabicFont}`;
-    ctx.fillText(ar, cx, cy + 20);
+    ctx.font = `700 19px ${arabiMlFont}`;
+    ctx.fillText(arabiMl, cx, cy + 22);
     ctx.direction = 'ltr';
     ctx.fillStyle = '#047857';
     ctx.font = `600 13px ${mlFont}`;
-    ctx.fillText(ml, cx, cy + 44);
+    ctx.fillText(ml, cx, cy + 47);
   };
 
   drawColHeader(
     xSignLeft + colSignW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.waqfSignAr,
+    '•',
     TAJWEED_CHART_COLUMNS.waqfSignMl
   );
   drawColHeader(
     xNameLeft + colNameW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.waqfNameAr,
+    TAJWEED_CHART_COLUMNS.waqfSignColArabiMl,
     TAJWEED_CHART_COLUMNS.waqfNameMl
   );
   drawColHeader(
     xMeaningLeft + colMeaningW / 2,
     y,
-    TAJWEED_CHART_COLUMNS.waqfMeaningAr,
+    TAJWEED_CHART_COLUMNS.waqfMeaningColArabiMl,
     TAJWEED_CHART_COLUMNS.waqfMeaningMl
   );
 
@@ -492,15 +561,23 @@ function renderWaqfChartCanvas(): HTMLCanvasElement {
       ny += 30;
     });
 
-    // Meaning (Malayalam)
-    const meanH = row.meaningMlLines.length * 24;
-    let my = y + (row.rowHeight - meanH) / 2 + 12;
+    // Meaning (Arabi-Malayalam + Malayalam)
+    const meanH = row.meaningArabiMlLines.length * 28 + row.meaningMlLines.length * 21 + 4;
+    let my = y + (row.rowHeight - meanH) / 2 + 14;
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `600 19px ${arabiMlFont}`;
+    row.meaningArabiMlLines.forEach((line) => {
+      ctx.fillText(line, xMeaningLeft + colMeaningW / 2, my);
+      my += 28;
+    });
+    my += 4;
     ctx.direction = 'ltr';
-    ctx.fillStyle = '#1e293b';
-    ctx.font = `500 16px ${mlFont}`;
+    ctx.fillStyle = '#475569';
+    ctx.font = `500 14px ${mlFont}`;
     row.meaningMlLines.forEach((line) => {
       ctx.fillText(line, xMeaningLeft + colMeaningW / 2, my);
-      my += 24;
+      my += 21;
     });
 
     y += row.rowHeight;

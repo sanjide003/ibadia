@@ -11,6 +11,9 @@ import '../services/web_platform_bridge.dart';
 class AppUpdateState {
   final String currentVersion;
   final int currentBuildNumber;
+  final String? installedPackageName;
+  final String? installedCertSha256;
+  final String? remoteCertSha256;
   final bool isChecking;
   final bool isDownloading;
   final bool isInstalling;
@@ -21,12 +24,16 @@ class AppUpdateState {
   final String? downloadUrl;
   final String? downloadedApkPath;
   final bool needsInstallPermission;
+  final bool signatureMismatch;
   final String? errorMessage;
   final UpdateCheckOutcome? lastManualOutcome;
 
   const AppUpdateState({
     this.currentVersion = AppBranding.appVersion,
     this.currentBuildNumber = AppBranding.appBuildNumber,
+    this.installedPackageName,
+    this.installedCertSha256,
+    this.remoteCertSha256,
     this.isChecking = false,
     this.isDownloading = false,
     this.isInstalling = false,
@@ -37,6 +44,7 @@ class AppUpdateState {
     this.downloadUrl,
     this.downloadedApkPath,
     this.needsInstallPermission = false,
+    this.signatureMismatch = false,
     this.errorMessage,
     this.lastManualOutcome,
   });
@@ -46,6 +54,9 @@ class AppUpdateState {
   AppUpdateState copyWith({
     String? currentVersion,
     int? currentBuildNumber,
+    String? installedPackageName,
+    String? installedCertSha256,
+    String? remoteCertSha256,
     bool? isChecking,
     bool? isDownloading,
     bool? isInstalling,
@@ -58,6 +69,7 @@ class AppUpdateState {
     String? downloadedApkPath,
     bool clearDownloadedApkPath = false,
     bool? needsInstallPermission,
+    bool? signatureMismatch,
     String? errorMessage,
     bool clearError = false,
     UpdateCheckOutcome? lastManualOutcome,
@@ -66,6 +78,9 @@ class AppUpdateState {
     return AppUpdateState(
       currentVersion: currentVersion ?? this.currentVersion,
       currentBuildNumber: currentBuildNumber ?? this.currentBuildNumber,
+      installedPackageName: installedPackageName ?? this.installedPackageName,
+      installedCertSha256: installedCertSha256 ?? this.installedCertSha256,
+      remoteCertSha256: remoteCertSha256 ?? this.remoteCertSha256,
       isChecking: isChecking ?? this.isChecking,
       isDownloading: isDownloading ?? this.isDownloading,
       isInstalling: isInstalling ?? this.isInstalling,
@@ -81,6 +96,7 @@ class AppUpdateState {
           : (downloadedApkPath ?? this.downloadedApkPath),
       needsInstallPermission:
           needsInstallPermission ?? this.needsInstallPermission,
+      signatureMismatch: signatureMismatch ?? this.signatureMismatch,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       lastManualOutcome: clearLastManualOutcome
           ? null
@@ -111,14 +127,18 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           currentVersion:
               info.versionName.isNotEmpty ? info.versionName : null,
           currentBuildNumber: effectiveBuild,
+          installedPackageName:
+              info.packageName.isNotEmpty ? info.packageName : null,
+          installedCertSha256: info.signingCertSha256.isNotEmpty
+              ? info.signingCertSha256
+              : null,
         );
       }
     }
   }
 
-  /// Checks whether a newer build exists on GitHub Releases (Android) or Vercel (`/app_version.json`).
-  /// Because both endpoints always point to the newest rolling release, jumping across
-  /// multiple skipped updates lands directly on the latest build in 1 click.
+  /// Checks whether a newer build exists on GitHub Releases / Vercel fallback (Android)
+  /// or `/app_version.json` (Web/PWA).
   Future<UpdateCheckOutcome> checkForUpdates({bool silent = true}) async {
     if (state.isChecking || state.isDownloading) {
       return state.updateAvailable
@@ -135,8 +155,8 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     try {
       await _hydrateLocalVersion();
 
-      final String? manifestUrl = _resolveManifestUrl();
-      if (manifestUrl == null || manifestUrl.isEmpty) {
+      final List<String> manifestUrls = _resolveManifestUrls();
+      if (manifestUrls.isEmpty) {
         state = state.copyWith(
           isChecking: false,
           lastManualOutcome: silent ? null : UpdateCheckOutcome.unavailable,
@@ -144,41 +164,48 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         return UpdateCheckOutcome.unavailable;
       }
 
-      final baseUri = Uri.parse(manifestUrl);
-      final bustedUri = baseUri.replace(
-        queryParameters: {
-          ...baseUri.queryParameters,
-          't': DateTime.now().millisecondsSinceEpoch.toString(),
-        },
-      );
+      Map<String, dynamic>? decoded;
+      String? lastError;
 
-      final response = await http
-          .get(bustedUri, headers: const {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 12));
+      for (final manifestUrl in manifestUrls) {
+        try {
+          final baseUri = Uri.parse(manifestUrl);
+          final bustedUri = baseUri.replace(
+            queryParameters: {
+              ...baseUri.queryParameters,
+              't': DateTime.now().millisecondsSinceEpoch.toString(),
+            },
+          );
 
-      if (response.statusCode != 200) {
-        state = state.copyWith(
-          isChecking: false,
-          errorMessage: silent ? null : 'HTTP ${response.statusCode}',
-          lastManualOutcome: silent ? null : UpdateCheckOutcome.unavailable,
-        );
-        return UpdateCheckOutcome.unavailable;
+          final response = await http
+              .get(bustedUri, headers: const {'Accept': 'application/json'})
+              .timeout(const Duration(seconds: 12));
+
+          if (response.statusCode != 200) {
+            lastError = 'HTTP ${response.statusCode}';
+            continue;
+          }
+
+          final trimmedBody = response.body.trimLeft();
+          if (!trimmedBody.startsWith('{')) {
+            lastError = 'invalid_manifest';
+            continue;
+          }
+
+          final parsed = jsonDecode(trimmedBody);
+          if (parsed is Map<String, dynamic>) {
+            decoded = parsed;
+            break;
+          }
+        } catch (e) {
+          lastError = e.toString();
+        }
       }
 
-      final trimmedBody = response.body.trimLeft();
-      if (!trimmedBody.startsWith('{')) {
-        // Local dev / SPA fallback returning HTML instead of JSON.
+      if (decoded == null) {
         state = state.copyWith(
           isChecking: false,
-          lastManualOutcome: silent ? null : UpdateCheckOutcome.unavailable,
-        );
-        return UpdateCheckOutcome.unavailable;
-      }
-
-      final decoded = jsonDecode(trimmedBody);
-      if (decoded is! Map<String, dynamic>) {
-        state = state.copyWith(
-          isChecking: false,
+          errorMessage: silent ? null : (lastError ?? 'unavailable'),
           lastManualOutcome: silent ? null : UpdateCheckOutcome.unavailable,
         );
         return UpdateCheckOutcome.unavailable;
@@ -190,19 +217,52 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       final int remoteBuild = rawBuild is int
           ? rawBuild
           : int.tryParse(rawBuild?.toString() ?? '') ?? 0;
+      final String remoteCommit =
+          (decoded['commit'] ?? '').toString().trim();
+      final String remotePkg =
+          (decoded['packageName'] ?? '').toString().trim();
+      final String remoteCertSha256 =
+          (decoded['signingCertSha256'] ?? '').toString().trim().toLowerCase();
 
       final String? remoteApkUrl = decoded['apkUrl']?.toString().trim();
-      final resolvedDownloadUrl = (remoteApkUrl != null && remoteApkUrl.isNotEmpty)
-          ? remoteApkUrl
-          : AppBranding.resolvedAndroidApkUrl;
+      final resolvedDownloadUrl =
+          (remoteApkUrl != null && remoteApkUrl.isNotEmpty)
+              ? remoteApkUrl
+              : AppBranding.resolvedAndroidApkUrl;
 
-      if (remoteBuild > state.currentBuildNumber) {
+      final localCert = (state.installedCertSha256 ?? '').trim().toLowerCase();
+      final localPkg = (state.installedPackageName ?? '').trim();
+      final bool certConflict = !kIsWeb &&
+          localCert.isNotEmpty &&
+          remoteCertSha256.isNotEmpty &&
+          localCert != remoteCertSha256;
+      final bool pkgConflict = !kIsWeb &&
+          localPkg.isNotEmpty &&
+          remotePkg.isNotEmpty &&
+          localPkg != remotePkg;
+      final bool hasSignatureConflict = certConflict || pkgConflict;
+
+      final bool hasNewerBuild = remoteBuild > state.currentBuildNumber;
+      final bool hasNewerWebCommit = kIsWeb &&
+          remoteCommit.isNotEmpty &&
+          AppBranding.appCommit.isNotEmpty &&
+          remoteCommit != AppBranding.appCommit;
+
+      if (hasNewerBuild || hasNewerWebCommit) {
+        final bool buildChanged = state.latestBuildNumber != remoteBuild;
         state = state.copyWith(
           isChecking: false,
           updateAvailable: true,
           latestVersion: remoteVersion,
-          latestBuildNumber: remoteBuild,
+          latestBuildNumber:
+              remoteBuild > 0 ? remoteBuild : state.currentBuildNumber,
+          remoteCertSha256:
+              remoteCertSha256.isNotEmpty ? remoteCertSha256 : null,
           downloadUrl: resolvedDownloadUrl,
+          clearDownloadedApkPath: buildChanged,
+          needsInstallPermission:
+              buildChanged ? false : state.needsInstallPermission,
+          signatureMismatch: hasSignatureConflict,
           lastManualOutcome:
               silent ? null : UpdateCheckOutcome.updateAvailable,
         );
@@ -214,6 +274,9 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         updateAvailable: false,
         latestVersion: remoteVersion,
         latestBuildNumber: remoteBuild,
+        remoteCertSha256:
+            remoteCertSha256.isNotEmpty ? remoteCertSha256 : null,
+        signatureMismatch: false,
         lastManualOutcome: silent ? null : UpdateCheckOutcome.upToDate,
       );
       return UpdateCheckOutcome.upToDate;
@@ -231,25 +294,30 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     state = state.copyWith(clearLastManualOutcome: true);
   }
 
-  String? _resolveManifestUrl() {
+  List<String> _resolveManifestUrls() {
     if (kIsWeb) {
       final origin = WebPlatformBridge.instance.currentWebUrl;
-      if (origin.isEmpty) return null;
-      return '$origin/app_version.json';
+      if (origin.isEmpty) return const [];
+      final cleanOrigin = origin.replaceAll(RegExp(r'/+$'), '');
+      return ['$cleanOrigin/app_version.json'];
     }
-    final androidManifest = AppBranding.resolvedAndroidUpdateManifestUrl;
-    return androidManifest.isNotEmpty ? androidManifest : null;
+    return AppBranding.androidManifestCandidateUrls;
   }
 
   /// Executes 1-click update:
   /// - Web/PWA: clears service worker caches and reloads the newest deploy.
-  /// - Android APK: downloads `latest/Ibadia.apk` with live progress, then
-  ///   launches Android's PackageInstaller (handling unknown-app permission cleanly).
+  /// - Android APK: downloads `latest/Ibadia.apk` with live progress, verifies
+  ///   package/signature compatibility, then launches Android's PackageInstaller.
   Future<void> performOneClickUpdate() async {
     if (kIsWeb) {
       state = state.copyWith(isInstalling: true, clearError: true);
       await WebPlatformBridge.instance.applyWebUpdate();
       state = state.copyWith(isInstalling: false);
+      return;
+    }
+
+    if (state.signatureMismatch) {
+      state = state.copyWith(errorMessage: 'signature_mismatch');
       return;
     }
 
@@ -260,10 +328,8 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       return;
     }
 
-    final apkUrl = (state.downloadUrl != null && state.downloadUrl!.isNotEmpty)
-        ? state.downloadUrl!
-        : AppBranding.resolvedAndroidApkUrl;
-    if (apkUrl.isEmpty) {
+    final apkCandidates = AppBranding.androidApkCandidateUrls(state.downloadUrl);
+    if (apkCandidates.isEmpty) {
       state = state.copyWith(errorMessage: 'missing_apk_url');
       return;
     }
@@ -272,17 +338,22 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       isDownloading: true,
       downloadProgress: 0.0,
       needsInstallPermission: false,
+      clearDownloadedApkPath: true,
       clearError: true,
     );
 
-    final filePath = await AndroidUpdaterBridge.instance.downloadApk(
-      url: apkUrl,
-      onProgress: (p) {
-        if (mounted) {
-          state = state.copyWith(downloadProgress: p);
-        }
-      },
-    );
+    String? filePath;
+    for (final apkUrl in apkCandidates) {
+      filePath = await AndroidUpdaterBridge.instance.downloadApk(
+        url: apkUrl,
+        onProgress: (p) {
+          if (mounted) {
+            state = state.copyWith(downloadProgress: p);
+          }
+        },
+      );
+      if (filePath != null) break;
+    }
 
     if (filePath == null) {
       state = state.copyWith(
@@ -301,6 +372,25 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     await _installApkFile(filePath);
   }
 
+  /// Automatically resumes APK installation when the user returns from
+  /// Android Settings after granting "Install unknown apps".
+  Future<void> resumePendingInstallIfPermitted() async {
+    if (kIsWeb ||
+        !state.needsInstallPermission ||
+        state.signatureMismatch ||
+        state.isInstalling ||
+        state.isDownloading) {
+      return;
+    }
+    final cachedPath = state.downloadedApkPath;
+    if (cachedPath == null || cachedPath.isEmpty) return;
+    final permitted =
+        await AndroidUpdaterBridge.instance.canRequestPackageInstalls();
+    if (permitted && mounted) {
+      await _installApkFile(cachedPath);
+    }
+  }
+
   Future<void> _installApkFile(String filePath) async {
     state = state.copyWith(isInstalling: true, clearError: true);
     final res = await AndroidUpdaterBridge.instance.installApk(filePath);
@@ -311,11 +401,35 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         state = state.copyWith(
           isInstalling: false,
           needsInstallPermission: false,
+          signatureMismatch: false,
         );
       case ApkInstallResult.permissionRequired:
         state = state.copyWith(
           isInstalling: false,
           needsInstallPermission: true,
+        );
+      case ApkInstallResult.signatureMismatch:
+        state = state.copyWith(
+          isInstalling: false,
+          signatureMismatch: true,
+          errorMessage: 'signature_mismatch',
+        );
+      case ApkInstallResult.versionDowngrade:
+        state = state.copyWith(
+          isInstalling: false,
+          errorMessage: 'version_downgrade',
+        );
+      case ApkInstallResult.packageMismatch:
+        state = state.copyWith(
+          isInstalling: false,
+          signatureMismatch: true,
+          errorMessage: 'package_mismatch',
+        );
+      case ApkInstallResult.corruptApk:
+        state = state.copyWith(
+          isInstalling: false,
+          clearDownloadedApkPath: true,
+          errorMessage: 'corrupt_apk',
         );
       case ApkInstallResult.failed:
         state = state.copyWith(
@@ -323,6 +437,11 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           errorMessage: 'install_failed',
         );
     }
+  }
+
+  Future<bool> openAppUninstallOrInfo() async {
+    if (kIsWeb) return false;
+    return AndroidUpdaterBridge.instance.openAppUninstallOrInfo();
   }
 
   Future<void> openApkInBrowserFallback() async {

@@ -14,6 +14,7 @@ import '../providers/update_provider.dart';
 import '../services/prayer_alarm_bridge.dart';
 import '../widgets/quick_reader_controls.dart';
 import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
 import 'features_views.dart';
 
 enum SettingsScope { quran, features, ibadah, all }
@@ -1327,7 +1328,7 @@ class SettingsTabView extends ConsumerWidget {
     );
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 92),
       children: [
         // 0. TV / Classroom Projection & Font Size Card
         Container(
@@ -1480,8 +1481,12 @@ class SettingsTabView extends ConsumerWidget {
 
         const SizedBox(height: 16),
 
-        // 4. App Version Footer Card
-        _AppBrandFooterCard(strings: t),
+        // 4. Unified App Updates, Install PWA, Download APK & Share Card
+        HomeAppUpdatesCard(
+          strings: t,
+          cardBg: cardBg,
+          cardBorder: cardBorder,
+        ),
       ],
     );
   }

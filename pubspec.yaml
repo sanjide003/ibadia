@@ -59,6 +59,18 @@ flutter:
     - family: IbadiaArabiMalayalam
       fonts:
         - asset: assets/fonts/IbadiaArabiMalayalam.ttf
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/plus_jakarta_sans.ttf
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/amiri.ttf
+    - family: NotoSansMalayalam
+      fonts:
+        - asset: assets/fonts/noto_sans_malayalam.ttf
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/noto_sans_arabic.ttf
 
 flutter_launcher_icons:
   android: true

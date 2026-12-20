@@ -1109,21 +1109,80 @@ Future<void> showTajweedLegendSheet(
   await openTajweedHub(context, strings: strings);
 }
 
-class TajweedColorPaletteBody extends ConsumerWidget {
+class TajweedColorPaletteBody extends ConsumerStatefulWidget {
   final AppStrings strings;
   final EdgeInsetsGeometry padding;
+  final TajweedRule? initialRule;
 
   const TajweedColorPaletteBody({
     super.key,
     required this.strings,
     this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 28),
+    this.initialRule,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TajweedColorPaletteBody> createState() =>
+      _TajweedColorPaletteBodyState();
+}
+
+class _TajweedColorPaletteBodyState
+    extends ConsumerState<TajweedColorPaletteBody> {
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _targetKey = GlobalKey();
+  bool _highlightActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialRule != null) {
+      _highlightActive = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToInitialRule();
+      });
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
+        if (mounted && _highlightActive) {
+          setState(() => _highlightActive = false);
+        }
+      });
+    }
+  }
+
+  Future<void> _scrollToInitialRule() async {
+    final target = widget.initialRule;
+    if (!mounted || target == null) return;
+    final idx = TajweedEngine.legend.indexWhere((m) => m.rule == target);
+    if (idx < 0) return;
+
+    if (_targetKey.currentContext == null && _scrollCtrl.hasClients) {
+      final estOffset =
+          (idx * 104.0).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      _scrollCtrl.jumpTo(estOffset);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    final ctx = _targetKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutCubic,
+        alignment: 0.16,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
-    final expLang = strings.explanationLang;
+    final expLang = widget.strings.explanationLang;
     final settings = ref.watch(settingsProvider);
     final double scale = AppTypography.unifiedScale(settings);
     final double hintPx = AppTypography.scaled(12.8, scale);
@@ -1132,13 +1191,14 @@ class TajweedColorPaletteBody extends ConsumerWidget {
 
     return NoTextScaling(
       child: ListView.separated(
-        padding: padding,
+        controller: _scrollCtrl,
+        padding: widget.padding,
         itemCount: TajweedEngine.legend.length + 1,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (ctx, idx) {
           if (idx == 0) {
             return Text(
-              strings.tajweedTapHint,
+              widget.strings.tajweedTapHint,
               style: TextStyle(
                 fontSize: hintPx,
                 color: cs.onSurfaceVariant,
@@ -1148,22 +1208,28 @@ class TajweedColorPaletteBody extends ConsumerWidget {
 
           final meta = TajweedEngine.legend[idx - 1];
           final color = meta.colorFor(isDark);
+          final isTarget = meta.rule == widget.initialRule;
+          final isHl = isTarget && _highlightActive;
+
           return Material(
-            color: color.withValues(alpha: 0.08),
+            key: isTarget ? _targetKey : null,
+            color: color.withValues(alpha: isHl ? 0.17 : 0.08),
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () => showTajweedRuleInspectorSheet(
                 ctx,
                 meta: meta,
-                strings: strings,
+                strings: widget.strings,
               ),
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 280),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: color.withValues(alpha: 0.32),
+                    color: color.withValues(alpha: isHl ? 0.92 : 0.32),
+                    width: isHl ? 2.0 : 1.0,
                   ),
                 ),
                 child: Column(
@@ -1415,12 +1481,16 @@ class TajweedPrimerChapterContent extends ConsumerWidget {
   final TajweedPrimerChapter chapter;
   final Color cardBg;
   final Color cardBorder;
+  final int? highlightedBlockIndex;
+  final GlobalKey? Function(int blockIndex)? blockKeyBuilder;
 
   const TajweedPrimerChapterContent({
     super.key,
     required this.chapter,
     required this.cardBg,
     required this.cardBorder,
+    this.highlightedBlockIndex,
+    this.blockKeyBuilder,
   });
 
   @override
@@ -1495,15 +1565,35 @@ class TajweedPrimerChapterContent extends ConsumerWidget {
           const SizedBox(height: 14),
           for (int i = 0; i < chapter.blocks.length; i++) ...[
             if (i > 0) const SizedBox(height: 14),
-            _buildBlock(
-              context,
-              chapter.blocks[i],
-              accent,
-              expLang,
-              strings,
-              isDark,
-              cs,
-              scale,
+            Builder(
+              builder: (_) {
+                final isHl = highlightedBlockIndex == i;
+                return AnimatedContainer(
+                  key: blockKeyBuilder?.call(i),
+                  duration: const Duration(milliseconds: 280),
+                  padding: isHl ? const EdgeInsets.all(6) : EdgeInsets.zero,
+                  decoration: isHl
+                      ? BoxDecoration(
+                          color: accent.withValues(alpha: 0.09),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.85),
+                            width: 1.8,
+                          ),
+                        )
+                      : null,
+                  child: _buildBlock(
+                    context,
+                    chapter.blocks[i],
+                    accent,
+                    expLang,
+                    strings,
+                    isDark,
+                    cs,
+                    scale,
+                  ),
+                );
+              },
             ),
           ],
         ],

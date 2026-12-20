@@ -1,16 +1,24 @@
 class AndroidVersionInfo {
+  final String packageName;
   final String versionName;
   final int versionCode;
+  final String signingCertSha256;
 
   const AndroidVersionInfo({
+    this.packageName = '',
     required this.versionName,
     required this.versionCode,
+    this.signingCertSha256 = '',
   });
 }
 
 enum ApkInstallResult {
   started,
   permissionRequired,
+  signatureMismatch,
+  versionDowngrade,
+  packageMismatch,
+  corruptApk,
   failed,
 }
 
@@ -29,8 +37,12 @@ class AndroidUpdaterBridge {
   }) async =>
       null;
 
+  Future<bool> canRequestPackageInstalls() async => false;
+
   Future<ApkInstallResult> installApk(String filePath) async =>
       ApkInstallResult.failed;
+
+  Future<bool> openAppUninstallOrInfo() async => false;
 
   Future<bool> openExternalUrl(String url) async => false;
 }

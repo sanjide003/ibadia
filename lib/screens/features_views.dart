@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -14,6 +15,7 @@ import '../providers/quran_providers.dart';
 import '../services/prayer_alarm_bridge.dart';
 import '../services/storage_service.dart';
 import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
 import 'adhkar_tasbih_views.dart';
 import 'asmaul_husna_view.dart';
 
@@ -969,26 +971,59 @@ class PrayerAutoSilentSection extends ConsumerWidget {
         ] else ...[
           const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: cs.surfaceContainerHighest.withValues(alpha: 0.38),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline_rounded,
-                    size: 16, color: cs.onSurfaceVariant),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    t.autoSilentWebNote,
-                    style: TextStyle(
-                      fontSize: 11.5,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
                       color: cs.onSurfaceVariant,
-                      height: 1.35,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t.autoSilentWebNote,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (kIsWeb) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => triggerAndroidApkDownload(context, t),
+                    icon: Icon(
+                      Icons.android_rounded,
+                      size: 16,
+                      color: isDark ? AppBranding.accentGold : cs.primary,
+                    ),
+                    label: Text(
+                      t.downloadApkAction,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

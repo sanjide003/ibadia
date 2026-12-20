@@ -564,4 +564,251 @@ class QuranApiService {
       translations: translations,
     );
   }
+
+  static final RegExp _arabicDiacriticsRe = RegExp(
+    r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]',
+  );
+  static final RegExp _arabicScriptRe = RegExp(r'[\u0600-\u06FF]');
+  static final RegExp _malayalamScriptRe = RegExp(r'[\u0D00-\u0D7F]');
+
+  static String normalizeArabicSearch(String input) {
+    return input
+        .replaceAll(_arabicDiacriticsRe, '')
+        .replaceAll('\u0671', '\u0627') // Alef Wasla -> Alef
+        .replaceAll('\u0623', '\u0627') // Alef Hamza Above -> Alef
+        .replaceAll('\u0625', '\u0627') // Alef Hamza Below -> Alef
+        .replaceAll('\u0622', '\u0627') // Alef Madda -> Alef
+        .replaceAll('\u0629', '\u0647') // Ta Marbuta -> Ha
+        .replaceAll('\u0649', '\u064A') // Alef Maksura -> Ya
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  Future<List<QuranAyahSearchHit>> searchCachedAyahsOffline(
+    String rawQuery, {
+    List<SurahSummary> surahs = const [],
+    int maxResults = 16,
+  }) async {
+    final trimmed = rawQuery.trim();
+    if (trimmed.length < 2) return const [];
+
+    await HiveDb.instance.ensureInitialized();
+    final box = HiveDb.instance.quranCacheBox;
+
+    final bool isArabicQuery = _arabicScriptRe.hasMatch(trimmed);
+    final String normArQuery =
+        isArabicQuery ? normalizeArabicSearch(trimmed) : '';
+    final String lowerQuery = trimmed.toLowerCase();
+
+    final surahMap = <int, SurahSummary>{
+      for (final s in surahs) s.number: s,
+    };
+
+    final hits = <QuranAyahSearchHit>[];
+    final seenKeys = <String>{};
+
+    // 1. Scan in-memory / cached Arabic Surahs
+    for (int surahNo = 1; surahNo <= 114; surahNo++) {
+      if (hits.length >= maxResults) break;
+
+      List<AyahItem>? ayahs = _memArabicSurah[surahNo]?.ayahs;
+      SurahSummary? summary =
+          _memArabicSurah[surahNo]?.summary ?? surahMap[surahNo];
+
+      if (ayahs == null) {
+        final rawCached = box.get('cache_surah_ar_v4_$surahNo');
+        if (rawCached is String && rawCached.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(rawCached) as Map<String, dynamic>;
+            summary ??= SurahSummary.fromJson(
+              Map<String, dynamic>.from(decoded['summary'] as Map),
+            );
+            ayahs = (decoded['ayahs'] as List<dynamic>)
+                .whereType<Map>()
+                .map((e) => AyahItem.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          } catch (_) {}
+        }
+      }
+
+      if (isArabicQuery && ayahs != null) {
+        for (final ayah in ayahs) {
+          if (hits.length >= maxResults) break;
+          final normAyah = normalizeArabicSearch(ayah.arabicText);
+          if (normAyah.contains(normArQuery)) {
+            final dedupKey = '$surahNo:${ayah.numberInSurah}';
+            if (seenKeys.add(dedupKey)) {
+              hits.add(
+                QuranAyahSearchHit(
+                  surahNumber: surahNo,
+                  ayahNumber: ayah.numberInSurah,
+                  surahEnglishName:
+                      summary?.englishName ?? 'Surah $surahNo',
+                  surahArabicName: summary?.nameArabic ?? '',
+                  snippet: ayah.arabicText,
+                  editionCode: 'ar',
+                  isFromCache: true,
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      if (!isArabicQuery) {
+        for (final code in const ['ml', 'en']) {
+          if (hits.length >= maxResults) break;
+          List<String>? trList = _memSurahTranslations['${surahNo}_$code'];
+          if (trList == null) {
+            final rawTr = box.get('cache_surah_tr_v3_${surahNo}_$code');
+            if (rawTr is String && rawTr.isNotEmpty) {
+              try {
+                final decoded = jsonDecode(rawTr) as List<dynamic>;
+                trList = decoded.map((e) => e.toString()).toList();
+              } catch (_) {}
+            }
+          }
+          if (trList == null) continue;
+          for (int i = 0; i < trList.length; i++) {
+            if (hits.length >= maxResults) break;
+            final trText = trList[i];
+            if (trText.toLowerCase().contains(lowerQuery)) {
+              final ayahNo = i + 1;
+              final dedupKey = '$surahNo:$ayahNo';
+              if (seenKeys.add(dedupKey)) {
+                hits.add(
+                  QuranAyahSearchHit(
+                    surahNumber: surahNo,
+                    ayahNumber: ayahNo,
+                    surahEnglishName:
+                        summary?.englishName ?? 'Surah $surahNo',
+                    surahArabicName: summary?.nameArabic ?? '',
+                    snippet: trText,
+                    editionCode: code,
+                    isFromCache: true,
+                  ),
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return hits;
+  }
+
+  Future<({List<QuranAyahSearchHit> hits, bool offlineOrFailed})>
+      searchAyahsOnline(
+    String rawQuery, {
+    String appLanguage = 'en',
+    int maxResults = 16,
+  }) async {
+    final trimmed = rawQuery.trim();
+    if (trimmed.length < 3) {
+      return (hits: const <QuranAyahSearchHit>[], offlineOrFailed: false);
+    }
+
+    final bool isArabic = _arabicScriptRe.hasMatch(trimmed);
+    final bool isMalayalam = _malayalamScriptRe.hasMatch(trimmed);
+
+    final List<String> editionsToTry;
+    final String queryParam;
+    if (isArabic) {
+      queryParam = normalizeArabicSearch(trimmed);
+      editionsToTry = const ['quran-simple-clean', 'quran-uthmani'];
+    } else if (isMalayalam) {
+      queryParam = trimmed;
+      editionsToTry = [ApiConfig.malayalamTranslationEdition];
+    } else {
+      queryParam = trimmed;
+      editionsToTry = [ApiConfig.englishTranslationEdition];
+    }
+
+    if (queryParam.length < 2) {
+      return (hits: const <QuranAyahSearchHit>[], offlineOrFailed: false);
+    }
+
+    bool hadNetworkFailure = false;
+
+    for (final edition in editionsToTry) {
+      try {
+        final uri = Uri.parse(
+          '${ApiConfig.quranBaseUrl}/search/${Uri.encodeComponent(queryParam)}/all/$edition',
+        );
+        final res = await http.get(uri).timeout(const Duration(seconds: 10));
+        if (res.statusCode == 404) {
+          return (hits: const <QuranAyahSearchHit>[], offlineOrFailed: false);
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          hadNetworkFailure = true;
+          continue;
+        }
+        final decoded = jsonDecode(res.body);
+        if (decoded is! Map) continue;
+        final data = decoded['data'];
+        if (data is! Map) {
+          return (hits: const <QuranAyahSearchHit>[], offlineOrFailed: false);
+        }
+        final matches = (data['matches'] as List<dynamic>? ?? const []);
+        final hits = <QuranAyahSearchHit>[];
+        final seen = <String>{};
+        for (final m in matches) {
+          if (hits.length >= maxResults) break;
+          if (m is! Map) continue;
+          final surahMap = m['surah'] is Map
+              ? Map<String, dynamic>.from(m['surah'] as Map)
+              : const <String, dynamic>{};
+          final surahNo = (surahMap['number'] as num?)?.toInt() ?? 0;
+          final ayahNo = (m['numberInSurah'] as num?)?.toInt() ?? 0;
+          final text = (m['text'] ?? '').toString().trim();
+          if (surahNo <= 0 || ayahNo <= 0 || text.isEmpty) continue;
+          final key = '$surahNo:$ayahNo';
+          if (!seen.add(key)) continue;
+          hits.add(
+            QuranAyahSearchHit(
+              surahNumber: surahNo,
+              ayahNumber: ayahNo,
+              surahEnglishName:
+                  (surahMap['englishName'] ?? 'Surah $surahNo').toString(),
+              surahArabicName: (surahMap['name'] ?? '').toString(),
+              snippet: text,
+              editionCode: isArabic ? 'ar' : (isMalayalam ? 'ml' : 'en'),
+              isFromCache: false,
+            ),
+          );
+        }
+        if (hits.isNotEmpty || !isArabic) {
+          return (hits: hits, offlineOrFailed: false);
+        }
+      } catch (_) {
+        hadNetworkFailure = true;
+      }
+    }
+
+    return (
+      hits: const <QuranAyahSearchHit>[],
+      offlineOrFailed: hadNetworkFailure,
+    );
+  }
+}
+
+class QuranAyahSearchHit {
+  final int surahNumber;
+  final int ayahNumber;
+  final String surahEnglishName;
+  final String surahArabicName;
+  final String snippet;
+  final String editionCode;
+  final bool isFromCache;
+
+  const QuranAyahSearchHit({
+    required this.surahNumber,
+    required this.ayahNumber,
+    required this.surahEnglishName,
+    required this.surahArabicName,
+    required this.snippet,
+    required this.editionCode,
+    required this.isFromCache,
+  });
 }

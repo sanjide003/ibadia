@@ -270,6 +270,53 @@ class FeatureIndexTile extends ConsumerWidget {
   }
 }
 
+/// Provides anchor GlobalKeys and temporary highlight state inside scrollable
+/// detail pages so deep-search navigation can scroll to and highlight exact sub-sections.
+class SearchAnchorRegistry extends InheritedWidget {
+  final String? activeAnchorId;
+  final bool highlightActive;
+  final Map<String, GlobalKey> _keys;
+
+  const SearchAnchorRegistry({
+    super.key,
+    required this.activeAnchorId,
+    required this.highlightActive,
+    required Map<String, GlobalKey> keys,
+    required super.child,
+  }) : _keys = keys;
+
+  GlobalKey keyFor(String anchorId) =>
+      _keys.putIfAbsent(anchorId, () => GlobalKey());
+
+  static SearchAnchorRegistry? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<SearchAnchorRegistry>();
+  }
+
+  static GlobalKey? keyForAnchor(BuildContext context, String anchorId) {
+    return context
+        .getInheritedWidgetOfExactType<SearchAnchorRegistry>()
+        ?.keyFor(anchorId);
+  }
+
+  static bool isHighlighted(BuildContext context, String anchorId) {
+    final reg = maybeOf(context);
+    return reg != null &&
+        reg.highlightActive &&
+        reg.activeAnchorId == anchorId;
+  }
+
+  static String? activeAnchorOf(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<SearchAnchorRegistry>()
+        ?.activeAnchorId;
+  }
+
+  @override
+  bool updateShouldNotify(covariant SearchAnchorRegistry oldWidget) =>
+      activeAnchorId != oldWidget.activeAnchorId ||
+      highlightActive != oldWidget.highlightActive;
+}
+
 /// Focused single-item scaffold with unified emerald TV header and
 /// thumb-friendly bottom Previous / Next stepping controls.
 class FocusedDetailPage extends ConsumerStatefulWidget {
@@ -287,6 +334,7 @@ class FocusedDetailPage extends ConsumerStatefulWidget {
   final SettingsScope? settingsScope;
   final List<Widget> Function(BuildContext context, int index)? extraActions;
   final ValueChanged<int>? onIndexChanged;
+  final String? initialScrollAnchorId;
 
   const FocusedDetailPage({
     super.key,
@@ -297,6 +345,7 @@ class FocusedDetailPage extends ConsumerStatefulWidget {
     this.settingsScope,
     this.extraActions,
     this.onIndexChanged,
+    this.initialScrollAnchorId,
   });
 
   static bool jumpTo(BuildContext context, int index) {
@@ -313,12 +362,45 @@ class FocusedDetailPage extends ConsumerStatefulWidget {
 class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
   late int _currentIndex;
   final ScrollController _scrollCtrl = ScrollController();
+  final Map<String, GlobalKey> _anchorKeys = {};
+  String? _activeAnchorId;
+  bool _highlightActive = false;
 
   @override
   void initState() {
     super.initState();
     final maxIdx = widget.itemCount > 0 ? widget.itemCount - 1 : 0;
     _currentIndex = widget.initialIndex.clamp(0, maxIdx);
+    _activeAnchorId = widget.initialScrollAnchorId;
+    if (_activeAnchorId != null && _activeAnchorId!.isNotEmpty) {
+      _highlightActive = true;
+      _scheduleAnchorScroll(_activeAnchorId!);
+    }
+  }
+
+  void _scheduleAnchorScroll(String anchorId) {
+    void tryScroll() {
+      if (!mounted) return;
+      final ctx = _anchorKeys[anchorId]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutCubic,
+          alignment: 0.16,
+        );
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      tryScroll();
+      Future<void>.delayed(const Duration(milliseconds: 180), tryScroll);
+    });
+    Future<void>.delayed(const Duration(milliseconds: 2400), () {
+      if (mounted && _highlightActive) {
+        setState(() => _highlightActive = false);
+      }
+    });
   }
 
   @override
@@ -331,7 +413,11 @@ class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
     if (nextIndex < 0 || nextIndex >= widget.itemCount) return;
     if (nextIndex == _currentIndex) return;
     widget.onIndexChanged?.call(nextIndex);
-    setState(() => _currentIndex = nextIndex);
+    setState(() {
+      _currentIndex = nextIndex;
+      _activeAnchorId = null;
+      _highlightActive = false;
+    });
     if (_scrollCtrl.hasClients) {
       _scrollCtrl.jumpTo(0);
     }
@@ -480,18 +566,25 @@ class _FocusedDetailPageState extends ConsumerState<FocusedDetailPage> {
                   : SingleChildScrollView(
                       controller: _scrollCtrl,
                       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: KeyedSubtree(
-                          key: ValueKey(_currentIndex),
-                          child: widget.itemBuilder(
-                            context,
-                            _currentIndex,
-                            t,
-                            headingLang,
-                            expLang,
+                      child: SearchAnchorRegistry(
+                        activeAnchorId: _activeAnchorId,
+                        highlightActive: _highlightActive,
+                        keys: _anchorKeys,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: KeyedSubtree(
+                            key: ValueKey(_currentIndex),
+                            child: Builder(
+                              builder: (anchorCtx) => widget.itemBuilder(
+                                anchorCtx,
+                                _currentIndex,
+                                t,
+                                headingLang,
+                                expLang,
+                              ),
+                            ),
                           ),
                         ),
                       ),

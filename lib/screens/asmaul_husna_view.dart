@@ -383,7 +383,9 @@ class _MeaningDetailBlock extends StatelessWidget {
 }
 
 class AsmaulHusnaView extends ConsumerStatefulWidget {
-  const AsmaulHusnaView({super.key});
+  final int? initialNameNumber;
+
+  const AsmaulHusnaView({super.key, this.initialNameNumber});
 
   @override
   ConsumerState<AsmaulHusnaView> createState() => _AsmaulHusnaViewState();
@@ -391,10 +393,64 @@ class AsmaulHusnaView extends ConsumerStatefulWidget {
 
 class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _targetCardKey = GlobalKey();
+  int? _highlightedNumber;
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    final targetNum = widget.initialNameNumber;
+    if (targetNum != null && targetNum >= 1 && targetNum <= 99) {
+      _highlightedNumber = targetNum;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _focusInitialName(targetNum);
+      });
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
+        if (mounted && _highlightedNumber != null) {
+          setState(() => _highlightedNumber = null);
+        }
+      });
+    }
+  }
+
+  Future<void> _focusInitialName(int targetNum) async {
+    if (!mounted) return;
+    final idx = AsmaulHusnaCatalog.names.indexWhere((n) => n.number == targetNum);
+    if (idx >= 0 && _scrollCtrl.hasClients) {
+      final settings = ref.read(settingsProvider);
+      final viewMode = settings.names99ViewMode;
+      final approxExtent = viewMode == 'grid' ? 38.0 : 120.0;
+      final targetOffset =
+          (idx * approxExtent).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      _scrollCtrl.jumpTo(targetOffset);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    final ctx = _targetCardKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: 0.2,
+      );
+    }
+    if (!mounted) return;
+    final t = ref.read(stringsProvider);
+    final appLanguage = ref.read(settingsProvider).appLanguage;
+    showAsmaulHusnaDetailSheet(
+      context,
+      initialIndex: targetNum - 1,
+      strings: t,
+      appLanguage: appLanguage,
+    );
+  }
+
+  @override
   void dispose() {
+    _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -594,6 +650,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                   ? Directionality(
                       textDirection: TextDirection.rtl,
                       child: GridView.builder(
+                        controller: _scrollCtrl,
                         padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
@@ -607,8 +664,13 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                           final item = filtered[idx];
                           final accent =
                               isDark ? AppBranding.accentGold : cs.primary;
+                          final isTarget = item.number == widget.initialNameNumber;
+                          final isHl = item.number == _highlightedNumber;
                           return Material(
-                            color: palette.cardBg,
+                            key: isTarget ? _targetCardKey : null,
+                            color: isHl
+                                ? accent.withValues(alpha: 0.14)
+                                : palette.cardBg,
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
@@ -627,7 +689,10 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                 ),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: palette.cardBorder),
+                                  border: Border.all(
+                                    color: isHl ? accent : palette.cardBorder,
+                                    width: isHl ? 2.0 : 1.0,
+                                  ),
                                 ),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -687,11 +752,15 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                         final int cols = w >= 1020 ? 3 : (w >= 640 ? 2 : 1);
                         if (cols == 1) {
                           return ListView.builder(
+                            controller: _scrollCtrl,
                             padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
                             itemCount: filtered.length,
                             itemBuilder: (_, idx) {
                               final item = filtered[idx];
+                              final isTarget =
+                                  item.number == widget.initialNameNumber;
                               return Padding(
+                                key: isTarget ? _targetCardKey : null,
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: _AsmaulHusnaCard(
                                   item: item,
@@ -701,6 +770,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                                   cardBg: palette.cardBg,
                                   cardBorder: palette.cardBorder,
                                   scale: scale,
+                                  isHighlighted: item.number == _highlightedNumber,
                                   onTap: () {
                                     showAsmaulHusnaDetailSheet(
                                       context,
@@ -718,6 +788,7 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                         final double multiColExtent = 92.0 + 150.0 * scale;
 
                         return GridView.builder(
+                          controller: _scrollCtrl,
                           padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 28),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
@@ -729,22 +800,28 @@ class _AsmaulHusnaViewState extends ConsumerState<AsmaulHusnaView> {
                           itemCount: filtered.length,
                           itemBuilder: (_, idx) {
                             final item = filtered[idx];
-                            return _AsmaulHusnaCard(
-                              item: item,
-                              strings: t,
-                              cs: cs,
-                              isDark: isDark,
-                              cardBg: palette.cardBg,
-                              cardBorder: palette.cardBorder,
-                              scale: scale,
-                              onTap: () {
-                                showAsmaulHusnaDetailSheet(
-                                  context,
-                                  initialIndex: item.number - 1,
-                                  strings: t,
-                                  appLanguage: settings.appLanguage,
-                                );
-                              },
+                            final isTarget =
+                                item.number == widget.initialNameNumber;
+                            return KeyedSubtree(
+                              key: isTarget ? _targetCardKey : null,
+                              child: _AsmaulHusnaCard(
+                                item: item,
+                                strings: t,
+                                cs: cs,
+                                isDark: isDark,
+                                cardBg: palette.cardBg,
+                                cardBorder: palette.cardBorder,
+                                scale: scale,
+                                isHighlighted: item.number == _highlightedNumber,
+                                onTap: () {
+                                  showAsmaulHusnaDetailSheet(
+                                    context,
+                                    initialIndex: item.number - 1,
+                                    strings: t,
+                                    appLanguage: settings.appLanguage,
+                                  );
+                                },
+                              ),
                             );
                           },
                         );
@@ -764,6 +841,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
   final Color cardBg;
   final Color cardBorder;
   final double scale;
+  final bool isHighlighted;
   final VoidCallback onTap;
 
   const _AsmaulHusnaCard({
@@ -774,6 +852,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
     required this.cardBg,
     required this.cardBorder,
     this.scale = 1.0,
+    this.isHighlighted = false,
     required this.onTap,
   });
 
@@ -790,7 +869,7 @@ class _AsmaulHusnaCard extends StatelessWidget {
     );
 
     return Material(
-      color: cardBg,
+      color: isHighlighted ? accent.withValues(alpha: 0.12) : cardBg,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -800,7 +879,10 @@ class _AsmaulHusnaCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cardBorder),
+              border: Border.all(
+                color: isHighlighted ? accent : cardBorder,
+                width: isHighlighted ? 2.0 : 1.0,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

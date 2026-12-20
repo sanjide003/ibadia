@@ -12,8 +12,13 @@ import '../data/tajweed_chart_data.dart';
 import '../data/tajweed_primer_data.dart';
 import '../data/ttq_curriculum_data.dart';
 import '../providers/quran_providers.dart';
+import '../services/tajweed_chart_export_service.dart';
+import '../services/ttq_audio_service.dart';
 import '../widgets/tajweed_widgets.dart';
+import '../widgets/ttq_audio_button.dart';
 import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
+import 'makharij_atlas_screen.dart';
 
 Future<void> openTajweedHub(
   BuildContext context, {
@@ -199,6 +204,23 @@ class TajweedHubScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              _TajweedHubListCard(
+                arabicIndex: ApiConfig.toArabicNumber(5),
+                title: t.tajweedMakharijAtlasTab,
+                subtitle: t.tajweedMakharijAtlasSubtitle,
+                arabicCalligraphy: 'مَخَارِجُ الْحُرُوفِ وَالمُقَارَنَة',
+                accent: isDark
+                    ? const Color(0xFF5EEAD4)
+                    : const Color(0xFF0F766E),
+                cardBg: pal.cardBg,
+                cardBorder: pal.cardBorder,
+                scale: scale,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const MakharijPhotoAtlasScreen(),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -208,7 +230,14 @@ class TajweedHubScreen extends ConsumerWidget {
 }
 
 class TajweedChartScreen extends ConsumerWidget {
-  const TajweedChartScreen({super.key});
+  final String? initialTableId;
+  final int? initialRowIndex;
+
+  const TajweedChartScreen({
+    super.key,
+    this.initialTableId,
+    this.initialRowIndex,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -280,12 +309,14 @@ class TajweedChartScreen extends ConsumerWidget {
                 ],
         ),
         body: NoTextScaling(
-          child: _TajweedArabiMalayalamChartBody(
+          child: _TajweedChartBody(
             hPad: hPad,
             scale: scale,
             expLang: expLang,
             pal: pal,
-            subtitle: t.tajweedChartSubtitle,
+            strings: t,
+            initialTableId: initialTableId,
+            initialRowIndex: initialRowIndex,
           ),
         ),
       ),
@@ -293,26 +324,392 @@ class TajweedChartScreen extends ConsumerWidget {
   }
 }
 
-class _TajweedArabiMalayalamChartBody extends StatelessWidget {
+class _TajweedChartBody extends StatefulWidget {
   final double hPad;
   final double scale;
   final String expLang;
   final ({Color headerBg, Color canvasBg, Color cardBg, Color cardBorder}) pal;
-  final String subtitle;
+  final AppStrings strings;
+  final String? initialTableId;
+  final int? initialRowIndex;
 
-  const _TajweedArabiMalayalamChartBody({
+  const _TajweedChartBody({
     required this.hPad,
     required this.scale,
     required this.expLang,
     required this.pal,
-    required this.subtitle,
+    required this.strings,
+    this.initialTableId,
+    this.initialRowIndex,
   });
+
+  @override
+  State<_TajweedChartBody> createState() => _TajweedChartBodyState();
+}
+
+class _TajweedChartBodyState extends State<_TajweedChartBody> {
+  String? _busyKey;
+  final ScrollController _scrollCtrl = ScrollController();
+  final Map<String, GlobalKey> _tableKeys = {};
+  final GlobalKey _targetRowKey = GlobalKey();
+  bool _highlightActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialTableId != null && widget.initialTableId!.isNotEmpty) {
+      _highlightActive = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _targetRowKey.currentContext ??
+            _tableKeys[widget.initialTableId!]?.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeOutCubic,
+            alignment: widget.initialRowIndex != null ? 0.24 : 0.08,
+          );
+        }
+      });
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
+        if (mounted && _highlightActive) {
+          setState(() => _highlightActive = false);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openFormatPicker({
+    required String cardKey,
+    required String cardTitle,
+    required bool isShare,
+    TajweedRuleChartTable? ruleTable,
+  }) async {
+    if (_busyKey != null) return;
+    final t = widget.strings;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? AppBranding.accentGold : Theme.of(context).colorScheme.primary;
+
+    final String? chosenFormat = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: widget.pal.cardBg,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Directionality(
+          textDirection: t.textDirection,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${isShare ? t.share : t.download} · ${t.chooseFormatSheetTitle}',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    cardTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Material(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => Navigator.of(ctx).pop('png'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: widget.pal.cardBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                Icons.image_outlined,
+                                color: accent,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t.imagePngOptionTitle,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    t.imagePngOptionSubtitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Material(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => Navigator.of(ctx).pop('pdf'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: widget.pal.cardBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                Icons.picture_as_pdf_outlined,
+                                color: accent,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t.pdfDocumentOptionTitle,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    t.pdfDocumentOptionSubtitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (chosenFormat == null || !mounted) return;
+    final bool asPdf = chosenFormat == 'pdf';
+    final String actionToken = '$cardKey:${isShare ? 'share' : 'save'}';
+    setState(() => _busyKey = actionToken);
+
+    try {
+      final bool result;
+      if (ruleTable != null) {
+        result = await TajweedChartExportService.exportRuleTable(
+          table: ruleTable,
+          expLang: widget.expLang,
+          asPdf: asPdf,
+          share: isShare,
+          title: cardTitle,
+        );
+      } else {
+        result = await TajweedChartExportService.exportWaqfTable(
+          expLang: widget.expLang,
+          asPdf: asPdf,
+          share: isShare,
+          title: cardTitle,
+        );
+      }
+
+      if (!mounted) return;
+      if (!isShare && (!asPdf || result)) {
+        showTopForegroundNotice(
+          context,
+          message: asPdf
+              ? t.tajweedSingleChartPdfSaved
+              : t.tajweedSingleChartPngSaved,
+          textDirection: t.textDirection,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showTopForegroundNotice(
+          context,
+          message: t.exportError,
+          textDirection: t.textDirection,
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busyKey = null);
+      }
+    }
+  }
+
+  Widget _buildCardActionStrip({
+    required String cardKey,
+    required String cardTitle,
+    required Color softBoxBg,
+    required Color gridBorderColor,
+    required Color accent,
+    TajweedRuleChartTable? ruleTable,
+  }) {
+    final t = widget.strings;
+    final bool anyBusy = _busyKey != null;
+    final bool saveBusy = _busyKey == '$cardKey:save';
+    final bool shareBusy = _busyKey == '$cardKey:share';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: softBoxBg,
+        border: Border(
+          top: BorderSide(color: gridBorderColor, width: 1.0),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: anyBusy
+                  ? null
+                  : () => _openFormatPicker(
+                        cardKey: cardKey,
+                        cardTitle: cardTitle,
+                        isShare: false,
+                        ruleTable: ruleTable,
+                      ),
+              icon: saveBusy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
+              label: Text(t.download),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                backgroundColor: AppBranding.primaryEmerald,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: anyBusy
+                  ? null
+                  : () => _openFormatPicker(
+                        cardKey: cardKey,
+                        cardTitle: cardTitle,
+                        isShare: true,
+                        ruleTable: ruleTable,
+                      ),
+              icon: shareBusy
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    )
+                  : Icon(Icons.share_rounded, size: 18, color: accent),
+              label: Text(t.share),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isSepia = pal.canvasBg == const Color(0xFFFBF6E9);
+    final isSepia = widget.pal.canvasBg == const Color(0xFFFBF6E9);
     final Color softBoxBg = isDark
         ? const Color(0xFF101915)
         : (isSepia ? const Color(0xFFF4ECDA) : const Color(0xFFF1F7F4));
@@ -322,13 +719,30 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
     final Color headStripBg =
         isDark ? const Color(0xFF132A21) : AppBranding.headerEmerald;
     final Color gridBorderColor =
-        isDark ? const Color(0xFF2B3D35) : pal.cardBorder;
+        isDark ? const Color(0xFF2B3D35) : widget.pal.cardBorder;
+    final Color actionAccent = isDark ? AppBranding.accentGold : cs.primary;
+    final scale = widget.scale;
+    final bool useEn = widget.expLang == 'en';
+    final waqfCardTitle =
+        useEn ? TajweedChartData.waqfTitleEn : TajweedChartData.waqfTitleMl;
+    final ruleColHeader =
+        useEn ? TajweedChartData.ruleColEn : TajweedChartData.ruleColMl;
+    final lettersColHeader =
+        useEn ? TajweedChartData.lettersColEn : TajweedChartData.lettersColMl;
+    final examplesColHeader =
+        useEn ? TajweedChartData.examplesColEn : TajweedChartData.examplesColMl;
+    final waqfSignColHeader =
+        useEn ? TajweedChartData.waqfSignColEn : TajweedChartData.waqfSignColMl;
+    final waqfMeaningColHeader = useEn
+        ? TajweedChartData.waqfMeaningColEn
+        : TajweedChartData.waqfMeaningColMl;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+      controller: _scrollCtrl,
+      padding: EdgeInsets.fromLTRB(widget.hPad, 16, widget.hPad, 32),
       children: [
         Text(
-          subtitle,
+          widget.strings.tajweedChartSubtitle,
           style: TextStyle(
             fontSize: AppTypography.scaled(13.5, scale),
             color: cs.onSurfaceVariant,
@@ -338,11 +752,23 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
         const SizedBox(height: 14),
         for (final table in TajweedChartData.ruleTables) ...[
           Container(
+            key: _tableKeys.putIfAbsent(table.id, () => GlobalKey()),
             margin: const EdgeInsets.only(bottom: 18),
             decoration: BoxDecoration(
-              color: pal.cardBg,
+              color: widget.pal.cardBg,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: gridBorderColor),
+              border: Border.all(
+                color: (_highlightActive &&
+                        widget.initialTableId == table.id &&
+                        widget.initialRowIndex == null)
+                    ? actionAccent
+                    : gridBorderColor,
+                width: (_highlightActive &&
+                        widget.initialTableId == table.id &&
+                        widget.initialRowIndex == null)
+                    ? 2.0
+                    : 1.0,
+              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -353,7 +779,7 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                   color: headStripBg,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 13,
+                    vertical: 14,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -364,36 +790,22 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                           table.titleAr,
                           textAlign: TextAlign.center,
                           style: GoogleFonts.amiri(
-                            fontSize: AppTypography.scaled(21, scale),
+                            fontSize: AppTypography.scaled(22, scale),
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                             height: 1.45,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Directionality(
-                        textDirection: TextDirection.rtl,
-                        child: Text(
-                          table.titleArabiMl,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'IbadiaArabiMalayalam',
-                            fontSize: AppTypography.scaled(18, scale),
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFD1FAE5),
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
-                        expLang == 'ml' ? table.titleMl : table.titleEn,
+                        useEn ? table.titleEn : table.titleMl,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: AppTypography.scaled(12.2, scale),
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: AppTypography.scaled(13.5, scale),
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFFD1FAE5),
+                          height: 1.35,
                         ),
                       ),
                     ],
@@ -423,20 +835,19 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                             '#',
                             cs.primary,
                             scale,
-                            isArabic: false,
                           ),
                           _chartHeaderCell(
-                            TajweedChartData.ruleColArabiMl,
+                            ruleColHeader,
                             cs.primary,
                             scale,
                           ),
                           _chartHeaderCell(
-                            TajweedChartData.lettersColArabiMl,
+                            lettersColHeader,
                             cs.primary,
                             scale,
                           ),
                           _chartHeaderCell(
-                            TajweedChartData.examplesColArabiMl,
+                            examplesColHeader,
                             cs.primary,
                             scale,
                           ),
@@ -446,11 +857,31 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                         _buildRuleTableRow(
                           row: table.rows[i],
                           striped: i.isOdd,
+                          isHighlighted: _highlightActive &&
+                              widget.initialTableId == table.id &&
+                              widget.initialRowIndex == i,
+                          rowAnchorKey: (widget.initialTableId == table.id &&
+                                  widget.initialRowIndex == i)
+                              ? _targetRowKey
+                              : null,
+                          highlightColor:
+                              actionAccent.withValues(alpha: 0.18),
                           zebraBg: zebraBg,
                           cs: cs,
+                          scale: scale,
+                          useEn: useEn,
                         ),
                     ],
                   ),
+                ),
+
+                _buildCardActionStrip(
+                  cardKey: table.id,
+                  cardTitle: useEn ? table.titleEn : table.titleMl,
+                  softBoxBg: softBoxBg,
+                  gridBorderColor: gridBorderColor,
+                  accent: actionAccent,
+                  ruleTable: table,
                 ),
               ],
             ),
@@ -459,11 +890,23 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
 
         // Table 3: Waqf Signs & Meanings (3-column RTL bordered table)
         Container(
+          key: _tableKeys.putIfAbsent('waqf_signs', () => GlobalKey()),
           margin: const EdgeInsets.only(bottom: 12),
           decoration: BoxDecoration(
-            color: pal.cardBg,
+            color: widget.pal.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: gridBorderColor),
+            border: Border.all(
+              color: (_highlightActive &&
+                      widget.initialTableId == 'waqf_signs' &&
+                      widget.initialRowIndex == null)
+                  ? actionAccent
+                  : gridBorderColor,
+              width: (_highlightActive &&
+                      widget.initialTableId == 'waqf_signs' &&
+                      widget.initialRowIndex == null)
+                  ? 2.0
+                  : 1.0,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -473,7 +916,7 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                 color: headStripBg,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 13,
+                  vertical: 14,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -484,38 +927,22 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                         TajweedChartData.waqfTitleAr,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.amiri(
-                          fontSize: AppTypography.scaled(21, scale),
+                          fontSize: AppTypography.scaled(22, scale),
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
                           height: 1.45,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Text(
-                        TajweedChartData.waqfTitleArabiMl,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: 'IbadiaArabiMalayalam',
-                          fontSize: AppTypography.scaled(18, scale),
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFFD1FAE5),
-                          height: 1.6,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
-                      expLang == 'ml'
-                          ? TajweedChartData.waqfTitleMl
-                          : TajweedChartData.waqfTitleEn,
+                      waqfCardTitle,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: AppTypography.scaled(12.2, scale),
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: AppTypography.scaled(13.5, scale),
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFFD1FAE5),
+                        height: 1.35,
                       ),
                     ),
                   ],
@@ -542,15 +969,14 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                           '•',
                           cs.primary,
                           scale,
-                          isArabic: false,
                         ),
                         _chartHeaderCell(
-                          TajweedChartData.waqfSignColArabiMl,
+                          waqfSignColHeader,
                           cs.primary,
                           scale,
                         ),
                         _chartHeaderCell(
-                          TajweedChartData.waqfMeaningColArabiMl,
+                          waqfMeaningColHeader,
                           cs.primary,
                           scale,
                         ),
@@ -560,11 +986,28 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                       _buildWaqfTableRow(
                         row: TajweedChartData.waqfRows[i],
                         striped: i.isOdd,
+                        isHighlighted: _highlightActive &&
+                            widget.initialTableId == 'waqf_signs' &&
+                            widget.initialRowIndex == i,
+                        rowAnchorKey: (widget.initialTableId == 'waqf_signs' &&
+                                widget.initialRowIndex == i)
+                            ? _targetRowKey
+                            : null,
+                        highlightColor: actionAccent.withValues(alpha: 0.18),
                         zebraBg: zebraBg,
                         cs: cs,
+                        scale: scale,
+                        useEn: useEn,
                       ),
                   ],
                 ),
+              ),
+              _buildCardActionStrip(
+                cardKey: 'waqf_signs',
+                cardTitle: waqfCardTitle,
+                softBoxBg: softBoxBg,
+                gridBorderColor: gridBorderColor,
+                accent: actionAccent,
               ),
             ],
           ),
@@ -576,26 +1019,21 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
   Widget _chartHeaderCell(
     String text,
     Color color,
-    double scale, {
-    bool isArabic = true,
-  }) {
+    double scale,
+  ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: isArabic
-            ? TextStyle(
-                fontFamily: 'IbadiaArabiMalayalam',
-                fontSize: AppTypography.scaled(15, scale),
-                fontWeight: FontWeight.w700,
-                color: color,
-              )
-            : TextStyle(
-                fontSize: AppTypography.scaled(12.5, scale),
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppTypography.scaled(12.2, scale),
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
       ),
     );
   }
@@ -603,14 +1041,26 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
   TableRow _buildRuleTableRow({
     required TajweedRuleChartRow row,
     required bool striped,
+    bool isHighlighted = false,
+    GlobalKey? rowAnchorKey,
+    Color? highlightColor,
     required Color zebraBg,
     required ColorScheme cs,
+    required double scale,
+    required bool useEn,
   }) {
+    final String? lettersNote = useEn
+        ? (row.lettersNoteEn ?? row.lettersNoteMl)
+        : row.lettersNoteMl;
+
     return TableRow(
-      decoration: striped ? BoxDecoration(color: zebraBg) : null,
+      decoration: isHighlighted
+          ? BoxDecoration(color: highlightColor ?? zebraBg)
+          : (striped ? BoxDecoration(color: zebraBg) : null),
       children: [
         // Col 0: Arabic numeral index
         Padding(
+          key: rowAnchorKey,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           child: Text(
             ApiConfig.toArabicNumber(row.index),
@@ -623,9 +1073,9 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
             ),
           ),
         ),
-        // Col 1: Rule name + Arabi-Malayalam explanation + concise ml/en
+        // Col 1: Arabic rule name + Malayalam explanation
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -634,31 +1084,24 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                 row.ruleAr,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.amiri(
-                  fontSize: AppTypography.scaled(16.5, scale),
+                  fontSize: AppTypography.scaled(17, scale),
                   fontWeight: FontWeight.w700,
                   color: cs.primary,
                   height: 1.35,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                row.ruleArabiMl,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'IbadiaArabiMalayalam',
-                  fontSize: AppTypography.scaled(15.5, scale),
-                  height: 1.5,
-                  color: cs.onSurface,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                expLang == 'ml' ? row.ruleMl : row.ruleEn,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppTypography.scaled(10.5, scale),
-                  height: 1.3,
-                  color: cs.onSurfaceVariant,
+              const SizedBox(height: 4),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  useEn ? row.ruleEn : row.ruleMl,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTypography.scaled(12, scale),
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: cs.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -666,7 +1109,7 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
         ),
         // Col 2: Letters
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -681,28 +1124,19 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
                   height: 1.55,
                 ),
               ),
-              if (row.lettersNoteArabiMl != null) ...[
-                const SizedBox(height: 3),
-                Text(
-                  row.lettersNoteArabiMl!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'IbadiaArabiMalayalam',
-                    fontSize: AppTypography.scaled(13.5, scale),
-                    color: cs.onSurfaceVariant,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-              if (row.lettersNoteMl != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  row.lettersNoteMl!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: AppTypography.scaled(10, scale),
-                    color: cs.onSurfaceVariant,
-                    height: 1.25,
+              if (lettersNote != null) ...[
+                const SizedBox(height: 4),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    lettersNote,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.scaled(11, scale),
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],
@@ -711,7 +1145,7 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
         ),
         // Col 3: Examples stacked cleanly
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -739,14 +1173,22 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
   TableRow _buildWaqfTableRow({
     required WaqfChartRow row,
     required bool striped,
+    bool isHighlighted = false,
+    GlobalKey? rowAnchorKey,
+    Color? highlightColor,
     required Color zebraBg,
     required ColorScheme cs,
+    required double scale,
+    required bool useEn,
   }) {
     return TableRow(
-      decoration: striped ? BoxDecoration(color: zebraBg) : null,
+      decoration: isHighlighted
+          ? BoxDecoration(color: highlightColor ?? zebraBg)
+          : (striped ? BoxDecoration(color: zebraBg) : null),
       children: [
         // Col 0: Symbol
         Padding(
+          key: rowAnchorKey,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           child: Text(
             row.sign,
@@ -761,7 +1203,7 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
         ),
         // Col 1: Sign Name (Arabic)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
           child: Text(
             row.nameAr,
             textAlign: TextAlign.center,
@@ -773,34 +1215,21 @@ class _TajweedArabiMalayalamChartBody extends StatelessWidget {
             ),
           ),
         ),
-        // Col 2: Explanation (Arabi-Malayalam + ml/en)
+        // Col 2: Explanation (Malayalam)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                row.meaningArabiMl,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'IbadiaArabiMalayalam',
-                  fontSize: AppTypography.scaled(16, scale),
-                  height: 1.5,
-                  color: cs.onSurface,
-                ),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              useEn ? row.meaningEn : row.meaningMl,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppTypography.scaled(12, scale),
+                fontWeight: FontWeight.w600,
+                color: cs.onSurface,
+                height: 1.35,
               ),
-              const SizedBox(height: 2),
-              Text(
-                expLang == 'ml' ? row.meaningMl : row.meaningEn,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppTypography.scaled(10.8, scale),
-                  color: cs.onSurfaceVariant,
-                  height: 1.3,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -942,7 +1371,9 @@ class _TajweedHubListCard extends StatelessWidget {
 }
 
 class TajweedColorPaletteScreen extends ConsumerWidget {
-  const TajweedColorPaletteScreen({super.key});
+  final TajweedRule? initialRule;
+
+  const TajweedColorPaletteScreen({super.key, this.initialRule});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1014,6 +1445,7 @@ class TajweedColorPaletteScreen extends ConsumerWidget {
         body: TajweedColorPaletteBody(
           strings: t,
           padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
+          initialRule: initialRule,
         ),
       ),
     );
@@ -1101,10 +1533,12 @@ class TajweedBriefGuideScreen extends ConsumerWidget {
 
 class TajweedBriefGuideChapterScreen extends ConsumerStatefulWidget {
   final int initialIndex;
+  final int? initialBlockIndex;
 
   const TajweedBriefGuideChapterScreen({
     super.key,
     required this.initialIndex,
+    this.initialBlockIndex,
   });
 
   @override
@@ -1116,12 +1550,34 @@ class _TajweedBriefGuideChapterScreenState
     extends ConsumerState<TajweedBriefGuideChapterScreen> {
   late int _currentIndex;
   final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _targetBlockKey = GlobalKey();
+  int? _highlightedBlockIndex;
 
   @override
   void initState() {
     super.initState();
     final maxIdx = TajweedPrimerData.chapters.length - 1;
     _currentIndex = widget.initialIndex.clamp(0, maxIdx < 0 ? 0 : maxIdx);
+    if (widget.initialBlockIndex != null) {
+      _highlightedBlockIndex = widget.initialBlockIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _targetBlockKey.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeOutCubic,
+            alignment: 0.14,
+          );
+        }
+      });
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
+        if (mounted && _highlightedBlockIndex != null) {
+          setState(() => _highlightedBlockIndex = null);
+        }
+      });
+    }
   }
 
   @override
@@ -1135,7 +1591,10 @@ class _TajweedBriefGuideChapterScreenState
     if (nextIndex < 0 || nextIndex >= total || nextIndex == _currentIndex) {
       return;
     }
-    setState(() => _currentIndex = nextIndex);
+    setState(() {
+      _currentIndex = nextIndex;
+      _highlightedBlockIndex = null;
+    });
     if (_scrollCtrl.hasClients) {
       _scrollCtrl.jumpTo(0);
     }
@@ -1258,6 +1717,9 @@ class _TajweedBriefGuideChapterScreenState
                   chapter: chapter,
                   cardBg: pal.cardBg,
                   cardBorder: pal.cardBorder,
+                  highlightedBlockIndex: _highlightedBlockIndex,
+                  blockKeyBuilder: (i) =>
+                      i == widget.initialBlockIndex ? _targetBlockKey : null,
                 ),
               ),
             ),
@@ -1858,16 +2320,70 @@ class _TtqLessonIndexCard extends StatelessWidget {
   }
 }
 
-class TtqLessonScreen extends ConsumerWidget {
+class TtqLessonScreen extends ConsumerStatefulWidget {
   final String lessonId;
+  final int? initialBlockIndex;
 
   const TtqLessonScreen({
     super.key,
     required this.lessonId,
+    this.initialBlockIndex,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TtqLessonScreen> createState() => _TtqLessonScreenState();
+}
+
+class _TtqLessonScreenState extends ConsumerState<TtqLessonScreen> {
+  late final TtqAudioController _audioCtrl;
+  final ScrollController _scrollCtrl = ScrollController();
+  final GlobalKey _targetBlockKey = GlobalKey();
+  int? _highlightedBlockIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _audioCtrl = ref.read(ttqAudioProvider.notifier);
+    if (widget.initialBlockIndex != null) {
+      _highlightedBlockIndex = widget.initialBlockIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _targetBlockKey.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeOutCubic,
+            alignment: 0.16,
+          );
+        }
+      });
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
+        if (mounted && _highlightedBlockIndex != null) {
+          setState(() => _highlightedBlockIndex = null);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    _audioCtrl.stopOnDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<TtqAudioState>(ttqAudioProvider, (prev, next) {
+      if (next.errorTick != (prev?.errorTick ?? 0) && next.lastError != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(next.lastError!)));
+      }
+    });
+
+    final lessonId = widget.lessonId;
     final t = ref.watch(stringsProvider);
     final settings = ref.watch(settingsProvider);
     final cs = Theme.of(context).colorScheme;
@@ -1991,19 +2507,39 @@ class TtqLessonScreen extends ConsumerWidget {
         ),
         body: NoTextScaling(
           child: ListView(
+            controller: _scrollCtrl,
             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
             children: [
               for (int i = 0; i < lesson.blocks.length; i++) ...[
                 if (i > 0) const SizedBox(height: 16),
-                _TtqBlockRenderer(
-                  block: lesson.blocks[i],
-                  accent: accent,
-                  expLang: expLang,
-                  strings: t,
-                  isDark: isDark,
-                  cardBg: pal.cardBg,
-                  cardBorder: pal.cardBorder,
-                  scale: scale,
+                AnimatedContainer(
+                  key: i == widget.initialBlockIndex ? _targetBlockKey : null,
+                  duration: const Duration(milliseconds: 280),
+                  padding: _highlightedBlockIndex == i
+                      ? const EdgeInsets.all(6)
+                      : EdgeInsets.zero,
+                  decoration: _highlightedBlockIndex == i
+                      ? BoxDecoration(
+                          color: accent.withValues(alpha: 0.09),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.85),
+                            width: 1.8,
+                          ),
+                        )
+                      : null,
+                  child: _TtqBlockRenderer(
+                    blockKey: '$lessonId-$i',
+                    block: lesson.blocks[i],
+                    accent: accent,
+                    expLang: expLang,
+                    reciterId: settings.reciterId,
+                    strings: t,
+                    isDark: isDark,
+                    cardBg: pal.cardBg,
+                    cardBorder: pal.cardBorder,
+                    scale: scale,
+                  ),
                 ),
               ],
             ],
@@ -2128,10 +2664,12 @@ class TtqLessonScreen extends ConsumerWidget {
   }
 }
 
-class _TtqBlockRenderer extends StatelessWidget {
+class _TtqBlockRenderer extends ConsumerWidget {
+  final String blockKey;
   final TtqBlock block;
   final Color accent;
   final String expLang;
+  final String reciterId;
   final AppStrings strings;
   final bool isDark;
   final Color cardBg;
@@ -2139,9 +2677,11 @@ class _TtqBlockRenderer extends StatelessWidget {
   final double scale;
 
   const _TtqBlockRenderer({
+    required this.blockKey,
     required this.block,
     required this.accent,
     required this.expLang,
+    required this.reciterId,
     required this.strings,
     required this.isDark,
     required this.cardBg,
@@ -2150,7 +2690,7 @@ class _TtqBlockRenderer extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final b = block;
 
@@ -2194,18 +2734,34 @@ class _TtqBlockRenderer extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: accent.withValues(alpha: 0.3)),
                 ),
-                child: Text(
-                  b.highlightAr!,
-                  textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.amiri(
-                    fontSize: AppTypography.scaled(
-                      AppTypography.baselineArabicFontSize,
-                      scale,
+                child: Row(
+                  children: [
+                    TtqAudioButton(
+                      audioKey: '$blockKey-intro',
+                      accent: accent,
+                      onPressed: () =>
+                          ref.read(ttqAudioProvider.notifier).playArabicText(
+                                key: '$blockKey-intro',
+                                arabicText: b.highlightAr!,
+                              ),
                     ),
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        b.highlightAr!,
+                        textDirection: TextDirection.rtl,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.amiri(
+                          fontSize: AppTypography.scaled(
+                            AppTypography.baselineArabicFontSize,
+                            scale,
+                          ),
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -2228,6 +2784,7 @@ class _TtqBlockRenderer extends StatelessWidget {
 
     if (b is TtqLetterGridBlock) {
       return _TtqInteractiveLetterGrid(
+        blockKey: blockKey,
         block: b,
         accent: accent,
         expLang: expLang,
@@ -2519,6 +3076,7 @@ class _TtqBlockRenderer extends StatelessWidget {
             for (int i = 0; i < b.items.length; i++) ...[
               if (i > 0) Divider(height: 22, color: cardBorder),
               _TtqRuleItemTile(
+                itemKey: '$blockKey-rule-$i',
                 item: b.items[i],
                 accent: accent,
                 expLang: expLang,
@@ -2542,14 +3100,31 @@ class _TtqBlockRenderer extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TajweedMixedText(
-              b.title.forLang(expLang),
-              style: TextStyle(
-                fontSize: AppTypography.scaled(14.0, scale),
-                fontWeight: FontWeight.w800,
-                color: accent,
-              ),
-              arabicColor: accent,
+            Row(
+              children: [
+                Expanded(
+                  child: TajweedMixedText(
+                    b.title.forLang(expLang),
+                    style: TextStyle(
+                      fontSize: AppTypography.scaled(14.0, scale),
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                    arabicColor: accent,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TtqAudioButton(
+                  audioKey: '$blockKey-poem',
+                  label: strings.ttqListenLabel,
+                  accent: accent,
+                  onPressed: () =>
+                      ref.read(ttqAudioProvider.notifier).playArabicText(
+                            key: '$blockKey-poem',
+                            arabicText: b.linesAr.join(' '),
+                          ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             for (final line in b.linesAr)
@@ -2616,6 +3191,49 @@ class _TtqBlockRenderer extends StatelessWidget {
             const SizedBox(height: 12),
             for (int i = 0; i < b.examples.length; i++) ...[
               if (i > 0) Divider(height: 22, color: cardBorder),
+              Builder(
+                builder: (ctx) {
+                  final ex = b.examples[i];
+                  final ayahRef = parseTtqSurahAyahRef(ex.surahRef.en);
+                  final exKey = '$blockKey-ayah-$i';
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ex.surahRef.forLang(expLang),
+                          style: TextStyle(
+                            fontSize: AppTypography.scaled(12.2, scale),
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      TtqAudioButton(
+                        audioKey: exKey,
+                        label: strings.ttqReciteLabel,
+                        accent: accent,
+                        onPressed: () {
+                          final notifier = ref.read(ttqAudioProvider.notifier);
+                          if (ayahRef != null) {
+                            notifier.playAyah(
+                              key: exKey,
+                              reciterId: reciterId,
+                              surah: ayahRef.surah,
+                              ayah: ayahRef.ayah,
+                            );
+                          } else {
+                            notifier.playArabicText(
+                              key: exKey,
+                              arabicText: ex.arabicText,
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
               Directionality(
                 textDirection: TextDirection.rtl,
                 child: Text.rich(
@@ -2630,16 +3248,7 @@ class _TtqBlockRenderer extends StatelessWidget {
                   textAlign: TextAlign.right,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                b.examples[i].surahRef.forLang(expLang),
-                style: TextStyle(
-                  fontSize: AppTypography.scaled(12.2, scale),
-                  fontWeight: FontWeight.w700,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               TajweedMixedText(
                 b.examples[i].ruleNote.forLang(expLang),
                 style: TextStyle(
@@ -2813,7 +3422,8 @@ class _TtqDiagramCard extends StatelessWidget {
   }
 }
 
-class _TtqInteractiveLetterGrid extends StatefulWidget {
+class _TtqInteractiveLetterGrid extends ConsumerStatefulWidget {
+  final String blockKey;
   final TtqLetterGridBlock block;
   final Color accent;
   final String expLang;
@@ -2824,6 +3434,7 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
   final double scale;
 
   const _TtqInteractiveLetterGrid({
+    required this.blockKey,
     required this.block,
     required this.accent,
     required this.expLang,
@@ -2835,11 +3446,12 @@ class _TtqInteractiveLetterGrid extends StatefulWidget {
   });
 
   @override
-  State<_TtqInteractiveLetterGrid> createState() =>
+  ConsumerState<_TtqInteractiveLetterGrid> createState() =>
       _TtqInteractiveLetterGridState();
 }
 
-class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
+class _TtqInteractiveLetterGridState
+    extends ConsumerState<_TtqInteractiveLetterGrid> {
   int _selectedIndex = 6; // Default highlight on خ (first always-heavy letter)
 
   Color _toneColor(TtqLetterTone tone, ColorScheme cs) {
@@ -3026,23 +3638,38 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
                   arabicColor: selectedColor,
                 ),
                 const SizedBox(height: 8),
-                Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      selected.exampleAr,
-                      textAlign: TextAlign.right,
-                      style: GoogleFonts.amiri(
-                        fontSize: AppTypography.scaled(
-                          AppTypography.baselineArabicFontSize,
-                          s,
+                Row(
+                  children: [
+                    TtqAudioButton(
+                      audioKey: '${widget.blockKey}-letter-$safeIndex',
+                      label: widget.strings.ttqListenLabel,
+                      accent: selectedColor,
+                      onPressed: () =>
+                          ref.read(ttqAudioProvider.notifier).playArabicText(
+                                key: '${widget.blockKey}-letter-$safeIndex',
+                                arabicText:
+                                    '${selected.nameAr}، ${selected.exampleAr}',
+                              ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: Text(
+                          selected.exampleAr,
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.amiri(
+                            fontSize: AppTypography.scaled(
+                              AppTypography.baselineArabicFontSize,
+                              s,
+                            ),
+                            fontWeight: FontWeight.w700,
+                            color: selectedColor,
+                          ),
                         ),
-                        fontWeight: FontWeight.w700,
-                        color: selectedColor,
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -3053,7 +3680,8 @@ class _TtqInteractiveLetterGridState extends State<_TtqInteractiveLetterGrid> {
   }
 }
 
-class _TtqRuleItemTile extends StatelessWidget {
+class _TtqRuleItemTile extends ConsumerWidget {
+  final String itemKey;
   final TtqRuleItem item;
   final Color accent;
   final String expLang;
@@ -3061,6 +3689,7 @@ class _TtqRuleItemTile extends StatelessWidget {
   final double scale;
 
   const _TtqRuleItemTile({
+    required this.itemKey,
     required this.item,
     required this.accent,
     required this.expLang,
@@ -3069,7 +3698,7 @@ class _TtqRuleItemTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final titleColor = item.isWarning
         ? (isDark ? const Color(0xFFFF8A80) : const Color(0xFFC62828))
@@ -3121,37 +3750,58 @@ class _TtqRuleItemTile extends StatelessWidget {
         ),
         if (item.examplesAr.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Directionality(
-            textDirection: TextDirection.rtl,
-            child: Wrap(
-              alignment: WrapAlignment.start,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final ex in item.examplesAr)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: isDark ? 0.14 : 0.07),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: accent.withValues(alpha: 0.25)),
-                    ),
-                    child: Text(
-                      ex,
-                      textDirection: TextDirection.rtl,
-                      style: GoogleFonts.amiri(
-                        fontSize: AppTypography.scaled(
-                          AppTypography.baselineArabicFontSize,
-                          scale,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TtqAudioButton(
+                audioKey: itemKey,
+                accent: accent,
+                onPressed: () =>
+                    ref.read(ttqAudioProvider.notifier).playArabicText(
+                          key: itemKey,
+                          arabicText: item.examplesAr.join(' ، '),
                         ),
-                        fontWeight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Wrap(
+                    alignment: WrapAlignment.start,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final ex in item.examplesAr)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: isDark ? 0.14 : 0.07),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Text(
+                            ex,
+                            textDirection: TextDirection.rtl,
+                            style: GoogleFonts.amiri(
+                              fontSize: AppTypography.scaled(
+                                AppTypography.baselineArabicFontSize,
+                                scale,
+                              ),
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
         ],
       ],

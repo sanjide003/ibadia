@@ -20,4 +20,17 @@ class WebPlatformBridge {
   Future<void> applyWebUpdate() async {}
 
   Future<void> setTvModeBrowser(bool enabled) async {}
+
+  void syncBrowserTheme(String hexColor, {bool isDark = false}) {}
+
+  void dismissWebSplash() {}
+
+  bool speakArabic(
+    String text, {
+    VoidCallback? onDone,
+    VoidCallback? onError,
+  }) =>
+      false;
+
+  void stopArabicSpeech() {}
 }

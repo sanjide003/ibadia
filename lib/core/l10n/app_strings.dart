@@ -175,6 +175,8 @@ class AppStrings {
   String get actionHijri => _p('Hijri Calendar', 'ഹിജ്‌രി കലണ്ടർ', 'التقويم الهجري');
   String get actionAutoSilent => _p('Prayer Sound Mode', 'പ്രെയർ സൗണ്ട് മോഡ്', 'وضع الصوت وقت الصلاة');
   String get actionAdhkar => _p('Adhkar & Duas', 'ദിക്ർ & ദുആ', 'الأذكار اليومية');
+  String get actionDhikrAndDua => _p('Dhikr & Dua', 'ദിക്ർ & ദുആ', 'الأذكار والأدعية');
+  String get actionDhikrSection => _p('Dhikr', 'ദിക്ർ', 'الأذكار');
   String get actionDhikrs => _p('Dhikrs', 'ദിക്റുകൾ', 'الأذكار');
   String get actionDuas => _p('Duas', 'ദുആകൾ', 'الأدعية');
   String get actionCounter => _p('Tasbih Counter', 'തസ്ബീഹ് കൗണ്ടർ', 'العدّاد');
@@ -234,8 +236,8 @@ class AppStrings {
         'جدول التجويد والوقف',
       );
   String get tajweedChartSubtitle => _p(
-        'Noon Sakinah, Meem Sakinah & Waqf Signs (Arabi-Malayalam Chart)',
-        'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി-മലയാളം പട്ടിക)',
+        'Noon Sakinah, Meem Sakinah & Waqf Signs (Arabic & Malayalam)',
+        'നൂൻ സാകിൻ, മീം സാകിൻ & വഖ്ഫ് ചിഹ്നങ്ങൾ (അറബി & മലയാളം)',
         'أحكام النون الساكنة والميم الساكنة وعلامات الوقف',
       );
   String get tajweedBriefGuideSubtitle => _p(
@@ -320,6 +322,18 @@ class AppStrings {
   String get ttqPreviousLesson => _p('Previous Lesson', 'മുമ്പത്തെ പാഠം', 'الدرس السابق');
   String get ttqNextLesson => _p('Next Lesson', 'അടുത്ത പാഠം', 'الدرس التالي');
   String get ttqBackToCourse => _p('Lesson Index', 'പാഠങ്ങളുടെ പട്ടിക', 'فهرس الدروس');
+  String get tajweedMakharijAtlasTab => _p(
+        'Makharij Photo Atlas & Comparison',
+        'മഖ്‌റജ് ഫോട്ടോ അറ്റ്‌ലസും താരതമ്യവും',
+        'أطلس مخارج الحروف والمقارنة',
+      );
+  String get tajweedMakharijAtlasSubtitle => _p(
+        'Visual 28-letter diagrams & comparison cards',
+        '28 അക്ഷരങ്ങളുടെ ചിത്രസഹിത ഉച്ചാരണ സ്ഥാനങ്ങളും താരതമ്യവും',
+        'رسوم توضيحية لـ ٢٨ حرفًا ومقارنة المخارج',
+      );
+  String get ttqListenLabel => _p('Listen', 'കേൾക്കുക', 'استمع');
+  String get ttqReciteLabel => _p('Recite', 'പാരായണം കേൾക്കുക', 'استمع للتلاوة');
 
   // Audio Recitation
   String get reciter => _p('Reciter', 'ഖാരിഅ്', 'القارئ');
@@ -709,6 +723,16 @@ class AppStrings {
       );
   String get downloadingUpdate => _p('Downloading update...', 'ഡൗൺലോഡ് ചെയ്യുന്നു...', 'جاري التنزيل...');
   String get installingUpdate => _p('Opening installer...', 'ഇൻസ്റ്റാളർ തുറക്കുന്നു...', 'جاري فتح المثبّت...');
+  String get downloadFailedMessage => _p(
+        'Could not download the update APK. Try again or download via browser.',
+        'അപ്ഡേറ്റ് ഫയൽ ഡൗൺലോഡ് ചെയ്യാനായില്ല. വീണ്ടും ശ്രമിക്കുകയോ ബ്രൗസർ വഴി ഡൗൺലോഡ് ചെയ്യുകയോ ചെയ്യുക.',
+        'تعذر تنزيل ملف التحديث. حاول مجدداً أو نزّله عبر المتصفح.',
+      );
+  String get installFailedMessage => _p(
+        'Could not open the Android installer. You can retry or download via browser.',
+        'ആൻഡ്രോയിഡ് ഇൻസ്റ്റാളർ തുറക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുകയോ ബ്രൗസർ വഴി ഡൗൺലോഡ് ചെയ്യുകയോ ചെയ്യുക.',
+        'تعذر فتح مثبّت أندرويد. يمكنك إعادة المحاولة أو التنزيل عبر المتصفح.',
+      );
   String get allowInstallPermissionTitle => _p('Allow App Installation', 'ഇൻസ്റ്റാൾ അനുമതി നൽകുക', 'السماح بتثبيت التطبيقات');
   String get allowInstallPermissionDesc => _p(
         'Allow Ibadia to install APK updates from unknown sources in Android Settings.',
@@ -717,6 +741,31 @@ class AppStrings {
       );
   String get installDownloadedApk => _p('Install Update Now', 'ഇൻസ്റ്റാൾ ചെയ്യുക', 'تثبيت الآن');
   String get downloadInBrowser => _p('Download via Browser', 'ബ്രൗസർ വഴി ഡൗൺലോഡ്', 'تنزيل عبر المتصفح');
+  String get signatureConflictTitle => _p(
+        'Reinstall Required Once',
+        'ഒരിക്കൽ റീ-ഇൻസ്റ്റാൾ ചെയ്യണം',
+        'يلزم إعادة التثبيت مرة واحدة',
+      );
+  String get signatureConflictDesc => _p(
+        'This installed app uses a different signing key than the official release. Download the latest APK via browser, uninstall this older app once, and install the downloaded APK. Future updates will install automatically.',
+        'ഫോണിൽ നിലവിലുള്ള ആപ്പിന്റെ സൈനിംഗ് കീ പുതിയ അപ്ഡേറ്റുമായി പൊരുത്തപ്പെടുന്നില്ല. ആദ്യം ബ്രൗസർ വഴി പുതിയ APK ഡൗൺലോഡ് ചെയ്യുക, ശേഷം ഈ പഴയ ആപ്പ് ഒരിക്കൽ അൺഇൻസ്റ്റാൾ ചെയ്ത് പുതിയത് ഇൻസ്റ്റാൾ ചെയ്യുക. തുടർന്നുള്ള അപ്ഡേറ്റുകൾ നേരിട്ട് ഇൻസ്റ്റാൾ ആകും.',
+        'يستخدم التطبيق المثبت حالياً مفتاح توقيع مختلف عن الإصدار الرسمي. نزّل ملف APK الأحدث عبر المتصفح أولاً، ثم احذف هذا الإصدار القديم مرة واحدة وثبّت الملف الجديد، وستعمل التحديثات القادمة تلقائياً.',
+      );
+  String get uninstallOldApp => _p(
+        'Uninstall Old App',
+        'പഴയ ആപ്പ് അൺഇൻസ്റ്റാൾ',
+        'إزالة التطبيق القديم',
+      );
+  String get versionDowngradeMessage => _p(
+        'The downloaded APK has an older build number than the currently installed app.',
+        'ഡൗൺലോഡ് ചെയ്ത ഫയൽ നിലവിലുള്ള പതിപ്പിനേക്കാൾ പഴയതാണ്.',
+        'ملف التحديث الذي تم تنزيله أقدم من الإصدار المثبت حالياً.',
+      );
+  String get corruptApkMessage => _p(
+        'The downloaded APK file appears incomplete or corrupted. Please try downloading again.',
+        'ഡൗൺലോഡ് ചെയ്ത APK ഫയൽ അപൂർണ്ണമാണ്. വീണ്ടും ശ്രമിക്കുക.',
+        'يبدو أن ملف APK غير مكتمل أو تالف. يرجى إعادة المحاولة.',
+      );
   String get installOnIosTitle => _p('Install on iPhone / iPad', 'ഐഫോൺ / ഐപാഡിൽ ഇൻസ്റ്റാൾ ചെയ്യുക', 'التثبيت على iOS');
   String get installOnIosSteps => _p(
         'Tap the Share icon at the bottom of Safari, then select "Add to Home Screen".',
@@ -1465,5 +1514,213 @@ class AppStrings {
       );
   String get exitConfirmBtn => _p('Exit', 'പുറത്തുപോകുക', 'خروج');
   String get stayInAppBtn => _p('Stay', 'തുടരുക', 'البقاء');
-}
 
+  // Tajweed Chart Export & Cross-Platform Parity
+  String get tajweedChartExportTitle => _p(
+        'Export & Share Tajweed Chart',
+        'തജ്‌വീദ് പട്ടിക ഡൗൺലോഡ് & ഷെയർ',
+        'تصدير ومشاركة جدول التجويد',
+      );
+  String get tajweedChartExportSubtitle => _p(
+        'Includes Arabic rules, examples & Malayalam explanations across all 3 chart pages.',
+        'അറബി നിയമങ്ങളും ഉദാഹരണങ്ങളും മലയാളം വിശദീകരണവും ഉൾപ്പെടെ 3 പേജുകളുള്ള പട്ടിക PNG ചിത്രങ്ങളായോ PDF ആയോ സേവ് ചെയ്യാം.',
+        'يتضمن القواعد والأمثلة العربية والشرح في ٣ صفحات كاملة.',
+      );
+  String get downloadPngBtn => _p('Download PNG', 'PNG ഡൗൺലോഡ്', 'تحميل PNG');
+  String get sharePngBtn => _p('Share PNG', 'PNG ഷെയർ', 'مشاركة PNG');
+  String get downloadPdfBtn => _p('Download PDF', 'PDF ഡൗൺലോഡ്', 'تحميل PDF');
+  String get sharePdfBtn => _p('Share PDF', 'PDF ഷെയർ', 'مشاركة PDF');
+  String get tajweedChartPngSaved => _p(
+        'Tajweed chart PNG images saved',
+        'തജ്‌വീദ് പട്ടിക PNG ചിത്രങ്ങൾ സേവ് ചെയ്തു',
+        'تم حفظ صور جدول التجويد بنجاح',
+      );
+  String get tajweedChartPdfSaved => _p(
+        'Tajweed chart PDF saved',
+        'തജ്‌വീദ് പട്ടിക PDF സേവ് ചെയ്തു',
+        'تم حفظ ملف PDF لجدول التجويد بنجاح',
+      );
+  String get pwaInstalledBadge => _p(
+        'PWA Installed',
+        'PWA ഇൻസ്റ്റാൾ ചെയ്തു',
+        'التطبيق مثبّت',
+      );
+  String get downloadApkAction => _p(
+        'Download APK',
+        'APK ഡൗൺലോഡ്',
+        'تحميل APK',
+      );
+  String get chooseFormatSheetTitle => _p(
+        'Choose Format',
+        'ഫോർമാറ്റ് തിരഞ്ഞെടുക്കുക',
+        'اختر التنسيق',
+      );
+  String get imagePngOptionTitle => _p(
+        'Image (PNG)',
+        'ഇമേജ് (PNG)',
+        'صورة (PNG)',
+      );
+  String get imagePngOptionSubtitle => _p(
+        'High-clarity single image card',
+        'ഉയർന്ന വ്യക്തതയുള്ള ഒറ്റ ചിത്രം',
+        'صورة بطاقة عالية الدقة',
+      );
+  String get pdfDocumentOptionTitle => _p(
+        'PDF Document',
+        'PDF ഫയൽ',
+        'مستند PDF',
+      );
+  String get pdfDocumentOptionSubtitle => _p(
+        'Print-ready single PDF page',
+        'പ്രിന്റിംഗിന് അനുയോജ്യമായ PDF പേജ്',
+        'صفحة PDF جاهزة للطباعة',
+      );
+  String get tajweedSingleChartPngSaved => _p(
+        'Chart image (PNG) saved',
+        'പട്ടിക ചിത്രം (PNG) സേവ് ചെയ്തു',
+        'تم حفظ صورة الجدول',
+      );
+  String get tajweedSingleChartPdfSaved => _p(
+        'Chart PDF saved',
+        'പട്ടിക PDF സേവ് ചെയ്തു',
+        'تم حفظ ملف PDF للجدول',
+      );
+  String adhkarItemsCountLabel(int count) => _p(
+        '$count items',
+        '$count എണ്ണം',
+        '$count عنصراً',
+      );
+  String get searchFilterAll => _p('All', 'എല്ലാം', 'الكل');
+  String get searchFilterQuran => _p('Quran', 'ഖുർആൻ', 'القرآن');
+  String get searchFilterIbadah => _p('Salah & Guide', 'നിസ്കാരം', 'الصلاة');
+  String get searchFilterAdhkar => _p('Dhikr & Dua', 'ദിക്ർ & ദുആ', 'الأذكار');
+  String get searchFilterTajweed => _p('Tajweed', 'തജ്‌വീദ്', 'التجويد');
+  String get searchFilterNamesTools =>
+      _p('99 Names & Tools', '99 നാമങ്ങൾ & ടൂളുകൾ', 'الأسماء والأدوات');
+  String get searchingQuranAyahsLabel => _p(
+        'Searching Quran ayahs...',
+        'ഖുർആൻ ആയത്തുകൾ തിരയുന്നു...',
+        'جارٍ البحث في الآيات...',
+      );
+  String get offlineSearchNotice => _p(
+        'Offline — showing reference & cached matches',
+        'ഓഫ്‌ലൈൻ — സേവ് ചെയ്തതും റെഫറൻസ് ഫലങ്ങളും കാണിക്കുന്നു',
+        'غير متصل — عرض النتائج المحفوظة',
+      );
+  String get directJumpBadge => _p('Direct', 'നേരിട്ട്', 'مباشر');
+
+  // Majlisunnoor Booklet Reader
+  String get actionMajlisunnoor => _p(
+        'Majlisunnoor',
+        'മജ്‌ലിസുനൂർ',
+        'مجلس النور',
+      );
+  String get majlisunnoorTitle => _p(
+        'Majlisunnoor',
+        'മജ്‌ലിസുനൂർ',
+        'مجلس النور',
+      );
+  String get majlisDownloadPdf => _p(
+        'Download PDF',
+        'PDF ഡൗൺലോഡ്',
+        'تحميل PDF',
+      );
+  String get majlisShareLabel => _p('Share', 'ഷെയർ', 'مشاركة');
+  String get majlisSharePdf => _p(
+        'Share PDF Booklet',
+        'PDF ബുക്ക്‌ലെറ്റ് ഷെയർ ചെയ്യുക',
+        'مشاركة كتيب PDF',
+      );
+  String get majlisShareText => _p(
+        'Share Full Text',
+        'പൂർണ്ണ ടെക്സ്റ്റ് ഷെയർ ചെയ്യുക',
+        'مشاركة النص كاملاً',
+      );
+  String get majlisCopyAll => _p(
+        'Copy All Text',
+        'മുഴുവൻ കോപ്പി ചെയ്യുക',
+        'نسخ النص كاملاً',
+      );
+  String get majlisCopiedNotice => _p(
+        'Majlisunnoor text copied',
+        'മജ്‌ലിസുനൂർ ടെക്സ്റ്റ് കോപ്പി ചെയ്തു',
+        'تم نسخ نص مجلس النور',
+      );
+  String get majlisPdfSavedNotice => _p(
+        'Majlisunnoor PDF saved',
+        'മജ്‌ലിസുനൂർ PDF സേവ് ചെയ്തു',
+        'تم حفظ ملف PDF لمجلس النور',
+      );
+  String get majlisPreparingPdf => _p(
+        'Preparing Majlisunnoor PDF...',
+        'മജ്‌ലിസുനൂർ PDF തയ്യാറാക്കുന്നു...',
+        'جارٍ تجهيز ملف PDF...',
+      );
+  String get majlisPdfFailedNotice => _p(
+        'Could not generate PDF right now',
+        'ഇപ്പോൾ PDF നിർമ്മിക്കാനായില്ല',
+        'تعذر إنشاء ملف PDF الآن',
+      );
+  String get majlisResetCounters => _p(
+        'Reset Counts',
+        'എണ്ണം റീസെറ്റ്',
+        'إعادة الضبط',
+      );
+  String get majlisTapToCountHint => _p(
+        'Tap to count recitation',
+        'എണ്ണാൻ ഇവിടെ ടാപ്പ് ചെയ്യുക',
+        'اضغط لعدّ القراءة',
+      );
+  String get majlisCompletedBadge => _p(
+        'Completed',
+        'പൂർത്തിയായി',
+        'مكتمل',
+      );
+  String majlisOverallProgressLabel(int done, int total) => _p(
+        'Recitation: $done / $total',
+        'പാരായണം: $done / $total',
+        'الورد: $done / $total',
+      );
+
+  // Ratib al-Haddad Booklet Reader
+  String get actionHaddad => _p(
+        'Ratib al-Haddad',
+        'റാതിബുൽ ഹദ്ദാദ്',
+        'راتب الحداد',
+      );
+  String get haddadTitle => _p(
+        'Ratib al-Haddad',
+        'റാതിബുൽ ഹദ്ദാദ്',
+        'راتب الحداد',
+      );
+  String get haddadCopiedNotice => _p(
+        'Ratib al-Haddad text copied',
+        'റാതിബുൽ ഹദ്ദാദ് ടെക്സ്റ്റ് കോപ്പി ചെയ്തു',
+        'تم نسخ نص راتب الحداد',
+      );
+  String get haddadPdfSavedNotice => _p(
+        'Ratib al-Haddad PDF saved',
+        'റാതിബുൽ ഹദ്ദാദ് PDF സേവ് ചെയ്തു',
+        'تم حفظ ملف PDF لراتب الحداد',
+      );
+  String get haddadPreparingPdf => _p(
+        'Preparing Ratib al-Haddad PDF...',
+        'റാതിബുൽ ഹദ്ദാദ് PDF തയ്യാറാക്കുന്നു...',
+        'جارٍ تجهيز ملف PDF لراتب الحداد...',
+      );
+  String get haddadShowSurahsBtn => _p(
+        'Read Surahs Inline (Ikhlas 3×, Falaq, Nas)',
+        'സൂറത്തുകൾ ഇവിടെ തുറന്നുവായിക്കുക',
+        'قراءة السور هنا (الإخلاص ٣، الفلق، الناس)',
+      );
+  String get haddadHideSurahsBtn => _p(
+        'Hide Inline Surahs',
+        'സൂറത്തുകൾ ചുരുക്കുക',
+        'إخفاء السور',
+      );
+  String get haddadToggleFatihaHint => _p(
+        'Read Al-Fatiha',
+        'ഫാതിഹ വായിക്കുക',
+        'قراءة الفاتحة',
+      );
+}

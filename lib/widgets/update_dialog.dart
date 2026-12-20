@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../providers/update_provider.dart';
 
@@ -17,6 +18,24 @@ Future<void> showAppUpdateDialog(BuildContext context) async {
 class _AppUpdateDialog extends ConsumerWidget {
   const _AppUpdateDialog();
 
+  String _resolveErrorMessage(AppStrings t, String code) {
+    switch (code) {
+      case 'download_failed':
+        return t.downloadFailedMessage;
+      case 'install_failed':
+        return t.installFailedMessage;
+      case 'version_downgrade':
+        return t.versionDowngradeMessage;
+      case 'corrupt_apk':
+        return t.corruptApkMessage;
+      case 'signature_mismatch':
+      case 'package_mismatch':
+        return t.signatureConflictDesc;
+      default:
+        return t.updateCheckUnavailable;
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final update = ref.watch(updateProvider);
@@ -26,6 +45,7 @@ class _AppUpdateDialog extends ConsumerWidget {
 
     final version = update.latestVersion ?? AppBranding.appVersion;
     final buildNum = update.latestBuildNumber ?? update.currentBuildNumber;
+    final bool isSignatureConflict = !kIsWeb && update.signatureMismatch;
 
     return Directionality(
       textDirection: t.textDirection,
@@ -36,21 +56,29 @@ class _AppUpdateDialog extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: cs.primaryContainer,
+                color: isSignatureConflict
+                    ? cs.errorContainer
+                    : cs.primaryContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                Icons.system_update_rounded,
-                color: cs.onPrimaryContainer,
+                isSignatureConflict
+                    ? Icons.warning_amber_rounded
+                    : Icons.system_update_rounded,
+                color: isSignatureConflict
+                    ? cs.onErrorContainer
+                    : cs.onPrimaryContainer,
                 size: 22,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                update.needsInstallPermission
-                    ? t.allowInstallPermissionTitle
-                    : t.updateAvailableTitle,
+                isSignatureConflict
+                    ? t.signatureConflictTitle
+                    : (update.needsInstallPermission
+                        ? t.allowInstallPermissionTitle
+                        : t.updateAvailableTitle),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -64,9 +92,11 @@ class _AppUpdateDialog extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              update.needsInstallPermission
-                  ? t.allowInstallPermissionDesc
-                  : t.updateAvailableDesc(version, buildNum),
+              isSignatureConflict
+                  ? t.signatureConflictDesc
+                  : (update.needsInstallPermission
+                      ? t.allowInstallPermissionDesc
+                      : t.updateAvailableDesc(version, buildNum)),
               style: TextStyle(
                 fontSize: 13.5,
                 height: 1.45,
@@ -75,12 +105,26 @@ class _AppUpdateDialog extends ConsumerWidget {
             ),
             if (update.isDownloading) ...[
               const SizedBox(height: 16),
-              Text(
-                t.downloadingUpdate,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    t.downloadingUpdate,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (update.downloadProgress != null)
+                    Text(
+                      '${(update.downloadProgress! * 100).round()}%',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: cs.primary,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
@@ -109,7 +153,7 @@ class _AppUpdateDialog extends ConsumerWidget {
                 ],
               ),
             ],
-            if (update.errorMessage != null) ...[
+            if (!isSignatureConflict && update.errorMessage != null) ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -118,7 +162,7 @@ class _AppUpdateDialog extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  t.updateCheckUnavailable,
+                  _resolveErrorMessage(t, update.errorMessage!),
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onErrorContainer,
@@ -131,39 +175,61 @@ class _AppUpdateDialog extends ConsumerWidget {
         actions: [
           if (!update.isBusy)
             TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+              ),
               onPressed: () => Navigator.of(context).pop(),
               child: Text(t.updateLater),
             ),
-          if (!kIsWeb && update.errorMessage != null)
+          if (!kIsWeb && (isSignatureConflict || update.errorMessage != null))
             OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+              ),
               onPressed: () => notifier.openApkInBrowserFallback(),
               icon: const Icon(Icons.open_in_browser_rounded, size: 17),
               label: Text(t.downloadInBrowser),
             ),
-          FilledButton.icon(
-            onPressed: update.isBusy
-                ? null
-                : () async {
-                    await notifier.performOneClickUpdate();
-                    if (!kIsWeb &&
-                        context.mounted &&
-                        ref.read(updateProvider).errorMessage == null &&
-                        !ref.read(updateProvider).needsInstallPermission) {
-                      Navigator.of(context).pop();
-                    }
-                  },
-            icon: Icon(
-              update.needsInstallPermission
-                  ? Icons.install_mobile_rounded
-                  : Icons.download_rounded,
-              size: 18,
+          if (isSignatureConflict)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                backgroundColor: cs.error,
+                foregroundColor: cs.onError,
+              ),
+              onPressed: () => notifier.openAppUninstallOrInfo(),
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: Text(t.uninstallOldApp),
+            )
+          else
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+              ),
+              onPressed: update.isBusy
+                  ? null
+                  : () async {
+                      await notifier.performOneClickUpdate();
+                      if (!kIsWeb &&
+                          context.mounted &&
+                          ref.read(updateProvider).errorMessage == null &&
+                          !ref.read(updateProvider).needsInstallPermission &&
+                          !ref.read(updateProvider).signatureMismatch) {
+                        Navigator.of(context).pop();
+                      }
+                    },
+              icon: Icon(
+                update.needsInstallPermission
+                    ? Icons.install_mobile_rounded
+                    : Icons.download_rounded,
+                size: 18,
+              ),
+              label: Text(
+                update.needsInstallPermission
+                    ? t.installDownloadedApk
+                    : t.updateNow,
+              ),
             ),
-            label: Text(
-              update.needsInstallPermission
-                  ? t.installDownloadedApk
-                  : t.updateNow,
-            ),
-          ),
         ],
       ),
     );

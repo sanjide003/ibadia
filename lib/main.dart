@@ -1,24 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'core/config/app_branding.dart';
 import 'providers/quran_providers.dart';
 import 'providers/tv_annotation_provider.dart';
 import 'screens/home_screen.dart';
 import 'services/hive_db.dart';
+import 'services/web_platform_bridge.dart';
 import 'widgets/tv_annotation_overlay.dart';
 import 'widgets/tv_mode_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  } catch (_) {}
   await HiveDb.instance.ensureInitialized();
   runApp(const ProviderScope(child: IbadiaApp()));
 }
 
 class IbadiaApp extends ConsumerWidget {
   const IbadiaApp({super.key});
+
+  static const List<String> _uiFontFallback = [
+    'NotoSansMalayalam',
+    'NotoSansArabic',
+    'Amiri',
+    'sans-serif',
+  ];
 
   ThemeData _buildLightTheme() {
     final colorScheme = ColorScheme.fromSeed(
@@ -30,12 +41,18 @@ class IbadiaApp extends ConsumerWidget {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: const Color(0xFFF3F6F4),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+      fontFamily: 'PlusJakartaSans',
+      fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppBranding.headerEmerald,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
       ),
     );
   }
@@ -51,12 +68,18 @@ class IbadiaApp extends ConsumerWidget {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: const Color(0xFFF4ECDA),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+      fontFamily: 'PlusJakartaSans',
+      fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppBranding.headerEmerald,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
       ),
     );
   }
@@ -72,14 +95,18 @@ class IbadiaApp extends ConsumerWidget {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: const Color(0xFF0A0D0C),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(
-        ThemeData(brightness: Brightness.dark).textTheme,
-      ),
+      fontFamily: 'PlusJakartaSans',
+      fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppBranding.darkEmerald,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
       ),
     );
   }
@@ -109,10 +136,36 @@ class IbadiaApp extends ConsumerWidget {
       });
     }
 
+    final bool isDarkTheme = themeModeKey == 'dark';
+    final bool isSepiaTheme = themeModeKey == 'sepia';
+    final String browserThemeHex = isDarkTheme ? '#064E3B' : '#065F46';
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WebPlatformBridge.instance.dismissWebSplash();
+      WebPlatformBridge.instance.syncBrowserTheme(
+        browserThemeHex,
+        isDark: isDarkTheme,
+      );
+    });
+
+    final SystemUiOverlayStyle overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: isDarkTheme
+          ? const Color(0xFF141A17)
+          : (isSepiaTheme ? const Color(0xFFFFFDF7) : Colors.white),
+      systemNavigationBarIconBrightness:
+          isDarkTheme ? Brightness.light : Brightness.dark,
+      systemNavigationBarDividerColor: isDarkTheme
+          ? const Color(0xFF23302A)
+          : (isSepiaTheme ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6)),
+    );
+
     final ThemeData activeLightTheme =
-        themeModeKey == 'sepia' ? _buildSepiaTheme() : _buildLightTheme();
+        isSepiaTheme ? _buildSepiaTheme() : _buildLightTheme();
     final ThemeMode materialThemeMode =
-        themeModeKey == 'dark' ? ThemeMode.dark : ThemeMode.light;
+        isDarkTheme ? ThemeMode.dark : ThemeMode.light;
 
     final Locale activeLocale;
     switch (appLang) {
@@ -146,12 +199,15 @@ class IbadiaApp extends ConsumerWidget {
       ],
       builder: (ctx, child) {
         final mq = MediaQuery.of(ctx);
-        return MediaQuery(
-          data: mq.copyWith(
-            textScaler: TextScaler.linear(tvFontScale.clamp(0.85, 2.2)),
-          ),
-          child: TvAnnotationOverlay(
-            child: child ?? const SizedBox.shrink(),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: MediaQuery(
+            data: mq.copyWith(
+              textScaler: TextScaler.linear(tvFontScale.clamp(0.85, 2.2)),
+            ),
+            child: TvAnnotationOverlay(
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },

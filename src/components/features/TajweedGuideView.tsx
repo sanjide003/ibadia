@@ -18,7 +18,9 @@ import {
   Loader2,
   Palette,
   Share2,
+  Square,
   Table2,
+  Volume2,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -47,6 +49,7 @@ import {
   type TajweedChartExportTarget,
 } from '@/lib/tajweedChartExport';
 import { MakharijAtlasView } from '@/components/features/MakharijAtlasView';
+import { parseSurahAyahRef, useTtqAudio } from '@/lib/ttqAudio';
 
 type TajweedHubCard =
   | 'hub'
@@ -96,6 +99,7 @@ export function TajweedGuideView() {
     title: string;
     caption: string;
   } | null>(null);
+  const ttqAudio = useTtqAudio(settings.reciterId, showToast);
 
   const handleChartExport = async (
     target: TajweedChartExportTarget,
@@ -150,6 +154,7 @@ export function TajweedGuideView() {
   );
 
   const handleBack = () => {
+    ttqAudio.stop();
     if (activeCard === 'ttq') {
       if (selectedLessonId) {
         if (activeUnit && activeUnit.lessons.length > 1) {
@@ -169,6 +174,7 @@ export function TajweedGuideView() {
   };
 
   const openUnit = (unit: TtqUnit) => {
+    ttqAudio.stop();
     setSelectedUnitId(unit.id);
     if (unit.lessons.length === 1) {
       setSelectedLessonId(unit.lessons[0].id);
@@ -180,6 +186,7 @@ export function TajweedGuideView() {
   const openFlatLesson = (index: number) => {
     const target = flatLessons[index];
     if (!target) return;
+    ttqAudio.stop();
     setSelectedUnitId(target.unit.id);
     setSelectedLessonId(target.lesson.id);
     if (typeof window !== 'undefined') {
@@ -699,6 +706,7 @@ export function TajweedGuideView() {
                       }
                       onZoomDiagram={(diagram) => setZoomDiagram(diagram)}
                       onSelectRule={setInspectedRule}
+                      ttqAudio={ttqAudio}
                     />
                   ))}
 
@@ -777,7 +785,13 @@ export function TajweedGuideView() {
                       >
                         {table.titleAr}
                       </p>
-                      <p className="text-sm font-semibold text-emerald-100 font-malayalam">
+                      <p
+                        dir="rtl"
+                        className="font-arabi-malayalam text-base sm:text-lg font-semibold text-emerald-100 leading-relaxed"
+                      >
+                        {table.titleArabiMl}
+                      </p>
+                      <p className="text-xs sm:text-sm font-semibold text-emerald-100/90 font-malayalam">
                         {table.titleMl}
                       </p>
                     </div>
@@ -807,24 +821,24 @@ export function TajweedGuideView() {
                           #
                         </th>
                         <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
-                          <span className="block font-arabic text-sm sm:text-base font-bold">
-                            {TAJWEED_CHART_COLUMNS.ruleAr}
+                          <span className="block font-arabi-malayalam text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.ruleColArabiMl}
                           </span>
                           <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                             {TAJWEED_CHART_COLUMNS.ruleMl}
                           </span>
                         </th>
                         <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
-                          <span className="block font-arabic text-sm sm:text-base font-bold">
-                            {TAJWEED_CHART_COLUMNS.lettersAr}
+                          <span className="block font-arabi-malayalam text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.lettersColArabiMl}
                           </span>
                           <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                             {TAJWEED_CHART_COLUMNS.lettersMl}
                           </span>
                         </th>
                         <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
-                          <span className="block font-arabic text-sm sm:text-base font-bold">
-                            {TAJWEED_CHART_COLUMNS.examplesAr}
+                          <span className="block font-arabi-malayalam text-sm sm:text-base font-bold">
+                            {TAJWEED_CHART_COLUMNS.examplesColArabiMl}
                           </span>
                           <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                             {TAJWEED_CHART_COLUMNS.examplesMl}
@@ -849,7 +863,10 @@ export function TajweedGuideView() {
                             <p className="font-arabic text-lg sm:text-xl font-bold text-[var(--emerald-primary)] leading-snug break-words">
                               {row.ruleAr}
                             </p>
-                            <p className="text-xs sm:text-sm text-[var(--text-primary)] font-malayalam font-medium leading-snug break-words">
+                            <p className="font-arabi-malayalam text-sm sm:text-base font-medium text-[var(--text-primary)] leading-relaxed break-words">
+                              {row.ruleArabiMl}
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] font-malayalam font-medium leading-snug break-words">
                               {row.ruleMl}
                             </p>
                           </td>
@@ -857,6 +874,11 @@ export function TajweedGuideView() {
                             <p className="font-arabic text-base sm:text-xl font-bold text-[var(--text-primary)] leading-relaxed break-words">
                               {row.letters}
                             </p>
+                            {row.lettersNoteArabiMl && (
+                              <p className="font-arabi-malayalam text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed break-words">
+                                {row.lettersNoteArabiMl}
+                              </p>
+                            )}
                             {row.lettersNoteMl && (
                               <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] font-malayalam leading-snug">
                                 {row.lettersNoteMl}
@@ -890,7 +912,13 @@ export function TajweedGuideView() {
                     >
                       {TAJWEED_CHART_COLUMNS.waqfTitleAr}
                     </p>
-                    <p className="text-sm font-semibold text-emerald-100 font-malayalam">
+                    <p
+                      dir="rtl"
+                      className="font-arabi-malayalam text-base sm:text-lg font-semibold text-emerald-100 leading-relaxed"
+                    >
+                      {TAJWEED_CHART_COLUMNS.waqfTitleArabiMl}
+                    </p>
+                    <p className="text-xs sm:text-sm font-semibold text-emerald-100/90 font-malayalam">
                       {TAJWEED_CHART_COLUMNS.waqfTitleMl}
                     </p>
                   </div>
@@ -917,23 +945,23 @@ export function TajweedGuideView() {
                     <tr className="bg-[var(--bg-elevated)] text-[var(--emerald-primary)]">
                       <th className="border border-[var(--border-color)] py-2 px-1 space-y-0.5">
                         <span className="block font-arabic text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.waqfSignAr}
+                          •
                         </span>
                         <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                           {TAJWEED_CHART_COLUMNS.waqfSignMl}
                         </span>
                       </th>
                       <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
-                        <span className="block font-arabic text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.waqfNameAr}
+                        <span className="block font-arabi-malayalam text-sm sm:text-base font-bold">
+                          {TAJWEED_CHART_COLUMNS.waqfSignColArabiMl}
                         </span>
                         <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                           {TAJWEED_CHART_COLUMNS.waqfNameMl}
                         </span>
                       </th>
                       <th className="border border-[var(--border-color)] py-2 px-1.5 space-y-0.5">
-                        <span className="block font-arabic text-sm sm:text-base font-bold">
-                          {TAJWEED_CHART_COLUMNS.waqfMeaningAr}
+                        <span className="block font-arabi-malayalam text-sm sm:text-base font-bold">
+                          {TAJWEED_CHART_COLUMNS.waqfMeaningColArabiMl}
                         </span>
                         <span className="block font-malayalam text-[11px] sm:text-xs font-bold text-[var(--text-secondary)]">
                           {TAJWEED_CHART_COLUMNS.waqfMeaningMl}
@@ -959,8 +987,11 @@ export function TajweedGuideView() {
                             {row.nameAr}
                           </p>
                         </td>
-                        <td className="border border-[var(--border-color)] py-3 px-2 align-middle">
-                          <p className="text-xs sm:text-sm text-[var(--text-primary)] font-malayalam font-medium leading-snug break-words">
+                        <td className="border border-[var(--border-color)] py-3 px-2 align-middle space-y-1">
+                          <p className="font-arabi-malayalam text-sm sm:text-base font-medium text-[var(--text-primary)] leading-relaxed break-words">
+                            {row.meaningArabiMl}
+                          </p>
+                          <p className="text-[11px] sm:text-xs text-[var(--text-secondary)] font-malayalam font-medium leading-snug break-words">
                             {row.meaningMl}
                           </p>
                         </td>
@@ -1243,6 +1274,44 @@ function BriefGuideBlockView({
   }
 }
 
+function TtqAudioButton({
+  audioKey,
+  activeKey,
+  isLoading,
+  label,
+  onClick,
+}: {
+  audioKey: string;
+  activeKey: string | null;
+  isLoading: boolean;
+  label?: string;
+  onClick: () => void;
+}) {
+  const isThis = activeKey === audioKey;
+  const isBusy = isThis && isLoading;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label ?? 'Listen'}
+      className={`min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition shrink-0 ${
+        isThis
+          ? 'bg-emerald-700 text-white border-emerald-700'
+          : 'border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--emerald-primary)] hover:bg-[var(--bg-elevated)]'
+      }`}
+    >
+      {isBusy ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+      ) : isThis ? (
+        <Square className="w-3 h-3 fill-current shrink-0" />
+      ) : (
+        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+      )}
+      {label && <span>{label}</span>}
+    </button>
+  );
+}
+
 function TtqBlockView({
   blockKey,
   block,
@@ -1252,6 +1321,7 @@ function TtqBlockView({
   onSelectLetter,
   onZoomDiagram,
   onSelectRule,
+  ttqAudio,
 }: {
   blockKey: string;
   block: TtqBlock;
@@ -1265,6 +1335,7 @@ function TtqBlockView({
     caption: string;
   }) => void;
   onSelectRule: (meta: TajweedRuleMeta) => void;
+  ttqAudio: ReturnType<typeof useTtqAudio>;
 }) {
   switch (block.kind) {
     case 'intro':
@@ -1277,11 +1348,21 @@ function TtqBlockView({
             {pickLoc(block.body, lang)}
           </p>
           {block.highlightAr && (
-            <div
-              dir="rtl"
-              className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-3 text-center font-arabic text-lg sm:text-xl font-bold text-[var(--emerald-primary)] leading-loose"
-            >
-              {block.highlightAr}
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-3 flex items-center justify-between gap-3">
+              <div
+                dir="rtl"
+                className="flex-1 text-center font-arabic text-lg sm:text-xl font-bold text-[var(--emerald-primary)] leading-loose"
+              >
+                {block.highlightAr}
+              </div>
+              <TtqAudioButton
+                audioKey={`${blockKey}-intro`}
+                activeKey={ttqAudio.activeKey}
+                isLoading={ttqAudio.isLoading}
+                onClick={() =>
+                  ttqAudio.playArabicText(`${blockKey}-intro`, block.highlightAr!)
+                }
+              />
             </div>
           )}
         </div>
@@ -1410,28 +1491,55 @@ function TtqBlockView({
           </div>
 
           {activeLetter && (
-            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-extrabold text-[var(--emerald-primary)]">
                   {pickLoc(activeLetter.category, lang)} ·{' '}
                   {activeLetter.tone.toUpperCase()}
                 </span>
-                <span
-                  dir="rtl"
-                  className="font-arabic text-xl font-bold text-[var(--emerald-primary)]"
-                >
-                  {activeLetter.letterAr} — {activeLetter.nameAr}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    dir="rtl"
+                    className="font-arabic text-xl font-bold text-[var(--emerald-primary)]"
+                  >
+                    {activeLetter.letterAr} — {activeLetter.nameAr}
+                  </span>
+                  <TtqAudioButton
+                    audioKey={`${blockKey}-letter-${activeIdx}`}
+                    activeKey={ttqAudio.activeKey}
+                    isLoading={ttqAudio.isLoading}
+                    label={lang === 'ml' ? 'കേൾക്കുക' : 'Listen'}
+                    onClick={() =>
+                      ttqAudio.playArabicText(
+                        `${blockKey}-letter-${activeIdx}`,
+                        `${activeLetter.nameAr}، ${activeLetter.exampleAr}`
+                      )
+                    }
+                  />
+                </div>
               </div>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                 {pickLoc(activeLetter.note, lang)}
               </p>
-              <p
-                dir="rtl"
-                className="font-arabic text-lg font-bold text-[var(--text-primary)] text-right pt-1"
-              >
-                {activeLetter.exampleAr}
-              </p>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <TtqAudioButton
+                  audioKey={`${blockKey}-letter-ex-${activeIdx}`}
+                  activeKey={ttqAudio.activeKey}
+                  isLoading={ttqAudio.isLoading}
+                  onClick={() =>
+                    ttqAudio.playArabicText(
+                      `${blockKey}-letter-ex-${activeIdx}`,
+                      activeLetter.exampleAr
+                    )
+                  }
+                />
+                <p
+                  dir="rtl"
+                  className="font-arabic text-lg font-bold text-[var(--text-primary)] text-right flex-1"
+                >
+                  {activeLetter.exampleAr}
+                </p>
+              </div>
             </div>
           )}
         </div>
@@ -1542,12 +1650,25 @@ function TtqBlockView({
                   {pickLoc(item.detail, lang)}
                 </p>
                 {item.examplesAr && item.examplesAr.length > 0 && (
-                  <p
-                    dir="rtl"
-                    className="font-arabic text-base sm:text-lg font-bold text-[var(--emerald-primary)] leading-relaxed pt-1"
-                  >
-                    {item.examplesAr.join('   ·   ')}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <TtqAudioButton
+                      audioKey={`${blockKey}-rule-${idx}`}
+                      activeKey={ttqAudio.activeKey}
+                      isLoading={ttqAudio.isLoading}
+                      onClick={() =>
+                        ttqAudio.playArabicText(
+                          `${blockKey}-rule-${idx}`,
+                          item.examplesAr!.join(' ، ')
+                        )
+                      }
+                    />
+                    <p
+                      dir="rtl"
+                      className="font-arabic text-base sm:text-lg font-bold text-[var(--emerald-primary)] leading-relaxed text-right flex-1"
+                    >
+                      {item.examplesAr.join('   ·   ')}
+                    </p>
+                  </div>
                 )}
               </div>
             ))}
@@ -1558,9 +1679,20 @@ function TtqBlockView({
     case 'poem':
       return (
         <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-4 space-y-3">
-          <h4 className="text-sm sm:text-base font-extrabold text-[var(--emerald-primary)]">
-            {pickLoc(block.title, lang)}
-          </h4>
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-sm sm:text-base font-extrabold text-[var(--emerald-primary)]">
+              {pickLoc(block.title, lang)}
+            </h4>
+            <TtqAudioButton
+              audioKey={`${blockKey}-poem`}
+              activeKey={ttqAudio.activeKey}
+              isLoading={ttqAudio.isLoading}
+              label={lang === 'ml' ? 'കേൾക്കുക' : 'Listen'}
+              onClick={() =>
+                ttqAudio.playArabicText(`${blockKey}-poem`, block.linesAr.join(' '))
+              }
+            />
+          </div>
           <div
             dir="rtl"
             className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-3.5 text-center space-y-1.5"
@@ -1587,29 +1719,48 @@ function TtqBlockView({
             {pickLoc(block.title, lang)}
           </h4>
           <div className="space-y-2.5">
-            {block.examples.map((ex, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/45 p-3.5 space-y-2"
-              >
-                <p className="text-[11px] font-bold text-[var(--emerald-primary)]">
-                  {pickLoc(ex.surahRef, lang)}
-                </p>
+            {block.examples.map((ex, idx) => {
+              const ref = parseSurahAyahRef(ex.surahRef.en);
+              const exKey = `${blockKey}-ayah-${idx}`;
+              return (
                 <div
-                  dir="rtl"
-                  className="font-arabic text-xl sm:text-2xl leading-[2.0] text-right text-[var(--text-primary)]"
+                  key={idx}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/45 p-3.5 space-y-2"
                 >
-                  <TajweedText
-                    text={ex.arabicText}
-                    enabled={tajweedEnabled}
-                    onSelectRule={onSelectRule}
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-[var(--emerald-primary)]">
+                      {pickLoc(ex.surahRef, lang)}
+                    </p>
+                    <TtqAudioButton
+                      audioKey={exKey}
+                      activeKey={ttqAudio.activeKey}
+                      isLoading={ttqAudio.isLoading}
+                      label={lang === 'ml' ? 'പാരായണം കേൾക്കുക' : 'Recite'}
+                      onClick={() => {
+                        if (ref) {
+                          void ttqAudio.playAyah(exKey, ref.surah, ref.ayah);
+                        } else {
+                          ttqAudio.playArabicText(exKey, ex.arabicText);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div
+                    dir="rtl"
+                    className="font-arabic text-xl sm:text-2xl leading-[2.0] text-right text-[var(--text-primary)]"
+                  >
+                    <TajweedText
+                      text={ex.arabicText}
+                      enabled={tajweedEnabled}
+                      onSelectRule={onSelectRule}
+                    />
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    {pickLoc(ex.ruleNote, lang)}
+                  </p>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  {pickLoc(ex.ruleNote, lang)}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       );

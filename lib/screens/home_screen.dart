@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +26,9 @@ import 'asmaul_husna_view.dart';
 import 'dashboard_view.dart';
 import 'export_screen.dart';
 import 'features_views.dart';
+import 'haddad_screen.dart';
 import 'ibadah_guide_screen.dart';
+import 'majlisunnoor_screen.dart';
 import 'settings_screen.dart';
 import 'surah_reader_screen.dart';
 import 'whiteboard_screen.dart';
@@ -177,6 +180,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(prayerAlarmProvider.notifier).syncWithNative();
+      ref.read(updateProvider.notifier).resumePendingInstallIfPermitted();
     }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
@@ -361,7 +365,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
 
     return PopScope(
-      canPop: false,
+      canPop: kIsWeb && _tabIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_homeScaffoldKey.currentState?.isEndDrawerOpen ?? false) {
@@ -373,7 +377,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           _persistHomeState(forceHomeActive: true);
           return;
         }
-        _confirmAndExitApp(t);
+        if (!kIsWeb) {
+          _confirmAndExitApp(t);
+        }
       },
       child: Directionality(
         textDirection: t.textDirection,
@@ -1609,11 +1615,19 @@ class _RubElHizbPainter extends CustomPainter {
 class StandaloneFeatureScreen extends ConsumerStatefulWidget {
   final String featureId;
   final void Function(int surahNo, {int? ayahNo}) onOpenSurah;
+  final String? initialTasbihPresetId;
+  final int? initialNameNumber;
+  final String? initialMajlisAnchorId;
+  final String? initialHaddadAnchorId;
 
   const StandaloneFeatureScreen({
     super.key,
     required this.featureId,
     required this.onOpenSurah,
+    this.initialTasbihPresetId,
+    this.initialNameNumber,
+    this.initialMajlisAnchorId,
+    this.initialHaddadAnchorId,
   });
 
   @override
@@ -1638,10 +1652,10 @@ class _StandaloneFeatureScreenState
       case 'hijri_calendar':
         return t.hijriCalendarTitle;
       case 'adhkar':
+      case 'dhikr_dua':
       case 'dhikrs':
-        return t.actionDhikrs;
       case 'duas':
-        return t.actionDuas;
+        return t.actionDhikrAndDua;
       case 'tasbih':
         return t.tasbihTitle;
       case 'names_99':
@@ -1665,6 +1679,10 @@ class _StandaloneFeatureScreenState
         return t.whiteboardTitle;
       case 'arabi_malayalam':
         return t.arabiMalayalamTitle;
+      case 'majlisunnoor':
+        return t.majlisunnoorTitle;
+      case 'haddad':
+        return t.haddadTitle;
       default:
         return t.appTitle;
     }
@@ -1686,6 +1704,7 @@ class _StandaloneFeatureScreenState
       case 'ibadah_guide':
         return SettingsScope.ibadah;
       case 'adhkar':
+      case 'dhikr_dua':
       case 'dhikrs':
       case 'duas':
         return SettingsScope.all;
@@ -1698,6 +1717,16 @@ class _StandaloneFeatureScreenState
   Widget build(BuildContext context) {
     if (widget.featureId == 'whiteboard') {
       return const WhiteboardScreen();
+    }
+    if (widget.featureId == 'majlisunnoor') {
+      return MajlisunnoorScreen(
+        initialAnchorId: widget.initialMajlisAnchorId,
+      );
+    }
+    if (widget.featureId == 'haddad') {
+      return HaddadScreen(
+        initialAnchorId: widget.initialHaddadAnchorId,
+      );
     }
     final t = ref.watch(stringsProvider);
     final settings = ref.watch(settingsProvider);
@@ -1723,17 +1752,20 @@ class _StandaloneFeatureScreenState
         body = const HijriCalendarView();
         break;
       case 'adhkar':
+      case 'dhikr_dua':
       case 'dhikrs':
-        body = const AdhkarDuasView(kind: 'dhikr');
-        break;
       case 'duas':
-        body = const AdhkarDuasView(kind: 'dua');
+        body = const AdhkarDuasView(kind: 'all');
         break;
       case 'tasbih':
-        body = const DigitalTasbihView();
+        body = DigitalTasbihView(
+          initialPresetId: widget.initialTasbihPresetId,
+        );
         break;
       case 'names_99':
-        body = const AsmaulHusnaView();
+        body = AsmaulHusnaView(
+          initialNameNumber: widget.initialNameNumber,
+        );
         break;
       case 'bookmarks':
         body = BookmarksListView(
