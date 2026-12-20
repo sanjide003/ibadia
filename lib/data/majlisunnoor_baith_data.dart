@@ -318,8 +318,8 @@ class MajlisunnoorBaithCatalog {
       isRed: true,
       isArabiMalayalam: true,
       lines: [
-        MajlisBaithLine(right: 'يَلَّا بَلَالُمْ آفَتُّمْ', left: 'أَدْبَغِيرُكَضْ مُصِيبَتُّمْ'),
-        MajlisBaithLine(right: 'بَدْرِيغَّضْ بَرَكَتَّنَالْ', left: 'أُمَّيِ كَاكَّنَمْ يَا رَبَّنَا'),
+        MajlisBaithLine(right: 'يٚلَّا بَلَالُمْ آفَتُّمْ', left: 'أٚڊَغّٚيرُکَضْ مُصِيبَتُّمْ'),
+        MajlisBaithLine(right: 'بَدْڔِيغَّضْ بَرَكَتَّنَالْ', left: 'أٚمَيْ کَاکَّڹَمْ يَا رَبَّنَا'),
       ],
     ),
     MajlisBaithStanza(
@@ -410,8 +410,8 @@ class MajlisunnoorBaithCatalog {
       isRed: true,
       isArabiMalayalam: true,
       lines: [
-        MajlisBaithLine(right: 'دَبَّمْ وَبَاوَسُورِيُمْ', left: 'مَرُّضَّ دِينَمْ اَدَنكَلُمْ'),
-        MajlisBaithLine(right: 'بَدْرِينْكَضْ بَرَكَتَّنَالْ', left: 'شِفَيَاكَّنَمْ يَا رَبَّنَا'),
+        MajlisBaithLine(right: 'دَڹَّمْ وَبَاوَسُوڔِيُمْ', left: 'مَڔُّضَّ دِينَمْ اَڊَنْکَلُمْ'),
+        MajlisBaithLine(right: 'بَدْڔِينْکَضْ بَرَكَتَّنَالْ', left: 'شِفَيَاکَّڹَمْ يَا رَبَّنَا'),
       ],
     ),
     MajlisBaithStanza(
@@ -502,8 +502,8 @@ class MajlisunnoorBaithCatalog {
       isRed: true,
       isArabiMalayalam: true,
       lines: [
-        MajlisBaithLine(right: 'دَاهَمْ مَوْتَدْ كُودَّدُمْ', left: 'إِبْلِيسْ كُوزِنَ كَادَّدُمْ'),
-        MajlisBaithLine(right: 'نَيَرَمْ لَعِينْ أَوَنَ ادُوَانْ', left: 'بَدْرِيغْضَالْ تُبَ رَبَّنَا'),
+        MajlisBaithLine(right: 'دَاهَمْ مَوْتَدْ کُوڊَّڊُمْ', left: 'إِبْلِيسْ کُوزِنٚ کَاڊَّڊُمْ'),
+        MajlisBaithLine(right: 'نٚيڔَمْ لَعِينْ آوَنَ أُڊُّوَانْ', left: 'بَدْڔِيغَّضَالْ تُڹَ رَبَّنَا'),
       ],
     ),
     MajlisBaithStanza(
