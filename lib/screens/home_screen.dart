@@ -56,7 +56,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ScrollController()..addListener(_onHomeListScrolled);
 
   int _tabIndex = 0; // 0: Home, 1: Quran, 2: Settings
-  bool _shownStartupUpdatePrompt = false;
+  int? _lastPromptedBuildNumber;
   bool? _hasRestoredStartupStateBacking;
   bool get _hasRestoredStartupState => _hasRestoredStartupStateBacking ?? false;
   set _hasRestoredStartupState(bool v) => _hasRestoredStartupStateBacking = v;
@@ -181,6 +181,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (state == AppLifecycleState.resumed) {
       ref.read(prayerAlarmProvider.notifier).syncWithNative();
       ref.read(updateProvider.notifier).resumePendingInstallIfPermitted();
+      ref.read(updateProvider.notifier).checkForUpdatesIfStale();
     }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
@@ -340,11 +341,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       }
     });
     ref.listen<AppUpdateState>(updateProvider, (prev, next) {
-      if (!_shownStartupUpdatePrompt &&
-          next.updateAvailable &&
-          prev?.updateAvailable != true &&
+      final int? nextBuild = next.latestBuildNumber;
+      final bool isNewPromptableBuild =
+          nextBuild != null && nextBuild != _lastPromptedBuildNumber;
+      if (next.updateAvailable &&
+          (prev?.updateAvailable != true || isNewPromptableBuild) &&
+          isNewPromptableBuild &&
           mounted) {
-        _shownStartupUpdatePrompt = true;
+        _lastPromptedBuildNumber = nextBuild;
         showAppUpdateDialog(context);
       }
     });

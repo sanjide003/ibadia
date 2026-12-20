@@ -39,11 +39,13 @@ cat > build/web/app_version.json <<EOF
 }
 EOF
 
-# If GITHUB_TOKEN is configured on Vercel, mirror the latest APK + version.json publicly under /downloads/
+# Mirror Android release version.json publicly under /downloads/ (works for public repos without GITHUB_TOKEN).
+# Large Ibadia.apk is mirrored only when GITHUB_TOKEN or MIRROR_APK_ON_VERCEL=true is set so Vercel file-size limits are respected.
 GH_AUTH="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+MIRROR_APK="${MIRROR_APK_ON_VERCEL:-false}"
+mkdir -p build/web/downloads
 if [ -n "${GH_AUTH}" ]; then
-  echo "Mirroring latest Android release assets into build/web/downloads/..."
-  mkdir -p build/web/downloads
+  echo "Mirroring latest Android release assets (with auth) into build/web/downloads/..."
   RELEASE_JSON=$(curl -fsSL -H "Authorization: Bearer ${GH_AUTH}" -H "Accept: application/vnd.github+json" \
     "https://api.github.com/repos/${REPO_SLUG}/releases/tags/latest" || true)
   if [ -n "${RELEASE_JSON}" ]; then
@@ -84,4 +86,40 @@ else:
     print("Release assets not found for mirroring; skipping.")
 PY
   fi
+else
+  echo "Mirroring public version.json from GitHub Releases into build/web/downloads/..."
+  if curl -fsSL --max-time 20 "${MANIFEST_URL}" -o /tmp/gh_version.json; then
+    python3 - <<'PY' /tmp/gh_version.json build/web/downloads/version.json "${APK_URL}"
+import json, sys
+src, dest, apk_url = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(src, "r", encoding="utf-8") as f:
+    meta = json.load(f)
+if isinstance(meta, dict) and int(meta.get("buildNumber") or 0) > 0:
+    meta.setdefault("apkUrl", apk_url)
+    with open(dest, "w", encoding="utf-8") as out:
+        json.dump(meta, out, indent=2)
+    print(f"Mirrored version.json (build #{meta.get('buildNumber')}) to {dest}")
+else:
+    print("Downloaded version.json missing valid buildNumber; skipping.")
+PY
+    if [ "${MIRROR_APK}" = "true" ]; then
+      echo "MIRROR_APK_ON_VERCEL=true: mirroring public Ibadia.apk..."
+      if curl -fsSL --max-time 120 "${APK_URL}" -o build/web/downloads/Ibadia.apk; then
+        python3 - <<'PY' build/web/downloads/version.json "${WEB_URL}"
+import json, sys
+path, web_url = sys.argv[1], sys.argv[2].rstrip("/")
+with open(path, "r", encoding="utf-8") as f:
+    meta = json.load(f)
+meta["apkUrl"] = f"{web_url}/downloads/Ibadia.apk"
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(meta, f, indent=2)
+PY
+      else
+        rm -f build/web/downloads/Ibadia.apk
+      fi
+    fi
+  else
+    echo "Could not fetch public version.json; skipping mirror."
+  fi
 fi
+

@@ -96,7 +96,6 @@ class AppBranding {
     final candidates = <String>[
       resolvedAndroidUpdateManifestUrl,
       '$webBase/downloads/version.json',
-      '$webBase/version.json',
       defaultUpdateManifestUrl,
     ];
     final unique = <String>[];

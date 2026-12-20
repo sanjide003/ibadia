@@ -372,6 +372,8 @@ jobs:
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest \
               build/app/outputs/flutter-apk/Ibadia.apk \
+              --clobber
+            gh release upload latest \
               build/app/outputs/flutter-apk/version.json \
               --clobber
           else

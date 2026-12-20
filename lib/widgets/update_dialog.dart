@@ -28,6 +28,8 @@ class _AppUpdateDialog extends ConsumerWidget {
         return t.versionDowngradeMessage;
       case 'corrupt_apk':
         return t.corruptApkMessage;
+      case 'stale_apk':
+        return t.staleApkMessage;
       case 'signature_mismatch':
       case 'package_mismatch':
         return t.signatureConflictDesc;

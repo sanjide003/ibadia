@@ -112,6 +112,9 @@ enum UpdateCheckOutcome {
 }
 
 class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
+  DateTime? _lastCheckAt;
+  Future<UpdateCheckOutcome>? _inFlightCheck;
+
   AppUpdateNotifier() : super(const AppUpdateState()) {
     _hydrateLocalVersion();
   }
@@ -120,7 +123,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     if (!kIsWeb && AndroidUpdaterBridge.instance.isSupported) {
       final info = await AndroidUpdaterBridge.instance.getAppVersionInfo();
       if (info != null) {
-        final effectiveBuild = info.versionCode > state.currentBuildNumber
+        final effectiveBuild = info.versionCode > 0
             ? info.versionCode
             : state.currentBuildNumber;
         state = state.copyWith(
@@ -137,15 +140,72 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     }
   }
 
+  static int _parseBuildNumber(dynamic raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString().trim() ?? '') ?? 0;
+  }
+
+  static int _compareSemver(String a, String b) {
+    List<int> parse(String v) => v
+        .split('+')[0]
+        .split('-')[0]
+        .split('.')
+        .map((p) => int.tryParse(p.trim()) ?? 0)
+        .toList();
+    final pa = parse(a);
+    final pb = parse(b);
+    final len = pa.length > pb.length ? pa.length : pb.length;
+    for (int i = 0; i < len; i++) {
+      final av = i < pa.length ? pa[i] : 0;
+      final bv = i < pb.length ? pb[i] : 0;
+      if (av != bv) return av.compareTo(bv);
+    }
+    return 0;
+  }
+
+  /// Automatically re-checks when the app returns to foreground after [minInterval].
+  Future<void> checkForUpdatesIfStale({
+    Duration minInterval = const Duration(minutes: 15),
+  }) async {
+    if (state.isBusy || state.needsInstallPermission) return;
+    final last = _lastCheckAt;
+    if (last != null && DateTime.now().difference(last) < minInterval) {
+      return;
+    }
+    await checkForUpdates(silent: true);
+  }
+
   /// Checks whether a newer build exists on GitHub Releases / Vercel fallback (Android)
   /// or `/app_version.json` (Web/PWA).
   Future<UpdateCheckOutcome> checkForUpdates({bool silent = true}) async {
-    if (state.isChecking || state.isDownloading) {
+    if (state.isDownloading || state.isInstalling) {
       return state.updateAvailable
           ? UpdateCheckOutcome.updateAvailable
           : UpdateCheckOutcome.upToDate;
     }
 
+    final existing = _inFlightCheck;
+    if (existing != null) {
+      final outcome = await existing;
+      if (!silent && mounted) {
+        state = state.copyWith(lastManualOutcome: outcome);
+      }
+      return outcome;
+    }
+
+    final future = _runUpdateCheck(silent: silent);
+    _inFlightCheck = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightCheck, future)) {
+        _inFlightCheck = null;
+      }
+    }
+  }
+
+  Future<UpdateCheckOutcome> _runUpdateCheck({required bool silent}) async {
     state = state.copyWith(
       isChecking: true,
       clearError: true,
@@ -164,8 +224,11 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         return UpdateCheckOutcome.unavailable;
       }
 
-      Map<String, dynamic>? decoded;
+      Map<String, dynamic>? bestManifest;
+      int bestBuild = -1;
+      String bestVersion = '';
       String? lastError;
+      final expectedPkg = (state.installedPackageName ?? '').trim();
 
       for (final manifestUrl in manifestUrls) {
         try {
@@ -177,9 +240,14 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
             },
           );
 
-          final response = await http
-              .get(bustedUri, headers: const {'Accept': 'application/json'})
-              .timeout(const Duration(seconds: 12));
+          final response = await http.get(
+            bustedUri,
+            headers: const {
+              'Accept': 'application/json',
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              'Pragma': 'no-cache',
+            },
+          ).timeout(const Duration(seconds: 12));
 
           if (response.statusCode != 200) {
             lastError = 'HTTP ${response.statusCode}';
@@ -193,16 +261,46 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           }
 
           final parsed = jsonDecode(trimmedBody);
-          if (parsed is Map<String, dynamic>) {
-            decoded = parsed;
-            break;
+          if (parsed is! Map<String, dynamic>) {
+            lastError = 'invalid_manifest';
+            continue;
+          }
+
+          final int candidateBuild = _parseBuildNumber(parsed['buildNumber']);
+          final String candidateVersion =
+              (parsed['version'] ?? '').toString().trim();
+          final String candidatePkg =
+              (parsed['packageName'] ?? '').toString().trim();
+
+          if (!kIsWeb) {
+            // Reject Flutter's web version.json or any manifest missing a valid Android buildNumber.
+            if (candidateBuild <= 0) {
+              lastError = 'invalid_manifest';
+              continue;
+            }
+            if (candidatePkg.isNotEmpty &&
+                expectedPkg.isNotEmpty &&
+                candidatePkg != expectedPkg) {
+              lastError = 'package_mismatch';
+              continue;
+            }
+          }
+
+          final bool isBetter = bestManifest == null ||
+              candidateBuild > bestBuild ||
+              (candidateBuild == bestBuild &&
+                  _compareSemver(candidateVersion, bestVersion) > 0);
+          if (isBetter) {
+            bestManifest = parsed;
+            bestBuild = candidateBuild;
+            bestVersion = candidateVersion;
           }
         } catch (e) {
           lastError = e.toString();
         }
       }
 
-      if (decoded == null) {
+      if (bestManifest == null) {
         state = state.copyWith(
           isChecking: false,
           errorMessage: silent ? null : (lastError ?? 'unavailable'),
@@ -211,44 +309,48 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         return UpdateCheckOutcome.unavailable;
       }
 
-      final remoteVersion =
-          (decoded['version'] ?? AppBranding.appVersion).toString();
-      final rawBuild = decoded['buildNumber'];
-      final int remoteBuild = rawBuild is int
-          ? rawBuild
-          : int.tryParse(rawBuild?.toString() ?? '') ?? 0;
-      final String remoteCommit =
-          (decoded['commit'] ?? '').toString().trim();
-      final String remotePkg =
-          (decoded['packageName'] ?? '').toString().trim();
-      final String remoteCertSha256 =
-          (decoded['signingCertSha256'] ?? '').toString().trim().toLowerCase();
+      _lastCheckAt = DateTime.now();
 
-      final String? remoteApkUrl = decoded['apkUrl']?.toString().trim();
+      final remoteVersion = bestVersion.isNotEmpty
+          ? bestVersion
+          : AppBranding.appVersion;
+      final int remoteBuild = bestBuild > 0 ? bestBuild : 0;
+      final String remoteCommit =
+          (bestManifest['commit'] ?? '').toString().trim();
+      final String remotePkg =
+          (bestManifest['packageName'] ?? '').toString().trim();
+      final String remoteCertSha256 =
+          (bestManifest['signingCertSha256'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase();
+
+      final String? remoteApkUrl = bestManifest['apkUrl']?.toString().trim();
       final resolvedDownloadUrl =
           (remoteApkUrl != null && remoteApkUrl.isNotEmpty)
               ? remoteApkUrl
               : AppBranding.resolvedAndroidApkUrl;
 
       final localCert = (state.installedCertSha256 ?? '').trim().toLowerCase();
-      final localPkg = (state.installedPackageName ?? '').trim();
       final bool certConflict = !kIsWeb &&
           localCert.isNotEmpty &&
           remoteCertSha256.isNotEmpty &&
           localCert != remoteCertSha256;
       final bool pkgConflict = !kIsWeb &&
-          localPkg.isNotEmpty &&
+          expectedPkg.isNotEmpty &&
           remotePkg.isNotEmpty &&
-          localPkg != remotePkg;
+          expectedPkg != remotePkg;
       final bool hasSignatureConflict = certConflict || pkgConflict;
 
       final bool hasNewerBuild = remoteBuild > state.currentBuildNumber;
+      final bool hasNewerSemver = remoteBuild == state.currentBuildNumber &&
+          _compareSemver(remoteVersion, state.currentVersion) > 0;
       final bool hasNewerWebCommit = kIsWeb &&
           remoteCommit.isNotEmpty &&
           AppBranding.appCommit.isNotEmpty &&
           remoteCommit != AppBranding.appCommit;
 
-      if (hasNewerBuild || hasNewerWebCommit) {
+      if (hasNewerBuild || hasNewerSemver || hasNewerWebCommit) {
         final bool buildChanged = state.latestBuildNumber != remoteBuild;
         state = state.copyWith(
           isChecking: false,
@@ -269,6 +371,10 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         return UpdateCheckOutcome.updateAvailable;
       }
 
+      if (!kIsWeb) {
+        await AndroidUpdaterBridge.instance.clearUpdateCache();
+      }
+
       state = state.copyWith(
         isChecking: false,
         updateAvailable: false,
@@ -276,6 +382,8 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
         latestBuildNumber: remoteBuild,
         remoteCertSha256:
             remoteCertSha256.isNotEmpty ? remoteCertSha256 : null,
+        clearDownloadedApkPath: true,
+        needsInstallPermission: false,
         signatureMismatch: false,
         lastManualOutcome: silent ? null : UpdateCheckOutcome.upToDate,
       );
@@ -343,33 +451,59 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     );
 
     String? filePath;
-    for (final apkUrl in apkCandidates) {
+    final int targetBuild = state.latestBuildNumber ?? 0;
+    final String cacheStamp = DateTime.now().millisecondsSinceEpoch.toString();
+    ApkInstallResult? lastInstallResult;
+
+    for (final rawApkUrl in apkCandidates) {
+      final baseUri = Uri.tryParse(rawApkUrl);
+      final bustedUrl = baseUri != null
+          ? baseUri.replace(
+              queryParameters: {
+                ...baseUri.queryParameters,
+                if (targetBuild > 0) 'v': targetBuild.toString(),
+                't': cacheStamp,
+              },
+            ).toString()
+          : rawApkUrl;
+
+      state = state.copyWith(
+        isDownloading: true,
+        downloadProgress: 0.0,
+        clearError: true,
+      );
+
       filePath = await AndroidUpdaterBridge.instance.downloadApk(
-        url: apkUrl,
+        url: bustedUrl,
         onProgress: (p) {
           if (mounted) {
             state = state.copyWith(downloadProgress: p);
           }
         },
       );
-      if (filePath != null) break;
-    }
+      if (filePath == null) continue;
 
-    if (filePath == null) {
       state = state.copyWith(
         isDownloading: false,
-        clearDownloadProgress: true,
-        errorMessage: 'download_failed',
+        downloadedApkPath: filePath,
       );
-      return;
+
+      lastInstallResult = await _installApkFile(filePath);
+      if (lastInstallResult != ApkInstallResult.staleApk &&
+          lastInstallResult != ApkInstallResult.corruptApk) {
+        return;
+      }
     }
 
     state = state.copyWith(
       isDownloading: false,
-      downloadedApkPath: filePath,
+      clearDownloadProgress: true,
+      errorMessage: lastInstallResult == ApkInstallResult.staleApk
+          ? 'stale_apk'
+          : (lastInstallResult == ApkInstallResult.corruptApk
+              ? 'corrupt_apk'
+              : 'download_failed'),
     );
-
-    await _installApkFile(filePath);
   }
 
   /// Automatically resumes APK installation when the user returns from
@@ -391,10 +525,13 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
     }
   }
 
-  Future<void> _installApkFile(String filePath) async {
+  Future<ApkInstallResult> _installApkFile(String filePath) async {
     state = state.copyWith(isInstalling: true, clearError: true);
-    final res = await AndroidUpdaterBridge.instance.installApk(filePath);
-    if (!mounted) return;
+    final res = await AndroidUpdaterBridge.instance.installApk(
+      filePath,
+      expectedBuildNumber: state.latestBuildNumber,
+    );
+    if (!mounted) return res;
 
     switch (res) {
       case ApkInstallResult.started:
@@ -425,6 +562,12 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           signatureMismatch: true,
           errorMessage: 'package_mismatch',
         );
+      case ApkInstallResult.staleApk:
+        state = state.copyWith(
+          isInstalling: false,
+          clearDownloadedApkPath: true,
+          errorMessage: 'stale_apk',
+        );
       case ApkInstallResult.corruptApk:
         state = state.copyWith(
           isInstalling: false,
@@ -437,6 +580,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
           errorMessage: 'install_failed',
         );
     }
+    return res;
   }
 
   Future<bool> openAppUninstallOrInfo() async {

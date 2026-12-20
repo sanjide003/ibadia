@@ -19,6 +19,7 @@ enum ApkInstallResult {
   versionDowngrade,
   packageMismatch,
   corruptApk,
+  staleApk,
   failed,
 }
 
@@ -39,8 +40,13 @@ class AndroidUpdaterBridge {
 
   Future<bool> canRequestPackageInstalls() async => false;
 
-  Future<ApkInstallResult> installApk(String filePath) async =>
+  Future<ApkInstallResult> installApk(
+    String filePath, {
+    int? expectedBuildNumber,
+  }) async =>
       ApkInstallResult.failed;
+
+  Future<void> clearUpdateCache() async {}
 
   Future<bool> openAppUninstallOrInfo() async => false;
 

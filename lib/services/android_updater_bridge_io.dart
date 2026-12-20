@@ -24,6 +24,7 @@ enum ApkInstallResult {
   versionDowngrade,
   packageMismatch,
   corruptApk,
+  staleApk,
   failed,
 }
 
@@ -87,7 +88,8 @@ class AndroidUpdaterBridge {
     IOSink? sink;
     try {
       final request = http.Request('GET', uri);
-      request.headers['Cache-Control'] = 'no-cache';
+      request.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+      request.headers['Pragma'] = 'no-cache';
       request.headers['User-Agent'] = 'Ibadia-Android-Updater/1.0';
       final response =
           await client.send(request).timeout(const Duration(seconds: 30));
@@ -169,12 +171,19 @@ class AndroidUpdaterBridge {
     }
   }
 
-  Future<ApkInstallResult> installApk(String filePath) async {
+  Future<ApkInstallResult> installApk(
+    String filePath, {
+    int? expectedBuildNumber,
+  }) async {
     if (!Platform.isAndroid) return ApkInstallResult.failed;
     try {
       final status = await _channel.invokeMethod<String>(
         'installApk',
-        {'filePath': filePath},
+        {
+          'filePath': filePath,
+          if (expectedBuildNumber != null && expectedBuildNumber > 0)
+            'expectedBuildNumber': expectedBuildNumber,
+        },
       );
       switch (status) {
         case 'started':
@@ -187,6 +196,12 @@ class AndroidUpdaterBridge {
           return ApkInstallResult.versionDowngrade;
         case 'package_mismatch':
           return ApkInstallResult.packageMismatch;
+        case 'stale_apk':
+          try {
+            final f = File(filePath);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+          return ApkInstallResult.staleApk;
         case 'corrupt_apk':
           try {
             final f = File(filePath);
@@ -199,6 +214,13 @@ class AndroidUpdaterBridge {
     } catch (_) {
       return ApkInstallResult.failed;
     }
+  }
+
+  Future<void> clearUpdateCache() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('clearUpdateCache');
+    } catch (_) {}
   }
 
   Future<bool> openAppUninstallOrInfo() async {

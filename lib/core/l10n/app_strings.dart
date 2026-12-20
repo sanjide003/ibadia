@@ -766,6 +766,11 @@ class AppStrings {
         'ഡൗൺലോഡ് ചെയ്ത APK ഫയൽ അപൂർണ്ണമാണ്. വീണ്ടും ശ്രമിക്കുക.',
         'يبدو أن ملف APK غير مكتمل أو تالف. يرجى إعادة المحاولة.',
       );
+  String get staleApkMessage => _p(
+        'The update server returned a cached copy of the old APK. Please wait a minute and try again.',
+        'അപ്ഡേറ്റ് സെർവറിൽ നിന്ന് പഴയ APK ഫയലാണ് ലഭിച്ചത്. അല്പസമയം കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.',
+        'أعاد خادم التحديثات نسخة قديمة مخزنة مؤقتاً من ملف APK. يرجى المحاولة بعد قليل.',
+      );
   String get installOnIosTitle => _p('Install on iPhone / iPad', 'ഐഫോൺ / ഐപാഡിൽ ഇൻസ്റ്റാൾ ചെയ്യുക', 'التثبيت على iOS');
   String get installOnIosSteps => _p(
         'Tap the Share icon at the bottom of Safari, then select "Add to Home Screen".',

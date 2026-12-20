@@ -10,6 +10,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -168,6 +169,7 @@ class MainActivity : FlutterActivity() {
 
                     "installApk" -> {
                         val filePath = call.argument<String>("filePath")
+                        val expectedBuildNumber = call.argument<Number>("expectedBuildNumber")?.toLong() ?: 0L
                         if (filePath.isNullOrBlank()) {
                             result.error("INVALID_PATH", "APK path is empty", null)
                             return@setMethodCallHandler
@@ -178,7 +180,7 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
 
-                        val precheckIssue = validateApkBeforeInstall(apkFile)
+                        val precheckIssue = validateApkBeforeInstall(apkFile, expectedBuildNumber)
                         if (precheckIssue != null) {
                             result.success(precheckIssue)
                             return@setMethodCallHandler
@@ -209,6 +211,7 @@ class MainActivity : FlutterActivity() {
                                     contentUri,
                                     "application/vnd.android.package-archive"
                                 )
+                                clipData = ClipData.newRawUri("Ibadia APK", contentUri)
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
@@ -218,6 +221,7 @@ class MainActivity : FlutterActivity() {
                                 @Suppress("DEPRECATION")
                                 val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                                     data = contentUri
+                                    clipData = ClipData.newRawUri("Ibadia APK", contentUri)
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
@@ -228,6 +232,22 @@ class MainActivity : FlutterActivity() {
                             result.success("started")
                         } catch (e: Exception) {
                             result.error("INSTALL_ERROR", e.message, null)
+                        }
+                    }
+
+                    "clearUpdateCache" -> {
+                        try {
+                            val dir = File(cacheDir, "updates")
+                            if (dir.exists()) {
+                                dir.listFiles()?.forEach { file ->
+                                    try {
+                                        file.delete()
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
                         }
                     }
 
@@ -669,7 +689,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun validateApkBeforeInstall(apkFile: File): String? {
+    private fun validateApkBeforeInstall(apkFile: File, expectedBuildNumber: Long = 0L): String? {
         return try {
             val archiveInfo = getArchivePackageInfoWithSigners(apkFile.absolutePath)
                 ?: return "corrupt_apk"
@@ -681,6 +701,13 @@ class MainActivity : FlutterActivity() {
             val archiveCode = extractVersionCode(archiveInfo)
             if (archiveCode > 0 && installedCode > 0 && archiveCode < installedCode) {
                 return "version_downgrade"
+            }
+            if (expectedBuildNumber > installedCode &&
+                archiveCode > 0 &&
+                installedCode > 0 &&
+                archiveCode == installedCode
+            ) {
+                return "stale_apk"
             }
             val installedSha = extractSigningCertSha256(installedInfo)
             val archiveSha = extractSigningCertSha256(archiveInfo)
