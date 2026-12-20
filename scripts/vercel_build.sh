@@ -10,7 +10,7 @@ if ! command -v flutter >/dev/null 2>&1; then
   export PATH="$FLUTTER_DIR/bin:$PATH"
 fi
 
-REPO_SLUG="${GITHUB_REPOSITORY:-sanjide003/Std}"
+REPO_SLUG="${GITHUB_REPOSITORY:-sanjide003/ibadia}"
 WEB_URL="${WEB_APP_URL:-https://ibadia.vercel.app}"
 APK_URL="${ANDROID_APK_URL:-https://github.com/${REPO_SLUG}/releases/download/latest/Ibadia.apk}"
 MANIFEST_URL="${UPDATE_MANIFEST_URL:-https://github.com/${REPO_SLUG}/releases/download/latest/version.json}"

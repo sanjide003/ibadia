@@ -57,10 +57,10 @@ class AppBranding {
   );
 
   static const String defaultAndroidApkUrl =
-      'https://github.com/sanjide003/Std/releases/download/latest/Ibadia.apk';
+      'https://github.com/sanjide003/ibadia/releases/download/latest/Ibadia.apk';
 
   static const String defaultUpdateManifestUrl =
-      'https://github.com/sanjide003/Std/releases/download/latest/version.json';
+      'https://github.com/sanjide003/ibadia/releases/download/latest/version.json';
 
   static const String androidApkUrl = String.fromEnvironment(
     'ANDROID_APK_URL',
