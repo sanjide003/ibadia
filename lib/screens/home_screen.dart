@@ -352,17 +352,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSepia = settings.themeMode == 'sepia';
 
-    final Color headerBg =
-        isDark ? AppBranding.darkEmerald : AppBranding.headerEmerald;
-    final Color canvasBg = isDark
-        ? const Color(0xFF0A0D0C)
-        : (isSepia ? const Color(0xFFFBF6E9) : const Color(0xFFF3F6F4));
-    final Color cardBg = isDark
-        ? const Color(0xFF141A17)
-        : (isSepia ? const Color(0xFFFFFDF7) : Colors.white);
-    final Color cardBorder = isDark
-        ? const Color(0xFF23302A)
-        : (isSepia ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6));
+    final Color headerBg = AppBranding.headerColor(isDark: isDark);
+    final Color canvasBg = AppBranding.canvasColor(
+      isDark: isDark,
+      isSepia: isSepia,
+    );
+    final Color cardBg = AppBranding.cardColor(
+      isDark: isDark,
+      isSepia: isSepia,
+    );
+    final Color cardBorder = AppBranding.cardBorderColor(
+      isDark: isDark,
+      isSepia: isSepia,
+    );
 
     return PopScope(
       canPop: kIsWeb && _tabIndex == 0,
@@ -1734,11 +1736,11 @@ class _StandaloneFeatureScreenState
     final surahs = ref.watch(surahListProvider).valueOrNull ?? const [];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSepia = settings.themeMode == 'sepia';
-    final Color headerBg =
-        isDark ? AppBranding.darkEmerald : AppBranding.headerEmerald;
-    final Color canvasBg = isDark
-        ? const Color(0xFF0A0D0C)
-        : (isSepia ? const Color(0xFFFBF6E9) : const Color(0xFFF3F6F4));
+    final Color headerBg = AppBranding.headerColor(isDark: isDark);
+    final Color canvasBg = AppBranding.canvasColor(
+      isDark: isDark,
+      isSepia: isSepia,
+    );
     final SettingsScope? scope = _settingsScopeFor();
 
     Widget body;

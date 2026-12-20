@@ -1300,7 +1300,7 @@ class _MajlisunnoorScreenState extends ConsumerState<MajlisunnoorScreen> {
   }) {
     final TextStyle style = TextStyle(
       fontFamily: fontFamily,
-      fontFamilyFallback: const ['Amiri', 'Noto Naskh Arabic'],
+      fontFamilyFallback: const ['Amiri', 'NotoSansArabic'],
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       color: inkColor,

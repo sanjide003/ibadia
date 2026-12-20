@@ -51,9 +51,9 @@ class _ArabiKeyboardState extends State<ArabiKeyboard> {
       height: 1.38,
       color: color,
       fontFamilyFallback: const [
-        'Scheherazade New',
-        'Noto Naskh Arabic',
         'Amiri',
+        'NotoSansArabic',
+        'Scheherazade New',
         'Noto Sans Arabic',
       ],
     );

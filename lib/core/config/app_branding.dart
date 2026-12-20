@@ -14,6 +14,30 @@ class AppBranding {
   static const Color headerEmerald = Color(0xFF065F46);
   static const Color accentGold = Color(0xFFD97706);
 
+  static const Color lightCanvas = Color(0xFFF3F6F4);
+  static const Color sepiaCanvas = Color(0xFFFBF6E9);
+  static const Color darkCanvas = Color(0xFF0A0D0C);
+
+  static const Color lightCard = Color(0xFFFFFFFF);
+  static const Color sepiaCard = Color(0xFFFFFDF7);
+  static const Color darkCard = Color(0xFF141A17);
+
+  static const Color lightBorder = Color(0xFFE2EBE6);
+  static const Color sepiaBorder = Color(0xFFE7DEC9);
+  static const Color darkBorder = Color(0xFF23302A);
+
+  static Color headerColor({required bool isDark}) =>
+      isDark ? darkEmerald : headerEmerald;
+
+  static Color canvasColor({required bool isDark, required bool isSepia}) =>
+      isDark ? darkCanvas : (isSepia ? sepiaCanvas : lightCanvas);
+
+  static Color cardColor({required bool isDark, required bool isSepia}) =>
+      isDark ? darkCard : (isSepia ? sepiaCard : lightCard);
+
+  static Color cardBorderColor({required bool isDark, required bool isSepia}) =>
+      isDark ? darkBorder : (isSepia ? sepiaBorder : lightBorder);
+
   static const int appBuildNumber = int.fromEnvironment(
     'APP_BUILD_NUMBER',
     defaultValue: 5,

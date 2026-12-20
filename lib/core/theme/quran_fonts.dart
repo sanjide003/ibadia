@@ -188,6 +188,8 @@ class QuranFonts {
           color: color,
           fontWeight: fontWeight,
           height: resolvedHeight,
+        ).copyWith(
+          fontFamilyFallback: const ['AmiriQuran', 'Amiri', 'NotoSansArabic'],
         );
       case 'noto_naskh':
         return GoogleFonts.notoNaskhArabic(
@@ -195,11 +197,13 @@ class QuranFonts {
           color: color,
           fontWeight: fontWeight,
           height: resolvedHeight,
+        ).copyWith(
+          fontFamilyFallback: const ['AmiriQuran', 'Amiri', 'NotoSansArabic'],
         );
       default:
         return TextStyle(
           fontFamily: option.bundledFamily ?? 'AmiriQuran',
-          fontFamilyFallback: const ['Amiri', 'Noto Naskh Arabic'],
+          fontFamilyFallback: const ['Amiri', 'NotoSansArabic'],
           fontSize: calibratedSize,
           color: color,
           fontWeight: fontWeight,

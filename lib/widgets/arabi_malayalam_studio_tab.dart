@@ -149,9 +149,9 @@ class _ArabiMalayalamStudioTabState extends State<ArabiMalayalamStudioTab>
       height: height,
       color: color,
       fontFamilyFallback: const [
-        'Scheherazade New',
-        'Noto Naskh Arabic',
         'Amiri',
+        'NotoSansArabic',
+        'Scheherazade New',
         'Noto Sans Arabic',
       ],
     );

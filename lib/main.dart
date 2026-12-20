@@ -40,7 +40,7 @@ class IbadiaApp extends ConsumerWidget {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF3F6F4),
+      scaffoldBackgroundColor: AppBranding.lightCanvas,
       fontFamily: 'PlusJakartaSans',
       fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
@@ -62,12 +62,12 @@ class IbadiaApp extends ConsumerWidget {
       seedColor: AppBranding.headerEmerald,
       brightness: Brightness.light,
       primary: AppBranding.headerEmerald,
-      surface: const Color(0xFFFBF6E9),
+      surface: AppBranding.sepiaCard,
     );
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFFF4ECDA),
+      scaffoldBackgroundColor: AppBranding.sepiaCanvas,
       fontFamily: 'PlusJakartaSans',
       fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
@@ -89,12 +89,12 @@ class IbadiaApp extends ConsumerWidget {
       seedColor: const Color(0xFF10B981),
       brightness: Brightness.dark,
       primary: const Color(0xFF10B981),
-      surface: const Color(0xFF141A17),
+      surface: AppBranding.darkCard,
     );
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFF0A0D0C),
+      scaffoldBackgroundColor: AppBranding.darkCanvas,
       fontFamily: 'PlusJakartaSans',
       fontFamilyFallback: _uiFontFallback,
       appBarTheme: const AppBarTheme(
@@ -152,14 +152,16 @@ class IbadiaApp extends ConsumerWidget {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
-      systemNavigationBarColor: isDarkTheme
-          ? const Color(0xFF141A17)
-          : (isSepiaTheme ? const Color(0xFFFFFDF7) : Colors.white),
+      systemNavigationBarColor: AppBranding.cardColor(
+        isDark: isDarkTheme,
+        isSepia: isSepiaTheme,
+      ),
       systemNavigationBarIconBrightness:
           isDarkTheme ? Brightness.light : Brightness.dark,
-      systemNavigationBarDividerColor: isDarkTheme
-          ? const Color(0xFF23302A)
-          : (isSepiaTheme ? const Color(0xFFE7DEC9) : const Color(0xFFE2EBE6)),
+      systemNavigationBarDividerColor: AppBranding.cardBorderColor(
+        isDark: isDarkTheme,
+        isSepia: isSepiaTheme,
+      ),
     );
 
     final ThemeData activeLightTheme =

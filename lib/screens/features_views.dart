@@ -798,18 +798,20 @@ class PrayerAutoSilentSection extends ConsumerWidget {
             ),
             const SizedBox(width: 6),
             Switch(
-              value: settings.autoSilentEnabled,
-              onChanged: (val) async {
-                final ok = await alarmNotifier.setAutoSilentEnabled(val);
-                if (!ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(permissionNeededMsg),
-                      duration: const Duration(seconds: 3),
-                    ),
-                  );
-                }
-              },
+              value: isNative ? settings.autoSilentEnabled : false,
+              onChanged: isNative
+                  ? (val) async {
+                      final ok = await alarmNotifier.setAutoSilentEnabled(val);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(permissionNeededMsg),
+                            duration: const Duration(seconds: 3),
+                          ),
+                        );
+                      }
+                    }
+                  : null,
             ),
           ],
         ),
@@ -1030,6 +1032,13 @@ class PrayerAutoSilentSection extends ConsumerWidget {
         ],
 
         const SizedBox(height: 12),
+        IgnorePointer(
+          ignoring: !isNative,
+          child: Opacity(
+            opacity: isNative ? 1.0 : 0.52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
         Text(
           t.autoSilentModeLabel,
           style: TextStyle(
@@ -1410,6 +1419,10 @@ class PrayerAutoSilentSection extends ConsumerWidget {
               ),
             );
           }).toList(),
+        ),
+              ],
+            ),
+          ),
         ),
       ],
     );

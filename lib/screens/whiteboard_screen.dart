@@ -2871,7 +2871,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           color: color,
           decoration: TextDecoration.none,
         ).copyWith(
-          fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
+          fontFamilyFallback: const ['NotoSansArabic', 'Noto Sans Arabic'],
         );
       case WhiteboardLanguage.arabiMalayalam:
         return TextStyle(
@@ -2882,9 +2882,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           color: color,
           decoration: TextDecoration.none,
           fontFamilyFallback: const [
-            'Scheherazade New',
-            'Noto Naskh Arabic',
             'Amiri',
+            'NotoSansArabic',
+            'Scheherazade New',
             'Noto Sans Arabic',
           ],
         );

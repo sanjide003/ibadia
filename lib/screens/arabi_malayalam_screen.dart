@@ -41,9 +41,9 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
       height: 1.82,
       color: color,
       fontFamilyFallback: const [
-        'Scheherazade New',
-        'Noto Naskh Arabic',
         'Amiri',
+        'NotoSansArabic',
+        'Scheherazade New',
         'Noto Sans Arabic',
       ],
     );
