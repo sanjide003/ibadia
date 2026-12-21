@@ -18,28 +18,734 @@ import '../widgets/web_pwa_widgets.dart';
 
 enum _ExportScope { single, section, fullBooklet }
 
-/// Structured booklet reader for **Inside Salah**, **After Salah Adhkar**,
-/// **General Dua**, and the **5 Daily Prayer Duas** (Subh, Dhuhr, Asr, Maghrib,
-/// Isha) with collapsible repeated common opening/closing blocks, tap-to-count
-/// controls, favorites, and PDF/Text download & share.
-class PrayerDuasScreen extends ConsumerStatefulWidget {
-  final PrayerDuaSection initialSection;
-  final DailyPrayerSlot? initialPrayerSlot;
+/// Shared context-aware Download / Share / PDF / Text bottom sheet triggered
+/// exclusively from the top AppBar header of all 5 Prayers screens.
+Future<void> _showPrayerDuasExportSheet({
+  required BuildContext context,
+  required WidgetRef ref,
+  required AppStrings t,
+  required String expLang,
+  required bool isExporting,
+  required void Function(bool exporting) setExporting,
+  required _ExportScope defaultScope,
+  required List<PrayerDuaItem> sectionItems,
+  required String sectionTitle,
+  required String sectionFileName,
+  PrayerDuaItem? singleItem,
+  required bool showCommonToggleByDefault,
+  required bool allowSectionScope,
+  required bool sectionIsFivePrayers,
+}) async {
+  if (isExporting) return;
 
-  const PrayerDuasScreen({
-    super.key,
-    this.initialSection = PrayerDuaSection.fivePrayers,
-    this.initialPrayerSlot,
-  });
+  _ExportScope selectedScope = defaultScope;
+  bool includeCommon = showCommonToggleByDefault;
+  bool includeMeanings = t.lang != 'ar';
+
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final isSepia = ref.read(settingsProvider).themeMode == 'sepia';
+  final sheetBg = AppBranding.cardColor(isDark: isDark, isSepia: isSepia);
+  final borderCol =
+      AppBranding.cardBorderColor(isDark: isDark, isSepia: isSepia);
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: sheetBg,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final bool showCommonToggle =
+              selectedScope == _ExportScope.fullBooklet ||
+                  (selectedScope == _ExportScope.section &&
+                      sectionIsFivePrayers) ||
+                  (selectedScope == _ExportScope.single &&
+                      (singleItem?.supportsSharedParts ?? false));
+
+          Future<void> runAction({
+            required bool isPdf,
+            required bool isShare,
+          }) async {
+            Navigator.of(sheetCtx).pop();
+
+            final List<PrayerDuaItem> exportItems;
+            final String heading;
+            final String baseFileName;
+            final String effectiveLang = t.lang == 'ar' ? 'ar' : expLang;
+
+            switch (selectedScope) {
+              case _ExportScope.single:
+                final item = singleItem ?? sectionItems.first;
+                exportItems = [item];
+                heading = item.titleFor(effectiveLang);
+                baseFileName = item.id;
+              case _ExportScope.section:
+                exportItems = sectionItems;
+                heading = sectionTitle;
+                baseFileName = sectionFileName;
+              case _ExportScope.fullBooklet:
+                exportItems = PrayerDuasCatalog.allItems;
+                heading = t.prayerDuasScreenTitle;
+                baseFileName = 'ibadia_5_prayers_booklet';
+            }
+
+            if (exportItems.isEmpty) return;
+
+            if (!isPdf) {
+              final text = PrayerDuasCatalog.exportPlainText(
+                items: exportItems,
+                heading: heading,
+                lang: effectiveLang,
+                includeCommon: includeCommon,
+                includeMeaning: includeMeanings,
+              );
+              if (isShare) {
+                await PrayerDuasExportService.sharePlainText(
+                  items: exportItems,
+                  heading: heading,
+                  lang: effectiveLang,
+                  includeRepeatedCommon: includeCommon,
+                  includeMeanings: includeMeanings,
+                );
+              } else {
+                await Clipboard.setData(ClipboardData(text: text));
+                if (!context.mounted) return;
+                showTopForegroundNotice(
+                  context,
+                  message: t.prayerDuasCopiedNotice,
+                  textDirection: t.textDirection,
+                  icon: Icons.copy_rounded,
+                );
+              }
+              return;
+            }
+
+            setExporting(true);
+            showTopForegroundNotice(
+              context,
+              message: t.prayerDuasPreparingPdf,
+              textDirection: t.textDirection,
+              icon: Icons.picture_as_pdf_rounded,
+            );
+
+            try {
+              final subtitle = selectedScope == _ExportScope.fullBooklet
+                  ? t.prayerDuasSubtitle
+                  : sectionTitle;
+              if (isShare) {
+                await PrayerDuasExportService.sharePdf(
+                  items: exportItems,
+                  bookletTitle: heading,
+                  bookletSubtitle: subtitle,
+                  baseFileName: baseFileName,
+                  lang: effectiveLang,
+                  includeRepeatedCommon: includeCommon,
+                  includeMeanings: includeMeanings,
+                  showCommonReferenceOnceWhenOmitted:
+                      selectedScope != _ExportScope.single,
+                );
+              } else {
+                final saved = await PrayerDuasExportService.downloadPdf(
+                  items: exportItems,
+                  bookletTitle: heading,
+                  bookletSubtitle: subtitle,
+                  baseFileName: baseFileName,
+                  lang: effectiveLang,
+                  includeRepeatedCommon: includeCommon,
+                  includeMeanings: includeMeanings,
+                  showCommonReferenceOnceWhenOmitted:
+                      selectedScope != _ExportScope.single,
+                );
+                if (!context.mounted) return;
+                if (saved) {
+                  showTopForegroundNotice(
+                    context,
+                    message: t.prayerDuasPdfSavedNotice,
+                    textDirection: t.textDirection,
+                    icon: Icons.check_circle_rounded,
+                  );
+                }
+              }
+            } catch (_) {
+              if (!context.mounted) return;
+              showTopForegroundNotice(
+                context,
+                message: t.prayerDuasPdfFailedNotice,
+                textDirection: t.textDirection,
+                isError: true,
+                icon: Icons.error_outline_rounded,
+              );
+            } finally {
+              setExporting(false);
+            }
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: cs.onSurface.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.file_download_outlined,
+                        color: isDark
+                            ? AppBranding.accentGold
+                            : AppBranding.primaryEmerald,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.prayerDuasExportSheetTitle,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (singleItem != null)
+                        _ScopeChip(
+                          label: t.prayerDuasSingleScopeLabel,
+                          selected: selectedScope == _ExportScope.single,
+                          onTap: () => setSheetState(
+                            () => selectedScope = _ExportScope.single,
+                          ),
+                        ),
+                      if (allowSectionScope)
+                        _ScopeChip(
+                          label: sectionIsFivePrayers && singleItem != null
+                              ? t.prayerDuasAllFiveScopeLabel
+                              : t.prayerDuasScopeSection,
+                          selected: selectedScope == _ExportScope.section,
+                          onTap: () => setSheetState(
+                            () => selectedScope = _ExportScope.section,
+                          ),
+                        ),
+                      _ScopeChip(
+                        label: t.prayerDuasScopeFullBooklet,
+                        selected: selectedScope == _ExportScope.fullBooklet,
+                        onTap: () => setSheetState(
+                          () => selectedScope = _ExportScope.fullBooklet,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderCol),
+                    ),
+                    child: Column(
+                      children: [
+                        if (showCommonToggle)
+                          SwitchListTile.adaptive(
+                            dense: true,
+                            value: includeCommon,
+                            activeTrackColor: AppBranding.primaryEmerald,
+                            title: Text(
+                              t.prayerDuasIncludeCommonOpt,
+                              style: const TextStyle(
+                                fontSize: 13.2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onChanged: (v) =>
+                                setSheetState(() => includeCommon = v),
+                          ),
+                        if (showCommonToggle && t.lang != 'ar')
+                          Divider(height: 1, color: borderCol),
+                        if (t.lang != 'ar')
+                          SwitchListTile.adaptive(
+                            dense: true,
+                            value: includeMeanings,
+                            activeTrackColor: AppBranding.primaryEmerald,
+                            title: Text(
+                              t.prayerDuasIncludeMeaningOpt,
+                              style: const TextStyle(
+                                fontSize: 13.2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onChanged: (v) =>
+                                setSheetState(() => includeMeanings = v),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppBranding.primaryEmerald,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () =>
+                              unawaited(runAction(isPdf: true, isShare: false)),
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: Text(t.prayerDuasDownloadPdf),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () =>
+                              unawaited(runAction(isPdf: true, isShare: true)),
+                          icon: const Icon(
+                            Icons.picture_as_pdf_rounded,
+                            size: 18,
+                          ),
+                          label: Text(t.prayerDuasSharePdf),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () =>
+                              unawaited(runAction(isPdf: false, isShare: true)),
+                          icon: const Icon(Icons.share_rounded, size: 18),
+                          label: Text(t.prayerDuasShareText),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => unawaited(
+                            runAction(isPdf: false, isShare: false),
+                          ),
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          label: Text(t.prayerDuasCopyText),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Top-level **5 Prayers** hub listing the 4 sections cleanly as a vertical
+/// menu (Inside Salah, After Salah, General Dua, 5 Prayers) with zero top
+/// horizontal sub-tabs.
+class PrayerDuasScreen extends ConsumerStatefulWidget {
+  const PrayerDuasScreen({super.key});
 
   @override
   ConsumerState<PrayerDuasScreen> createState() => _PrayerDuasScreenState();
 }
 
 class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
-  late PrayerDuaSection _activeSection;
-  DailyPrayerSlot? _selectedPrayerSlot;
+  bool _isExporting = false;
 
+  void _openSection(PrayerDuaSection section) {
+    if (section == PrayerDuaSection.fivePrayers) {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => const FivePrayersListScreen(),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PrayerDuasSectionReaderScreen(section: section),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final t = ref.watch(stringsProvider);
+    final expLang = t.explanationLang;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSepia = settings.themeMode == 'sepia';
+
+    final canvasBg = AppBranding.canvasColor(isDark: isDark, isSepia: isSepia);
+    final cardBg = AppBranding.cardColor(isDark: isDark, isSepia: isSepia);
+    final cardBorder =
+        AppBranding.cardBorderColor(isDark: isDark, isSepia: isSepia);
+    final headerBg = AppBranding.headerColor(isDark: isDark);
+
+    final double hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 780,
+      minPad: 16,
+    );
+
+    final rows = [
+      (
+        section: PrayerDuaSection.insideSalah,
+        icon: Icons.self_improvement_rounded,
+        accent: const Color(0xFF0F766E),
+        subtitle: t.adhkarItemsCountLabel(PrayerDuasCatalog.insideSalahItems.length),
+      ),
+      (
+        section: PrayerDuaSection.afterSalah,
+        icon: Icons.repeat_rounded,
+        accent: const Color(0xFF1D4ED8),
+        subtitle:
+            '${t.adhkarItemsCountLabel(PrayerDuasCatalog.afterSalahItems.length)} • ${t.prayerDuasCountableHint}',
+      ),
+      (
+        section: PrayerDuaSection.generalDua,
+        icon: Icons.menu_book_rounded,
+        accent: const Color(0xFF047857),
+        subtitle: t.adhkarItemsCountLabel(PrayerDuasCatalog.generalDuaItems.length),
+      ),
+      (
+        section: PrayerDuaSection.fivePrayers,
+        icon: Icons.mosque_rounded,
+        accent: const Color(0xFFD97706),
+        subtitle: t.prayerDuasSharedSubtitle,
+      ),
+    ];
+
+    return NoTextScaling(
+      child: Directionality(
+        textDirection: t.textDirection,
+        child: Scaffold(
+          backgroundColor: canvasBg,
+          appBar: AppBar(
+            backgroundColor: headerBg,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            titleSpacing: 4,
+            title: Text(
+              t.prayerDuasScreenTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            actions: [
+              const TvModeActionButton(compact: true),
+              IconButton(
+                tooltip: t.prayerDuasExportSheetTitle,
+                onPressed: _isExporting
+                    ? null
+                    : () => unawaited(
+                          _showPrayerDuasExportSheet(
+                            context: context,
+                            ref: ref,
+                            t: t,
+                            expLang: expLang,
+                            isExporting: _isExporting,
+                            setExporting: (v) {
+                              if (mounted) setState(() => _isExporting = v);
+                            },
+                            defaultScope: _ExportScope.fullBooklet,
+                            sectionItems: PrayerDuasCatalog.allItems,
+                            sectionTitle: t.prayerDuasScreenTitle,
+                            sectionFileName: 'ibadia_5_prayers_booklet',
+                            showCommonToggleByDefault: false,
+                            allowSectionScope: false,
+                            sectionIsFivePrayers: false,
+                          ),
+                        ),
+                icon: _isExporting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.file_download_outlined),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          body: ListView.separated(
+            padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 28),
+            itemCount: rows.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (ctx, idx) {
+              final row = rows[idx];
+              return _NavigationListCard(
+                title: PrayerDuasCatalog.sectionTitle(row.section, t.lang),
+                arabicTitle: PrayerDuasCatalog.sectionArabicTitle(row.section),
+                subtitle: row.subtitle,
+                icon: row.icon,
+                accent: row.accent,
+                cardBg: cardBg,
+                cardBorder: cardBorder,
+                isDark: isDark,
+                onTap: () => _openSection(row.section),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Second-level vertical picker listing the 5 daily prayers (**Subh, Dhuhr,
+/// Asr, Maghrib, Isha**) plus a **View All 5 Prayers** option.
+class FivePrayersListScreen extends ConsumerStatefulWidget {
+  const FivePrayersListScreen({super.key});
+
+  @override
+  ConsumerState<FivePrayersListScreen> createState() =>
+      _FivePrayersListScreenState();
+}
+
+class _FivePrayersListScreenState extends ConsumerState<FivePrayersListScreen> {
+  bool _isExporting = false;
+
+  static IconData _prayerIcon(DailyPrayerSlot slot) {
+    switch (slot) {
+      case DailyPrayerSlot.subh:
+        return Icons.wb_twilight_rounded;
+      case DailyPrayerSlot.dhuhr:
+        return Icons.wb_sunny_rounded;
+      case DailyPrayerSlot.asr:
+        return Icons.light_mode_rounded;
+      case DailyPrayerSlot.maghrib:
+        return Icons.nights_stay_outlined;
+      case DailyPrayerSlot.isha:
+        return Icons.dark_mode_rounded;
+    }
+  }
+
+  static Color _prayerAccent(DailyPrayerSlot slot) {
+    switch (slot) {
+      case DailyPrayerSlot.subh:
+        return const Color(0xFF0284C7);
+      case DailyPrayerSlot.dhuhr:
+        return const Color(0xFFD97706);
+      case DailyPrayerSlot.asr:
+        return const Color(0xFFEA580C);
+      case DailyPrayerSlot.maghrib:
+        return const Color(0xFFB91C1C);
+      case DailyPrayerSlot.isha:
+        return const Color(0xFF4338CA);
+    }
+  }
+
+  void _openPrayer(DailyPrayerSlot? slot) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PrayerDuasSectionReaderScreen(
+          section: PrayerDuaSection.fivePrayers,
+          prayerSlot: slot,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final t = ref.watch(stringsProvider);
+    final expLang = t.explanationLang;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSepia = settings.themeMode == 'sepia';
+
+    final canvasBg = AppBranding.canvasColor(isDark: isDark, isSepia: isSepia);
+    final cardBg = AppBranding.cardColor(isDark: isDark, isSepia: isSepia);
+    final cardBorder =
+        AppBranding.cardBorderColor(isDark: isDark, isSepia: isSepia);
+    final headerBg = AppBranding.headerColor(isDark: isDark);
+
+    final double hPad = responsivePageHorizontalPadding(
+      context,
+      tvModeEnabled: settings.tvModeEnabled,
+      normalMaxWidth: 780,
+      minPad: 16,
+    );
+
+    final items = PrayerDuasCatalog.fiveDailyPrayerItems;
+
+    return NoTextScaling(
+      child: Directionality(
+        textDirection: t.textDirection,
+        child: Scaffold(
+          backgroundColor: canvasBg,
+          appBar: AppBar(
+            backgroundColor: headerBg,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            titleSpacing: 4,
+            title: Text(
+              t.prayerDuasFiveListTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            actions: [
+              const TvModeActionButton(compact: true),
+              IconButton(
+                tooltip: t.prayerDuasExportSheetTitle,
+                onPressed: _isExporting
+                    ? null
+                    : () => unawaited(
+                          _showPrayerDuasExportSheet(
+                            context: context,
+                            ref: ref,
+                            t: t,
+                            expLang: expLang,
+                            isExporting: _isExporting,
+                            setExporting: (v) {
+                              if (mounted) setState(() => _isExporting = v);
+                            },
+                            defaultScope: _ExportScope.section,
+                            sectionItems: items,
+                            sectionTitle: t.prayerDuasFiveListTitle,
+                            sectionFileName: 'ibadia_five_daily_prayers',
+                            showCommonToggleByDefault: false,
+                            allowSectionScope: true,
+                            sectionIsFivePrayers: true,
+                          ),
+                        ),
+                icon: _isExporting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.file_download_outlined),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          body: ListView.separated(
+            padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 28),
+            itemCount: items.length + 1,
+            separatorBuilder: (_, __) => const SizedBox(height: 11),
+            itemBuilder: (ctx, idx) {
+              if (idx < items.length) {
+                final item = items[idx];
+                final slot = item.prayerSlot!;
+                return _NavigationListCard(
+                  title: PrayerDuasCatalog.prayerShortLabel(slot, t.lang),
+                  arabicTitle: item.titleAr,
+                  subtitle: item.titleFor(t.lang),
+                  icon: _prayerIcon(slot),
+                  accent: _prayerAccent(slot),
+                  cardBg: cardBg,
+                  cardBorder: cardBorder,
+                  isDark: isDark,
+                  onTap: () => _openPrayer(slot),
+                );
+              }
+              return _NavigationListCard(
+                title: t.prayerDuasViewAllFive,
+                arabicTitle: PrayerDuasCatalog.sectionArabicTitle(
+                  PrayerDuaSection.fivePrayers,
+                ),
+                subtitle: t.prayerDuasSharedSubtitle,
+                icon: Icons.menu_book_rounded,
+                accent: AppBranding.primaryEmerald,
+                cardBg: cardBg,
+                cardBorder: cardBorder,
+                isDark: isDark,
+                onTap: () => _openPrayer(null),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Focused reading screen for any single section (`Inside Salah`, `After Salah`,
+/// `General Dua`), all 5 daily prayers, or one chosen daily prayer.
+///
+/// All Download / Share / PDF / Text actions live exclusively in the top AppBar
+/// header. Each card keeps only compact top-row Meaning & Favorite icons.
+/// On the 5 daily prayer cards, every prayer heading is strictly centered.
+class PrayerDuasSectionReaderScreen extends ConsumerStatefulWidget {
+  final PrayerDuaSection section;
+  final DailyPrayerSlot? prayerSlot;
+
+  const PrayerDuasSectionReaderScreen({
+    super.key,
+    required this.section,
+    this.prayerSlot,
+  });
+
+  @override
+  ConsumerState<PrayerDuasSectionReaderScreen> createState() =>
+      _PrayerDuasSectionReaderScreenState();
+}
+
+class _PrayerDuasSectionReaderScreenState
+    extends ConsumerState<PrayerDuasSectionReaderScreen> {
   /// Repeated common opening & closing blocks are collapsed by default.
   bool _showRepeatedCommonGlobal = false;
   final Set<String> _expandedOpenings = <String>{};
@@ -48,19 +754,12 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
 
   bool _isExporting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _activeSection = widget.initialSection;
-    _selectedPrayerSlot = widget.initialPrayerSlot;
-  }
-
   List<PrayerDuaItem> _visibleItems() {
-    final items = PrayerDuasCatalog.itemsForSection(_activeSection);
-    if (_activeSection == PrayerDuaSection.fivePrayers &&
-        _selectedPrayerSlot != null) {
+    final items = PrayerDuasCatalog.itemsForSection(widget.section);
+    if (widget.section == PrayerDuaSection.fivePrayers &&
+        widget.prayerSlot != null) {
       return items
-          .where((e) => e.prayerSlot == _selectedPrayerSlot)
+          .where((e) => e.prayerSlot == widget.prayerSlot)
           .toList(growable: false);
     }
     return items;
@@ -106,430 +805,6 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
     });
   }
 
-  Future<void> _copyItemText(
-    PrayerDuaItem item,
-    AppStrings t,
-    String expLang,
-  ) async {
-    final includeCommon = item.supportsSharedParts &&
-        (_isOpeningExpanded(item.id) || _isClosingExpanded(item.id));
-    final includeMeaning = _expandedMeanings.contains(item.id) &&
-        t.lang != 'ar';
-    final text = item.toPlainText(
-      lang: t.lang == 'ar' ? 'ar' : expLang,
-      includeCommon: includeCommon,
-      includeMeaning: includeMeaning,
-    );
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    showTopForegroundNotice(
-      context,
-      message: t.prayerDuasCopiedNotice,
-      textDirection: t.textDirection,
-      icon: Icons.copy_rounded,
-    );
-  }
-
-  Future<void> _handleExportAction({
-    required _ExportScope scope,
-    PrayerDuaItem? singleItem,
-    required bool includeCommon,
-    required bool includeMeanings,
-    required bool isPdf,
-    required bool isShare,
-    required AppStrings t,
-    required String expLang,
-  }) async {
-    if (_isExporting) return;
-
-    final List<PrayerDuaItem> exportItems;
-    final String heading;
-    final String baseFileName;
-
-    switch (scope) {
-      case _ExportScope.single:
-        final item = singleItem ?? _visibleItems().first;
-        exportItems = [item];
-        heading = item.titleFor(t.lang == 'ar' ? 'ar' : expLang);
-        baseFileName = item.id;
-      case _ExportScope.section:
-        exportItems = _visibleItems();
-        heading = _activeSection == PrayerDuaSection.fivePrayers &&
-                _selectedPrayerSlot != null
-            ? PrayerDuasCatalog.prayerShortLabel(_selectedPrayerSlot!, t.lang)
-            : PrayerDuasCatalog.sectionTitle(_activeSection, t.lang);
-        baseFileName = 'ibadia_${_activeSection.name}';
-      case _ExportScope.fullBooklet:
-        exportItems = PrayerDuasCatalog.allItems;
-        heading = t.prayerDuasScreenTitle;
-        baseFileName = 'ibadia_prayer_duas_booklet';
-    }
-
-    if (exportItems.isEmpty) return;
-
-    final effectiveLang = t.lang == 'ar' ? 'ar' : expLang;
-
-    if (!isPdf) {
-      final text = PrayerDuasCatalog.exportPlainText(
-        items: exportItems,
-        heading: heading,
-        lang: effectiveLang,
-        includeCommon: includeCommon,
-        includeMeaning: includeMeanings,
-      );
-      if (isShare) {
-        await PrayerDuasExportService.sharePlainText(
-          items: exportItems,
-          heading: heading,
-          lang: effectiveLang,
-          includeRepeatedCommon: includeCommon,
-          includeMeanings: includeMeanings,
-        );
-      } else {
-        await Clipboard.setData(ClipboardData(text: text));
-        if (!mounted) return;
-        showTopForegroundNotice(
-          context,
-          message: t.prayerDuasCopiedNotice,
-          textDirection: t.textDirection,
-          icon: Icons.copy_rounded,
-        );
-      }
-      return;
-    }
-
-    setState(() => _isExporting = true);
-    showTopForegroundNotice(
-      context,
-      message: t.prayerDuasPreparingPdf,
-      textDirection: t.textDirection,
-      icon: Icons.picture_as_pdf_rounded,
-    );
-
-    try {
-      final subtitle = scope == _ExportScope.fullBooklet
-          ? t.prayerDuasSubtitle
-          : PrayerDuasCatalog.sectionTitle(_activeSection, effectiveLang);
-      if (isShare) {
-        await PrayerDuasExportService.sharePdf(
-          items: exportItems,
-          bookletTitle: heading,
-          bookletSubtitle: subtitle,
-          baseFileName: baseFileName,
-          lang: effectiveLang,
-          includeRepeatedCommon: includeCommon,
-          includeMeanings: includeMeanings,
-          showCommonReferenceOnceWhenOmitted: scope != _ExportScope.single,
-        );
-      } else {
-        final saved = await PrayerDuasExportService.downloadPdf(
-          items: exportItems,
-          bookletTitle: heading,
-          bookletSubtitle: subtitle,
-          baseFileName: baseFileName,
-          lang: effectiveLang,
-          includeRepeatedCommon: includeCommon,
-          includeMeanings: includeMeanings,
-          showCommonReferenceOnceWhenOmitted: scope != _ExportScope.single,
-        );
-        if (!mounted) return;
-        if (saved) {
-          showTopForegroundNotice(
-            context,
-            message: t.prayerDuasPdfSavedNotice,
-            textDirection: t.textDirection,
-            icon: Icons.check_circle_rounded,
-          );
-        }
-      }
-    } catch (_) {
-      if (!mounted) return;
-      showTopForegroundNotice(
-        context,
-        message: t.prayerDuasPdfFailedNotice,
-        textDirection: t.textDirection,
-        isError: true,
-        icon: Icons.error_outline_rounded,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isExporting = false);
-      }
-    }
-  }
-
-  void _openExportSheet({
-    PrayerDuaItem? singleItem,
-    required AppStrings t,
-    required String expLang,
-  }) {
-    _ExportScope selectedScope =
-        singleItem != null ? _ExportScope.single : _ExportScope.section;
-    bool includeCommon = _showRepeatedCommonGlobal;
-    bool includeMeanings = t.lang != 'ar';
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isSepia = ref.read(settingsProvider).themeMode == 'sepia';
-    final sheetBg = AppBranding.cardColor(isDark: isDark, isSepia: isSepia);
-    final borderCol =
-        AppBranding.cardBorderColor(isDark: isDark, isSepia: isSepia);
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: sheetBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            final bool showCommonToggle = selectedScope == _ExportScope.fullBooklet ||
-                (selectedScope == _ExportScope.section &&
-                    _activeSection == PrayerDuaSection.fivePrayers) ||
-                (selectedScope == _ExportScope.single &&
-                    (singleItem?.supportsSharedParts ?? false));
-
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: cs.onSurface.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.file_download_outlined,
-                          color: isDark
-                              ? AppBranding.accentGold
-                              : AppBranding.primaryEmerald,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            t.prayerDuasExportSheetTitle,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.of(sheetCtx).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (singleItem != null)
-                          _ScopeChip(
-                            label: t.prayerDuasScopeSingle,
-                            selected: selectedScope == _ExportScope.single,
-                            onTap: () => setSheetState(
-                              () => selectedScope = _ExportScope.single,
-                            ),
-                          ),
-                        _ScopeChip(
-                          label: t.prayerDuasScopeSection,
-                          selected: selectedScope == _ExportScope.section,
-                          onTap: () => setSheetState(
-                            () => selectedScope = _ExportScope.section,
-                          ),
-                        ),
-                        _ScopeChip(
-                          label: t.prayerDuasScopeFullBooklet,
-                          selected: selectedScope == _ExportScope.fullBooklet,
-                          onTap: () => setSheetState(
-                            () => selectedScope = _ExportScope.fullBooklet,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: borderCol),
-                      ),
-                      child: Column(
-                        children: [
-                          if (showCommonToggle)
-                            SwitchListTile.adaptive(
-                              dense: true,
-                              value: includeCommon,
-                              activeTrackColor: AppBranding.primaryEmerald,
-                              title: Text(
-                                t.prayerDuasIncludeCommonOpt,
-                                style: const TextStyle(
-                                  fontSize: 13.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              onChanged: (v) =>
-                                  setSheetState(() => includeCommon = v),
-                            ),
-                          if (showCommonToggle && t.lang != 'ar')
-                            Divider(height: 1, color: borderCol),
-                          if (t.lang != 'ar')
-                            SwitchListTile.adaptive(
-                              dense: true,
-                              value: includeMeanings,
-                              activeTrackColor: AppBranding.primaryEmerald,
-                              title: Text(
-                                t.prayerDuasIncludeMeaningOpt,
-                                style: const TextStyle(
-                                  fontSize: 13.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              onChanged: (v) =>
-                                  setSheetState(() => includeMeanings = v),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppBranding.primaryEmerald,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: () {
-                              Navigator.of(sheetCtx).pop();
-                              unawaited(_handleExportAction(
-                                scope: selectedScope,
-                                singleItem: singleItem,
-                                includeCommon: includeCommon,
-                                includeMeanings: includeMeanings,
-                                isPdf: true,
-                                isShare: false,
-                                t: t,
-                                expLang: expLang,
-                              ));
-                            },
-                            icon: const Icon(Icons.download_rounded, size: 18),
-                            label: Text(t.prayerDuasDownloadPdf),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: () {
-                              Navigator.of(sheetCtx).pop();
-                              unawaited(_handleExportAction(
-                                scope: selectedScope,
-                                singleItem: singleItem,
-                                includeCommon: includeCommon,
-                                includeMeanings: includeMeanings,
-                                isPdf: true,
-                                isShare: true,
-                                t: t,
-                                expLang: expLang,
-                              ));
-                            },
-                            icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                            label: Text(t.prayerDuasSharePdf),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: () {
-                              Navigator.of(sheetCtx).pop();
-                              unawaited(_handleExportAction(
-                                scope: selectedScope,
-                                singleItem: singleItem,
-                                includeCommon: includeCommon,
-                                includeMeanings: includeMeanings,
-                                isPdf: false,
-                                isShare: true,
-                                t: t,
-                                expLang: expLang,
-                              ));
-                            },
-                            icon: const Icon(Icons.share_rounded, size: 18),
-                            label: Text(t.prayerDuasShareText),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: () {
-                              Navigator.of(sheetCtx).pop();
-                              unawaited(_handleExportAction(
-                                scope: selectedScope,
-                                singleItem: singleItem,
-                                includeCommon: includeCommon,
-                                includeMeanings: includeMeanings,
-                                isPdf: false,
-                                isShare: false,
-                                t: t,
-                                expLang: expLang,
-                              ));
-                            },
-                            icon: const Icon(Icons.copy_rounded, size: 18),
-                            label: Text(t.prayerDuasCopyText),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Future<void> _incrementCountable(PrayerDuaItem item) async {
     final notifier = ref.read(adhkarProvider.notifier);
     final wrapper = AdhkarEntry(
@@ -570,11 +845,19 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
     final arabicFontSize = AppTypography.readingArabicPx(settings);
     final bodyScale = AppTypography.unifiedScale(settings);
     final visibleItems = _visibleItems();
+    final isFiveSection = widget.section == PrayerDuaSection.fivePrayers;
+    final isSinglePrayer = isFiveSection && widget.prayerSlot != null;
+
+    final String appBarTitle = isSinglePrayer
+        ? visibleItems.first.titleFor(t.lang)
+        : (isFiveSection
+            ? t.prayerDuasFiveListTitle
+            : PrayerDuasCatalog.sectionTitle(widget.section, t.lang));
 
     final double hPad = responsivePageHorizontalPadding(
       context,
       tvModeEnabled: settings.tvModeEnabled,
-      normalMaxWidth: 880,
+      normalMaxWidth: 860,
       minPad: 14,
     );
 
@@ -589,7 +872,7 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
             elevation: 0,
             titleSpacing: 4,
             title: Text(
-              t.prayerDuasScreenTitle,
+              appBarTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -604,7 +887,35 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
                 tooltip: t.prayerDuasExportSheetTitle,
                 onPressed: _isExporting
                     ? null
-                    : () => _openExportSheet(t: t, expLang: expLang),
+                    : () => unawaited(
+                          _showPrayerDuasExportSheet(
+                            context: context,
+                            ref: ref,
+                            t: t,
+                            expLang: expLang,
+                            isExporting: _isExporting,
+                            setExporting: (v) {
+                              if (mounted) setState(() => _isExporting = v);
+                            },
+                            defaultScope: isSinglePrayer
+                                ? _ExportScope.single
+                                : _ExportScope.section,
+                            sectionItems:
+                                PrayerDuasCatalog.itemsForSection(widget.section),
+                            sectionTitle: isFiveSection
+                                ? t.prayerDuasFiveListTitle
+                                : PrayerDuasCatalog.sectionTitle(
+                                    widget.section,
+                                    t.lang,
+                                  ),
+                            sectionFileName: 'ibadia_${widget.section.name}',
+                            singleItem:
+                                isSinglePrayer ? visibleItems.first : null,
+                            showCommonToggleByDefault: _showRepeatedCommonGlobal,
+                            allowSectionScope: true,
+                            sectionIsFivePrayers: isFiveSection,
+                          ),
+                        ),
                 icon: _isExporting
                     ? const SizedBox(
                         width: 18,
@@ -621,125 +932,49 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
           ),
           body: Column(
             children: [
-              // Top 4-Section Switcher Bar
-              Container(
-                width: double.infinity,
-                color: cardBg,
-                padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final section in PrayerDuaSection.values) ...[
-                            _SectionTabButton(
-                              label: PrayerDuasCatalog.sectionTitle(
-                                section,
-                                t.lang,
-                              ),
-                              icon: _sectionIcon(section),
-                              selected: _activeSection == section,
-                              isDark: isDark,
-                              onTap: () {
-                                setState(() {
-                                  _activeSection = section;
-                                  if (section != PrayerDuaSection.fivePrayers) {
-                                    _selectedPrayerSlot = null;
-                                  }
-                                });
-                              },
-                            ),
-                            if (section != PrayerDuaSection.values.last)
-                              const SizedBox(width: 8),
-                          ],
-                        ],
+              if (isFiveSection) ...[
+                Container(
+                  width: double.infinity,
+                  color: cardBg,
+                  padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.unfold_more_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppBranding.accentGold
+                            : AppBranding.primaryEmerald,
                       ),
-                    ),
-                    if (_activeSection == PrayerDuaSection.fivePrayers) ...[
-                      const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _PrayerSlotChip(
-                              label: t.prayerDuasAllLabel,
-                              selected: _selectedPrayerSlot == null,
-                              onTap: () =>
-                                  setState(() => _selectedPrayerSlot = null),
-                            ),
-                            const SizedBox(width: 6),
-                            for (final slot in DailyPrayerSlot.values) ...[
-                              _PrayerSlotChip(
-                                label: PrayerDuasCatalog.prayerShortLabel(
-                                  slot,
-                                  t.lang,
-                                ),
-                                selected: _selectedPrayerSlot == slot,
-                                onTap: () =>
-                                    setState(() => _selectedPrayerSlot = slot),
-                              ),
-                              if (slot != DailyPrayerSlot.values.last)
-                                const SizedBox(width: 6),
-                            ],
-                          ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.prayerDuasShowRepeatedCommon,
+                          style: TextStyle(
+                            fontSize: 12.6,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurface,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.04)
-                              : AppBranding.primaryEmerald.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: cardBorder),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.unfold_more_rounded,
-                              size: 18,
-                              color: isDark
-                                  ? AppBranding.accentGold
-                                  : AppBranding.primaryEmerald,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                t.prayerDuasShowRepeatedCommon,
-                                style: TextStyle(
-                                  fontSize: 12.6,
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.onSurface,
-                                ),
-                              ),
-                            ),
-                            Switch.adaptive(
-                              value: _showRepeatedCommonGlobal,
-                              activeTrackColor: AppBranding.primaryEmerald,
-                              onChanged: (val) {
-                                setState(() {
-                                  _showRepeatedCommonGlobal = val;
-                                  if (!val) {
-                                    _expandedOpenings.clear();
-                                    _expandedClosings.clear();
-                                  }
-                                });
-                              },
-                            ),
-                          ],
-                        ),
+                      Switch.adaptive(
+                        value: _showRepeatedCommonGlobal,
+                        activeTrackColor: AppBranding.primaryEmerald,
+                        onChanged: (val) {
+                          setState(() {
+                            _showRepeatedCommonGlobal = val;
+                            if (!val) {
+                              _expandedOpenings.clear();
+                              _expandedClosings.clear();
+                            }
+                          });
+                        },
                       ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              Divider(height: 1, color: cardBorder),
+                Divider(height: 1, color: cardBorder),
+              ],
               Expanded(
                 child: ListView.builder(
                   padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 28),
@@ -764,6 +999,7 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
                         bodyScale: bodyScale,
                         isFavorite: isFav,
                         currentCount: count,
+                        centerHeading: isFiveSection,
                         openingExpanded: _isOpeningExpanded(item.id),
                         closingExpanded: _isClosingExpanded(item.id),
                         meaningExpanded: showMeaning,
@@ -781,12 +1017,6 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
                                 .read(adhkarProvider.notifier)
                                 .resetEntry(item.id)
                             : null,
-                        onCopy: () => unawaited(_copyItemText(item, t, expLang)),
-                        onShareExport: () => _openExportSheet(
-                          singleItem: item,
-                          t: t,
-                          expLang: expLang,
-                        ),
                       ),
                     );
                   },
@@ -798,116 +1028,115 @@ class _PrayerDuasScreenState extends ConsumerState<PrayerDuasScreen> {
       ),
     );
   }
-
-  static IconData _sectionIcon(PrayerDuaSection section) {
-    switch (section) {
-      case PrayerDuaSection.insideSalah:
-        return Icons.self_improvement_rounded;
-      case PrayerDuaSection.afterSalah:
-        return Icons.repeat_rounded;
-      case PrayerDuaSection.generalDua:
-        return Icons.menu_book_rounded;
-      case PrayerDuaSection.fivePrayers:
-        return Icons.mosque_rounded;
-    }
-  }
 }
 
-class _SectionTabButton extends StatelessWidget {
-  final String label;
+class _NavigationListCard extends StatelessWidget {
+  final String title;
+  final String arabicTitle;
+  final String subtitle;
   final IconData icon;
-  final bool selected;
+  final Color accent;
+  final Color cardBg;
+  final Color cardBorder;
   final bool isDark;
   final VoidCallback onTap;
 
-  const _SectionTabButton({
-    required this.label,
+  const _NavigationListCard({
+    required this.title,
+    required this.arabicTitle,
+    required this.subtitle,
     required this.icon,
-    required this.selected,
+    required this.accent,
+    required this.cardBg,
+    required this.cardBorder,
     required this.isDark,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected
-        ? AppBranding.primaryEmerald
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.06)
-            : const Color(0xFFEAF2EE));
-    final fg = selected
-        ? Colors.white
-        : (isDark ? Colors.white.withValues(alpha: 0.85) : AppBranding.darkEmerald);
+    final cs = Theme.of(context).colorScheme;
+    final tint = isDark ? AppBranding.accentGold : accent;
 
     return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(12),
+      color: cardBg,
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.8,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: cardBorder),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.035),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PrayerSlotChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PrayerSlotChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppBranding.accentGold.withValues(alpha: isDark ? 0.28 : 0.16)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? AppBranding.accentGold
-                : cs.onSurface.withValues(alpha: 0.18),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.2,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            color: selected
-                ? (isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E))
-                : cs.onSurface.withValues(alpha: 0.8),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 22, color: tint),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15.2,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      arabicTitle,
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        fontFamily: 'AmiriQuran',
+                        fontFamilyFallback: const ['Amiri', 'NotoSansArabic'],
+                        fontSize: 15.5,
+                        color: isDark
+                            ? const Color(0xFFFDE68A)
+                            : const Color(0xFF991B1B),
+                        height: 1.32,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface.withValues(alpha: 0.62),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: cs.onSurface.withValues(alpha: 0.45),
+              ),
+            ],
           ),
         ),
       ),
@@ -969,6 +1198,7 @@ class _PrayerDuaCard extends StatelessWidget {
   final double bodyScale;
   final bool isFavorite;
   final int currentCount;
+  final bool centerHeading;
   final bool openingExpanded;
   final bool closingExpanded;
   final bool meaningExpanded;
@@ -978,8 +1208,6 @@ class _PrayerDuaCard extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback? onIncrementCount;
   final VoidCallback? onResetCount;
-  final VoidCallback onCopy;
-  final VoidCallback onShareExport;
 
   const _PrayerDuaCard({
     super.key,
@@ -993,6 +1221,7 @@ class _PrayerDuaCard extends StatelessWidget {
     required this.bodyScale,
     required this.isFavorite,
     required this.currentCount,
+    required this.centerHeading,
     required this.openingExpanded,
     required this.closingExpanded,
     required this.meaningExpanded,
@@ -1002,8 +1231,6 @@ class _PrayerDuaCard extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onIncrementCount,
     required this.onResetCount,
-    required this.onCopy,
-    required this.onShareExport,
   });
 
   @override
@@ -1025,6 +1252,48 @@ class _PrayerDuaCard extends StatelessWidget {
     );
 
     final meaningText = item.meaningFor(t.lang == 'ar' ? 'ml' : expLang);
+    final Color headingColor =
+        isDark ? const Color(0xFFFDE68A) : const Color(0xFF991B1B);
+
+    final Widget miniActionIcons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (t.lang != 'ar')
+          IconButton(
+            tooltip: meaningExpanded
+                ? t.prayerDuasHideMeaning
+                : t.prayerDuasShowMeaning,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: EdgeInsets.zero,
+            onPressed: onToggleMeaning,
+            icon: Icon(
+              meaningExpanded
+                  ? Icons.translate_rounded
+                  : Icons.translate_outlined,
+              size: 18,
+              color: meaningExpanded
+                  ? AppBranding.primaryEmerald
+                  : cs.onSurface.withValues(alpha: 0.52),
+            ),
+          ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          padding: EdgeInsets.zero,
+          onPressed: onToggleFavorite,
+          icon: Icon(
+            isFavorite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            color: isFavorite
+                ? const Color(0xFFDC2626)
+                : cs.onSurface.withValues(alpha: 0.48),
+            size: 19,
+          ),
+        ),
+      ],
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -1045,84 +1314,108 @@ class _PrayerDuaCard extends StatelessWidget {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Card Header
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.titleFor(t.lang),
-                        style: TextStyle(
-                          fontSize: AppTypography.scaled(14.5, bodyScale),
-                          fontWeight: FontWeight.w800,
-                          color: isDark
-                              ? const Color(0xFFFDE68A)
-                              : const Color(0xFF991B1B),
-                          height: 1.32,
-                        ),
-                      ),
-                      if (item.reference.isNotEmpty) ...[
-                        const SizedBox(height: 2),
+            // Card Header: centered crimson heading for 5 daily prayers,
+            // standard start-aligned heading for other sections.
+            if (centerHeading) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: item.reference.isNotEmpty
+                        ? Text(
+                            item.reference,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurface.withValues(alpha: 0.55),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  miniActionIcons,
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 10),
+                child: Text(
+                  item.titleFor(t.lang),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTypography.scaled(16.0, bodyScale),
+                    fontWeight: FontWeight.w800,
+                    color: headingColor,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ] else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          item.reference,
+                          item.titleFor(t.lang),
                           style: TextStyle(
-                            fontSize: 11.4,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurface.withValues(alpha: 0.58),
+                            fontSize: AppTypography.scaled(14.5, bodyScale),
+                            fontWeight: FontWeight.w800,
+                            color: headingColor,
+                            height: 1.32,
                           ),
                         ),
+                        if (item.reference.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            item.reference,
+                            style: TextStyle(
+                              fontSize: 11.4,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurface.withValues(alpha: 0.58),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (isCountable)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDone
-                          ? AppBranding.primaryEmerald
-                          : AppBranding.primaryEmerald.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$currentCount / ${item.targetCount}',
-                      style: TextStyle(
-                        fontSize: 11.8,
-                        fontWeight: FontWeight.w800,
+                  if (isCountable) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      margin: const EdgeInsets.only(top: 5, right: 4),
+                      decoration: BoxDecoration(
                         color: isDone
-                            ? Colors.white
-                            : (isDark
-                                ? const Color(0xFF6EE7B7)
-                                : AppBranding.darkEmerald),
+                            ? AppBranding.primaryEmerald
+                            : AppBranding.primaryEmerald.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$currentCount / ${item.targetCount}',
+                        style: TextStyle(
+                          fontSize: 11.6,
+                          fontWeight: FontWeight.w800,
+                          color: isDone
+                              ? Colors.white
+                              : (isDark
+                                  ? const Color(0xFF6EE7B7)
+                                  : AppBranding.darkEmerald),
+                        ),
                       ),
                     ),
-                  ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onToggleFavorite,
-                  icon: Icon(
-                    isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    color: isFavorite
-                        ? const Color(0xFFDC2626)
-                        : cs.onSurface.withValues(alpha: 0.48),
-                    size: 20,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
+                  ],
+                  miniActionIcons,
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
 
             // Optional Collapsible Common Opening
             if (item.hasSharedOpening) ...[
@@ -1148,7 +1441,7 @@ class _PrayerDuaCard extends StatelessWidget {
               const SizedBox(height: 10),
             ],
 
-            // Main Unique Arabic Content
+            // Main Vocalized Arabic Content
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
@@ -1259,78 +1552,6 @@ class _PrayerDuaCard extends StatelessWidget {
                 ],
               ),
             ],
-
-            const SizedBox(height: 10),
-            Divider(height: 1, color: cardBorder),
-            const SizedBox(height: 4),
-
-            // Footer Actions
-            Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (t.lang != 'ar')
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: onToggleMeaning,
-                    icon: Icon(
-                      meaningExpanded
-                          ? Icons.visibility_off_outlined
-                          : Icons.translate_rounded,
-                      size: 16,
-                    ),
-                    label: Text(
-                      meaningExpanded
-                          ? t.prayerDuasHideMeaning
-                          : t.prayerDuasShowMeaning,
-                      style: const TextStyle(
-                        fontSize: 12.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      onPressed: onCopy,
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: Text(
-                        t.prayerDuasCopyText,
-                        style: const TextStyle(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      onPressed: onShareExport,
-                      icon: const Icon(Icons.ios_share_rounded, size: 16),
-                      label: Text(
-                        t.prayerDuasExportSheetTitle,
-                        style: const TextStyle(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ],
         ),
       ),

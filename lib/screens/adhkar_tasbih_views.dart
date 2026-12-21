@@ -28,8 +28,8 @@ void openAdhkarEntryDetail(
   if (kind == 'dua' && categoryKey == 'after_five_prayers') {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => const PrayerDuasScreen(
-          initialSection: PrayerDuaSection.generalDua,
+        builder: (_) => const PrayerDuasSectionReaderScreen(
+          section: PrayerDuaSection.generalDua,
         ),
       ),
     );

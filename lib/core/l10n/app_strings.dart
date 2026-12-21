@@ -615,7 +615,7 @@ class AppStrings {
   String get adhanIqamahCategory => _p('Adhan & Iqamah', 'ബാങ്കും ഇഖാമത്തും', 'الأذان والإقامة');
   String get dailyDuasCategory => _p('Daily Duas', 'നിത്യ ദുആകൾ', 'أدعية يومية');
   String get generalDailyDuasCategory => _p('General & Daily', 'പൊതുവായ / ദൈനംദിന ദുആകൾ', 'أدعية عامة ويومية');
-  String get afterFivePrayersDuaCategory => _p('After 5 Prayers', 'അഞ്ച് നേരത്തെ നിസ്കാര ശേഷം', 'دعاء بعد الصلوات الخمس');
+  String get afterFivePrayersDuaCategory => _p('5 Prayers', '5 നേരത്തെ നിസ്കാരം', 'الصلوات الخمس');
   String get afterAdhanDuaCategory => _p('After Adhan', 'ബാങ്കിന് ശേഷം', 'دعاء بعد الأذان');
   String get afterWuduDuaCategory => _p('Wudu & After Wudu', 'വുളൂഅ് & ശേഷം', 'دعاء الوضوء وبعده');
   String get tarawihDuasCategory => _p('Tarawih Duas', 'തറാവീഹ് ദുആകൾ', 'أدعية التراويح');
@@ -1731,9 +1731,9 @@ class AppStrings {
 
   // Prayer Duas & Adhkar Booklet Reader (Inside & After 5 Daily Prayers)
   String get prayerDuasScreenTitle => _p(
-        'After 5 Prayers & Salah Duas',
-        '5 നേരത്തെ നിസ്കാര ശേഷമുള്ള ദുആകൾ',
-        'أدعية وأذكار الصلوات الخمس',
+        '5 Prayers',
+        '5 നേരത്തെ നിസ്കാരം',
+        'الصلوات الخمس',
       );
   String get prayerDuasSubtitle => _p(
         'Inside Salah, After Salah, General & 5 Prayers',
@@ -1854,8 +1854,38 @@ class AppStrings {
         'مشترك في الصلوات الخمس',
       );
   String get prayerDuasBookletBadge => _p(
-        '5 Prayers Booklet',
-        '5 നേരം + നിസ്കാരം',
-        'كتيب ٥ صلوات',
+        '4 Sections • Booklet',
+        '4 വിഭാഗങ്ങൾ',
+        '٤ أقسام',
+      );
+  String get prayerDuasFiveListTitle => _p(
+        '5 Daily Prayers',
+        '5 നേരത്തെ ദുആകൾ',
+        'أدعية الصلوات الخمس',
+      );
+  String get prayerDuasViewAllFive => _p(
+        'View All 5 Prayers',
+        '5 നേരങ്ങളും ഒരുമിച്ച് കാണുക',
+        'عرض الصلوات الخمس معاً',
+      );
+  String get prayerDuasCountableHint => _p(
+        'Countable Adhkar',
+        'എണ്ണാവുന്ന ദിക്റുകൾ',
+        'أذكار معدودة',
+      );
+  String get prayerDuasSharedSubtitle => _p(
+        'Subh • Dhuhr • Asr • Maghrib • Isha',
+        'സുബ്ഹ് • ളുഹ്ർ • അസ്വർ • മഗ്‌രിബ് • ഇശാഅ്',
+        'الصبح • الظهر • العصر • المغرب • العشاء',
+      );
+  String get prayerDuasSingleScopeLabel => _p(
+        'This Prayer',
+        'ഈ പ്രാർത്ഥന മാത്രം',
+        'هذا الدعاء فقط',
+      );
+  String get prayerDuasAllFiveScopeLabel => _p(
+        'All 5 Prayers',
+        '5 നേരത്തെ ദുആകൾ',
+        'الصلوات الخمس',
       );
 }
