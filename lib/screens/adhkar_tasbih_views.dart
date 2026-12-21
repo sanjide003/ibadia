@@ -14,7 +14,9 @@ import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
 import '../services/export_service.dart';
 import '../widgets/focused_index_scaffold.dart';
+import '../data/prayer_duas_data.dart';
 import '../widgets/tv_mode_widgets.dart';
+import 'prayer_duas_screen.dart';
 import 'settings_screen.dart';
 
 void openAdhkarEntryDetail(
@@ -23,6 +25,16 @@ void openAdhkarEntryDetail(
   required String categoryKey,
   required String entryId,
 }) {
+  if (kind == 'dua' && categoryKey == 'after_five_prayers') {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => const PrayerDuasScreen(
+          initialSection: PrayerDuaSection.generalDua,
+        ),
+      ),
+    );
+    return;
+  }
   final sourceEntries = AdhkarCatalog.entries
       .where((e) => e.kind == kind)
       .toList(growable: false);
@@ -185,6 +197,14 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
     required String kind,
     required String categoryKey,
   }) {
+    if (kind == 'dua' && categoryKey == 'after_five_prayers') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => const PrayerDuasScreen(),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => AdhkarCategoryListScreen(
@@ -225,15 +245,17 @@ class _AdhkarDuasViewState extends ConsumerState<AdhkarDuasView> {
           badgeText: (targetKind == 'dua' &&
                   AdhkarCatalog.comingSoonDuaCategories.contains(key))
               ? t.comingSoonLabel
-              : t.adhkarItemsCountLabel(
-                  switch (key) {
-                    'all' => entries.length,
-                    'favorites' => entries
-                        .where((e) => adhkarState.favoriteIds.contains(e.id))
-                        .length,
-                    _ => entries.where((e) => e.category == key).length,
-                  },
-                ),
+              : (targetKind == 'dua' && key == 'after_five_prayers')
+                  ? t.prayerDuasBookletBadge
+                  : t.adhkarItemsCountLabel(
+                      switch (key) {
+                        'all' => entries.length,
+                        'favorites' => entries
+                            .where((e) => adhkarState.favoriteIds.contains(e.id))
+                            .length,
+                        _ => entries.where((e) => e.category == key).length,
+                      },
+                    ),
           icon: _categoryIcon(key),
           accent: _categoryAccent(key, cs),
         ),

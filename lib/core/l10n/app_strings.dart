@@ -1728,4 +1728,134 @@ class AppStrings {
         'ഫാതിഹ വായിക്കുക',
         'قراءة الفاتحة',
       );
+
+  // Prayer Duas & Adhkar Booklet Reader (Inside & After 5 Daily Prayers)
+  String get prayerDuasScreenTitle => _p(
+        'After 5 Prayers & Salah Duas',
+        '5 നേരത്തെ നിസ്കാര ശേഷമുള്ള ദുആകൾ',
+        'أدعية وأذكار الصلوات الخمس',
+      );
+  String get prayerDuasSubtitle => _p(
+        'Inside Salah, After Salah, General & 5 Prayers',
+        'നിസ്കാരത്തിൽ, ശേഷം, പൊതുവായതും 5 നേരത്തെയും',
+        'داخل الصلاة وبعدها والدعاء العام والصلوات الخمس',
+      );
+  String get prayerDuasAllLabel => _p('All', 'എല്ലാം', 'الكل');
+  String get prayerDuasShowRepeatedCommon => _p(
+        'Show Repeated Opening & Closing',
+        'ആവർത്തിക്കുന്ന തുടക്കവും അവസാനവും കാണിക്കുക',
+        'إظهار المقدمة والخاتمة المتكررة',
+      );
+  String get prayerDuasCommonOpeningLabel => _p(
+        'Common Opening (Shared)',
+        'പൊതുവായ തുടക്കം',
+        'المقدمة المشتركة',
+      );
+  String get prayerDuasCommonClosingLabel => _p(
+        'Common Closing (Shared)',
+        'പൊതുവായ അവസാനം',
+        'الخاتمة المشتركة',
+      );
+  String get prayerDuasUniqueBodyLabel => _p(
+        'Specific Dua',
+        'പ്രത്യേക ദുആ',
+        'الدعاء الخاص',
+      );
+  String get prayerDuasShowMeaning => _p(
+        'Show Meaning',
+        'അർത്ഥം കാണുക',
+        'إظهار المعنى',
+      );
+  String get prayerDuasHideMeaning => _p(
+        'Hide Meaning',
+        'അർത്ഥം മറയ്ക്കുക',
+        'إخفاء المعنى',
+      );
+  String get prayerDuasExportSheetTitle => _p(
+        'Download & Share',
+        'ഡൗൺലോഡ് & ഷെയർ',
+        'تنزيل ومشاركة',
+      );
+  String get prayerDuasScopeSingle => _p(
+        'This Item',
+        'ഈ ദുആ മാത്രം',
+        'هذا الدعاء فقط',
+      );
+  String get prayerDuasScopeSection => _p(
+        'Current Section',
+        'ഈ വിഭാഗം',
+        'هذا القسم',
+      );
+  String get prayerDuasScopeFullBooklet => _p(
+        'Full Booklet',
+        'പൂർണ്ണ ബുക്ക്‌ലെറ്റ്',
+        'الكتيب الكامل',
+      );
+  String get prayerDuasIncludeCommonOpt => _p(
+        'Include Repeated Opening & Closing',
+        'ആവർത്തിക്കുന്ന തുടക്കവും അവസാനവും ഉൾപ്പെടുത്തുക',
+        'تضمين المقدمة والخاتمة المتكررة',
+      );
+  String get prayerDuasIncludeMeaningOpt => _p(
+        'Include Meanings (EN / ML)',
+        'അർത്ഥവും ഉൾപ്പെടുത്തുക',
+        'تضمين المعاني',
+      );
+  String get prayerDuasDownloadPdf => _p(
+        'Download PDF',
+        'PDF ഡൗൺലോഡ്',
+        'تنزيل PDF',
+      );
+  String get prayerDuasSharePdf => _p(
+        'Share PDF',
+        'PDF ഷെയർ',
+        'مشاركة PDF',
+      );
+  String get prayerDuasShareText => _p(
+        'Share Text',
+        'ടെക്സ്റ്റ് ഷെയർ',
+        'مشاركة نص',
+      );
+  String get prayerDuasCopyText => _p(
+        'Copy Text',
+        'കോപ്പി ചെയ്യുക',
+        'نسخ النص',
+      );
+  String get prayerDuasCopiedNotice => _p(
+        'Copied to clipboard',
+        'ടെക്സ്റ്റ് കോപ്പി ചെയ്തു',
+        'تم النسخ',
+      );
+  String get prayerDuasPdfSavedNotice => _p(
+        'PDF saved',
+        'PDF സേവ് ചെയ്തു',
+        'تم حفظ ملف PDF',
+      );
+  String get prayerDuasPdfFailedNotice => _p(
+        'Could not generate PDF right now',
+        'ഇപ്പോൾ PDF നിർമ്മിക്കാനായില്ല',
+        'تعذر إنشاء ملف PDF الآن',
+      );
+  String get prayerDuasPreparingPdf => _p(
+        'Preparing PDF...',
+        'PDF തയ്യാറാക്കുന്നു...',
+        'جارٍ تجهيز ملف PDF...',
+      );
+  String get prayerDuasResetCount => _p('Reset', 'റീസെറ്റ്', 'إعادة');
+  String get prayerDuasTapToCount => _p(
+        'Tap to count',
+        'എണ്ണാൻ ടാപ്പ് ചെയ്യുക',
+        'اضغط للعدّ',
+      );
+  String get prayerDuasCompleted => _p('Done', 'പൂർത്തിയായി', 'مكتمل');
+  String get prayerDuasSharedBadge => _p(
+        'Shared in 5 Prayers',
+        '5 നേരത്തും പൊതുവായത്',
+        'مشترك في الصلوات الخمس',
+      );
+  String get prayerDuasBookletBadge => _p(
+        '5 Prayers Booklet',
+        '5 നേരം + നിസ്കാരം',
+        'كتيب ٥ صلوات',
+      );
 }
