@@ -29,7 +29,7 @@ void openAdhkarEntryDetail(
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => const PrayerDuasSectionReaderScreen(
-          section: PrayerDuaSection.generalDua,
+          section: PrayerDuaSection.commonBookends,
         ),
       ),
     );

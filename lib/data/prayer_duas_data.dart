@@ -1,5 +1,5 @@
 /// Offline structured booklet catalog for **Inside Salah**, **After Salah Adhkar**,
-/// **General / Common Dua**, and the **5 Daily Prayer Duas** (Subh, Dhuhr, Asr,
+/// **Common Opening & Closing**, and the **5 Daily Prayer Duas** (Subh, Dhuhr, Asr,
 /// Maghrib, Isha), transcribed faithfully from the traditional SKSSF Cyberwing
 /// prayer liturgy booklet.
 ///
@@ -11,7 +11,7 @@ library;
 enum PrayerDuaSection {
   insideSalah,
   afterSalah,
-  generalDua,
+  commonBookends,
   fivePrayers,
 }
 
@@ -136,7 +136,7 @@ class PrayerDuasCatalog {
   PrayerDuasCatalog._();
 
   static const String bookletTitleAr = 'الأَذْكَارُ وَالدُّعَاءُ بَعْدَ الصَّلَاةِ';
-  static const String bookletTitleEn = 'Prayers & Duas (Inside & After 5 Salah)';
+  static const String bookletTitleEn = '5 Prayers Booklet';
   static const String bookletTitleMl = 'നിസ്കാരത്തിലും ശേഷവുമുള്ള ദിക്റുകളും ദുആകളും';
 
   static String toPlainArabic(String text) {
@@ -375,45 +375,32 @@ class PrayerDuasCatalog {
   ];
 
   // ===========================================================================
-  // 3. GENERAL / COMMON DUA (പൊതുവായ ദുആ)
+  // 3. COMMON OPENING & CLOSING (പൊതുവായ തുടക്കവും അവസാനവും)
+  //    Nested inside 5 Daily Prayers — strictly 2 items (Opening & Closing).
   // ===========================================================================
 
-  static const List<PrayerDuaItem> generalDuaItems = [
+  static const List<PrayerDuaItem> commonBookendItems = [
     PrayerDuaItem(
       id: 'general_common_opening_ref',
-      section: PrayerDuaSection.generalDua,
+      section: PrayerDuaSection.commonBookends,
       titleEn: commonOpeningTitleEn,
       titleMl: commonOpeningTitleMl,
       titleAr: commonOpeningTitleAr,
       arabic: commonOpeningArabic,
       translationEn: commonOpeningEn,
       translationMl: commonOpeningMl,
-      reference: 'Shared Opening · Used in Subh, Dhuhr, Asr, Maghrib & Isha',
+      reference: 'Shared Opening · 5 Daily Prayers',
     ),
     PrayerDuaItem(
       id: 'general_common_closing_ref',
-      section: PrayerDuaSection.generalDua,
+      section: PrayerDuaSection.commonBookends,
       titleEn: commonClosingTitleEn,
       titleMl: commonClosingTitleMl,
       titleAr: commonClosingTitleAr,
       arabic: commonClosingArabic,
       translationEn: commonClosingEn,
       translationMl: commonClosingMl,
-      reference: 'Shared Closing · Used in Subh, Dhuhr, Asr, Maghrib & Isha',
-    ),
-    PrayerDuaItem(
-      id: 'dua_after_five_prayers_full',
-      section: PrayerDuaSection.generalDua,
-      titleEn: 'Complete General Dua After Every Fard Prayer',
-      titleMl: 'നിസ്കാര ശേഷമുള്ള പൂർണ്ണമായ പൊതുവായ ദുആ',
-      titleAr: 'الدُّعَاءُ الْعَامُّ بَعْدَ الصَّلَوَاتِ الْخَمْسِ',
-      arabic:
-          'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ۝ اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ ۝ اللَّهُمَّ اغْفِرْ لِي ذُنُوبِي وَخَطَايَايَ كُلَّهَا ۝ اللَّهُمَّ انْعِشْنِي وَاجْبُرْنِي وَاهْدِنِي لِصَالِحِ الْأَعْمَالِ وَالْأَخْلَاقِ ۝ إِنَّهُ لَا يَهْدِي لِصَالِحِهَا وَلَا يَصْرِفُ سَيِّئَهَا إِلَّا أَنْتَ تَوَفَّنِي مُسْلِمًا وَأَلْحِقْنِي بِالصَّالِحِينَ ۝ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ ۝ اللَّهُمَّ اغْفِرْ لِي وَلِوَالِدَيَّ رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا ۝ آمِينَ بِرَحْمَتِكَ يَا أَرْحَمَ الرَّاحِمِينَ ۝ وَصَلَّى اللَّهُ وَسَلَّمَ عَلَى خَيْرِ خَلْقِهِ سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ ۝ وَالْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ ۝',
-      translationEn:
-          'All praise is due to Allah, Lord of the worlds. O Allah, send blessings upon our master Muhammad and his family. O Allah, forgive all my sins and mistakes. O Allah, uplift me, mend my brokenness, and guide me to righteous deeds and noble character; none guides to what is righteous nor turns away what is evil except You. Cause me to die as a Muslim and join me with the righteous. Our Lord, grant us good in this world and the Hereafter, and protect us from the Fire. Forgive me and my parents and have mercy upon them as they raised me when I was small. Ameen, by Your mercy, O Most Merciful. May Allah send blessings and peace upon the best of His creation, our master Muhammad, his family and all his companions, and all praise is due to Allah, Lord of the worlds.',
-      translationMl:
-          'ലോകരക്ഷിതാവായ അല്ലാഹുവിനാണ് സർവ്വസ്തുതിയും. അല്ലാഹുവേ, മുഹമ്മദ് നബി(സ)ക്കും കുടുംബത്തിനും നീ സ്വലാത്ത് വർഷിക്കേണമേ. എന്റെ എല്ലാ പാപങ്ങളും തെറ്റുകളും നീ പൊറുത്തുതരേണമേ. എന്നെ ഉണർത്തുകയും കുറവുകൾ പരിഹരിക്കുകയും സൽകർമ്മങ്ങളിലേക്കും ഉത്തമ സ്വഭാവങ്ങളിലേക്കും എന്നെ നയിക്കുകയും ചെയ്യേണമേ. എന്നെ മുസ്‌ലിമായി മരിപ്പിക്കുകയും സജ്ജനങ്ങളോടൊപ്പം ചേർക്കുകയും ചെയ്യേണമേ. ഇഹത്തിലും പരത്തിലും ഞങ്ങൾക്ക് നന്മ നൽകുകയും നരകത്തിൽ നിന്ന് കാക്കുകയും ചെയ്യേണമേ. എനിക്കും എന്റെ മാതാപിതാക്കൾക്കും പൊറുത്തുതരികയും ചെറുപ്പത്തിൽ അവർ എന്നെ വളർത്തിയത് പോലെ അവർക്ക് കരുണ ചെയ്യുകയും ചെയ്യേണമേ. ആമീൻ, കരുണ ചെയ്യുന്നവരിൽ ഏറ്റവും വലിയവനേ. ലോകരക്ഷിതാവായ അല്ലാഹുവിനാണ് സർവ്വസ്തുതിയും.',
-      reference: 'After Five Daily Prayers · Traditional Shafi\'i Litany',
+      reference: 'Shared Closing · 5 Daily Prayers',
     ),
   ];
 
@@ -517,17 +504,23 @@ class PrayerDuasCatalog {
         return insideSalahItems;
       case PrayerDuaSection.afterSalah:
         return afterSalahItems;
-      case PrayerDuaSection.generalDua:
-        return generalDuaItems;
+      case PrayerDuaSection.commonBookends:
+        return commonBookendItems;
       case PrayerDuaSection.fivePrayers:
         return fiveDailyPrayerItems;
     }
   }
 
+  /// Common Opening & Closing (once) + all 5 specific daily prayers.
+  static List<PrayerDuaItem> get fiveDailyWithCommonItems => [
+        ...commonBookendItems,
+        ...fiveDailyPrayerItems,
+      ];
+
   static List<PrayerDuaItem> get allItems => [
         ...insideSalahItems,
         ...afterSalahItems,
-        ...generalDuaItems,
+        ...commonBookendItems,
         ...fiveDailyPrayerItems,
       ];
 
@@ -541,14 +534,14 @@ class PrayerDuasCatalog {
         if (lang == 'ml') return 'നിസ്കാര ശേഷം';
         if (lang == 'ar') return 'أذكار بعد الصلاة';
         return 'After Salah';
-      case PrayerDuaSection.generalDua:
-        if (lang == 'ml') return 'പൊതുവായ ദുആ';
-        if (lang == 'ar') return 'الدعاء العام';
-        return 'General Dua';
+      case PrayerDuaSection.commonBookends:
+        if (lang == 'ml') return 'പൊതുവായ തുടക്കവും അവസാനവും';
+        if (lang == 'ar') return 'المقدمة والخاتمة المشتركة';
+        return 'Common Opening & Closing';
       case PrayerDuaSection.fivePrayers:
-        if (lang == 'ml') return '5 നേരത്തെ ദുആ';
+        if (lang == 'ml') return '5 നേരത്തെ ദുആകൾ';
         if (lang == 'ar') return 'أدعية الصلوات الخمس';
-        return '5 Prayers';
+        return '5 Daily Prayers';
     }
   }
 
@@ -558,8 +551,8 @@ class PrayerDuasCatalog {
         return 'أَدْعِيَةُ دَاخِلِ الصَّلَاةِ';
       case PrayerDuaSection.afterSalah:
         return 'الأَذْكَارُ بَعْدَ الصَّلَاةِ';
-      case PrayerDuaSection.generalDua:
-        return 'الدُّعَاءُ الْعَامُّ';
+      case PrayerDuaSection.commonBookends:
+        return 'الْمُقَدِّمَةُ وَالْخَاتِمَةُ الْمُشْتَرَكَةُ';
       case PrayerDuaSection.fivePrayers:
         return 'أَدْعِيَةُ الصَّلَوَاتِ الْخَمْسِ';
     }

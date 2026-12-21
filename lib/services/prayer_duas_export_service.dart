@@ -8,7 +8,7 @@ import '../widgets/ornate_marker_widgets.dart';
 import 'export_service.dart';
 
 /// High-DPI 9:16 mobile portrait PDF booklet & plain-text exporter for
-/// Inside Salah, After Salah Adhkar, General Dua, and the 5 Daily Prayer Duas.
+/// Inside Salah, After Salah Adhkar, Common Opening & Closing, and the 5 Daily Prayer Duas.
 ///
 /// Renders via Flutter's Skia text shaper using bundled `Amiri`,
 /// `NotoSansMalayalam`, and `PlusJakartaSans` fonts with amber-gold manuscript
@@ -95,19 +95,20 @@ class PrayerDuasExportService {
 
       builder.addDivider(gapAfter: 10);
 
-      // Optional single shared reference header when exporting multiple
-      // 5-prayer duas with repeated blocks omitted.
+      final hasCommonIncluded =
+          items.any((e) => e.section == PrayerDuaSection.commonBookends);
       final hasMultipleFivePrayer = items
               .where((e) => e.section == PrayerDuaSection.fivePrayers)
               .length >
           1;
       if (!includeRepeatedCommon &&
           showCommonReferenceOnceWhenOmitted &&
-          hasMultipleFivePrayer) {
+          hasMultipleFivePrayer &&
+          !hasCommonIncluded) {
         builder.addInfoNote(
           isMl
-              ? 'കുറിപ്പ്: ആവർത്തിക്കുന്ന പൊതുവായ തുടക്കവും അവസാനവും ഓരോ നേരത്തിലും ചുരുക്കിയിരിക്കുന്നു. പൂർണ്ണ രൂപം "പൊതുവായ ദുആ" വിഭാഗത്തിൽ കാണാം.'
-              : 'Note: Repeated common opening & closing blocks are omitted inside each daily prayer. See the "General Dua" section for the shared wording.',
+              ? 'കുറിപ്പ്: പൊതുവായ തുടക്കവും അവസാനവും "പൊതുവായ തുടക്കവും അവസാനവും" എന്ന ഭാഗത്ത് ഒരുമിച്ച് നൽകിയിരിക്കുന്നു.'
+              : 'Note: Shared Opening & Closing are placed once under "Common Opening & Closing".',
           isMl: isMl,
           gapAfter: 10,
         );
@@ -142,36 +143,19 @@ class PrayerDuasExportService {
           '$itemTitle$countSuffix',
           TextStyle(
             fontFamily: lang == 'ar'
-                ? 'Amiri'
+                ? 'AmiriQuran'
                 : (isMl ? 'NotoSansMalayalam' : 'PlusJakartaSans'),
+            fontFamilyFallback:
+                lang == 'ar' ? const ['Amiri', 'NotoSansArabic'] : null,
             fontSize: lang == 'ar' ? 16.5 : 11.8,
             fontWeight: FontWeight.w700,
             color: _headingCrimson,
             height: 1.35,
           ),
           textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-          gapAfter: 4,
+          gapAfter: 6,
           reserveBelow: 48,
         );
-
-        // If 5-prayer item omits repeated opening/closing, show a subtle rubric tag
-        if (!includeRepeatedCommon && item.supportsSharedParts) {
-          builder.addCentered(
-            isMl
-                ? '(പൊതുവായ തുടക്കവും അവസാനവും ഒഴിവാക്കി)'
-                : '(Unique prayer portion — common opening & closing omitted)',
-            TextStyle(
-              fontFamily: isMl ? 'NotoSansMalayalam' : 'PlusJakartaSans',
-              fontSize: 8.6,
-              fontWeight: FontWeight.w600,
-              color: _mutedInk,
-              height: 1.25,
-            ),
-            textDirection: TextDirection.ltr,
-            gapAfter: 4,
-            reserveBelow: 36,
-          );
-        }
 
         // Main vocalized Arabic body
         final arabicStyle = TextStyle(

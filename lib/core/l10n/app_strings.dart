@@ -1736,9 +1736,9 @@ class AppStrings {
         'الصلوات الخمس',
       );
   String get prayerDuasSubtitle => _p(
-        'Inside Salah, After Salah, General & 5 Prayers',
-        'നിസ്കാരത്തിൽ, ശേഷം, പൊതുവായതും 5 നേരത്തെയും',
-        'داخل الصلاة وبعدها والدعاء العام والصلوات الخمس',
+        'Inside Salah, After Salah & 5 Daily Prayers',
+        'നിസ്കാരത്തിൽ, ശേഷം & 5 നേരത്തെ ദുആകൾ',
+        'داخل الصلاة وبعدها والصلوات الخمس',
       );
   String get prayerDuasAllLabel => _p('All', 'എല്ലാം', 'الكل');
   String get prayerDuasShowRepeatedCommon => _p(
@@ -1854,19 +1854,24 @@ class AppStrings {
         'مشترك في الصلوات الخمس',
       );
   String get prayerDuasBookletBadge => _p(
-        '4 Sections • Booklet',
-        '4 വിഭാഗങ്ങൾ',
-        '٤ أقسام',
+        '3 Sections • Booklet',
+        '3 വിഭാഗങ്ങൾ',
+        '٣ أقسام',
       );
   String get prayerDuasFiveListTitle => _p(
         '5 Daily Prayers',
         '5 നേരത്തെ ദുആകൾ',
         'أدعية الصلوات الخمس',
       );
-  String get prayerDuasViewAllFive => _p(
-        'View All 5 Prayers',
-        '5 നേരങ്ങളും ഒരുമിച്ച് കാണുക',
-        'عرض الصلوات الخمس معاً',
+  String get prayerDuasCommonPairTitle => _p(
+        'Common Opening & Closing',
+        'പൊതുവായ തുടക്കവും അവസാനവും',
+        'المقدمة والخاتمة المشتركة',
+      );
+  String get prayerDuasCommonPairSubtitle => _p(
+        'Opening & Closing (2 Parts)',
+        'തുടക്കവും അവസാനവും (2 ഭാഗങ്ങൾ)',
+        'المقدمة والخاتمة (جزآن)',
       );
   String get prayerDuasCountableHint => _p(
         'Countable Adhkar',
@@ -1874,18 +1879,8 @@ class AppStrings {
         'أذكار معدودة',
       );
   String get prayerDuasSharedSubtitle => _p(
-        'Subh • Dhuhr • Asr • Maghrib • Isha',
-        'സുബ്ഹ് • ളുഹ്ർ • അസ്വർ • മഗ്‌രിബ് • ഇശാഅ്',
-        'الصبح • الظهر • العصر • المغرب • العشاء',
-      );
-  String get prayerDuasSingleScopeLabel => _p(
-        'This Prayer',
-        'ഈ പ്രാർത്ഥന മാത്രം',
-        'هذا الدعاء فقط',
-      );
-  String get prayerDuasAllFiveScopeLabel => _p(
-        'All 5 Prayers',
-        '5 നേരത്തെ ദുആകൾ',
-        'الصلوات الخمس',
+        'Common • Subh • Dhuhr • Asr • Maghrib • Isha',
+        'തുടക്കം/അവസാനം • 5 നേരങ്ങൾ',
+        'المشترك • الصبح • الظهر • العصر • المغرب • العشاء',
       );
 }
