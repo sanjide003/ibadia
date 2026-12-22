@@ -13,7 +13,6 @@ import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
-import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 enum _VideoAspectMode { fit, fill, stretch, r16x9, r4x3 }
@@ -362,7 +361,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   }
 
   void _cycleAspect() {
-    final values = _VideoAspectMode.values;
+    const values = _VideoAspectMode.values;
     setState(() {
       _aspectMode = values[(_aspectMode.index + 1) % values.length];
     });
@@ -696,7 +695,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                       fileName:
                                           'frame_${DateTime.now().millisecondsSinceEpoch}.png',
                                     );
-                                    if (mounted) {
+                                    if (context.mounted) {
                                       showTopForegroundNotice(
                                         context,
                                         message: res.saved

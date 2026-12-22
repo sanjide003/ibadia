@@ -349,6 +349,8 @@ class _ExcelEditorScreenState extends ConsumerState<ExcelEditorScreen> {
 
   Future<void> _save(AppStrings t) async {
     if (_saving || _isLegacy) return;
+    final mode = await showSaveOriginalOrDuplicateDialog(context, strings: t);
+    if (mode == SaveTargetMode.cancel || !mounted) return;
     setState(() => _saving = true);
     try {
       final ext = widget.item.effectiveExtension;
@@ -366,12 +368,10 @@ class _ExcelEditorScreenState extends ConsumerState<ExcelEditorScreen> {
         strings: t,
         item: widget.item,
         bytes: outBytes,
+        mode: mode,
         suggestedFileName: widget.item.name,
-        mimeType: isXlsx
-            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            : 'text/csv',
       );
-      if (res != null && res.saved && mounted) {
+      if (res.saved && mounted) {
         setState(() => _dirty = false);
       }
     } finally {
@@ -465,7 +465,7 @@ class _ExcelEditorScreenState extends ConsumerState<ExcelEditorScreen> {
                     sheetName: _activeSheet.name,
                     rows: evaluated,
                   );
-                  if (mounted) {
+                  if (context.mounted) {
                     showTopForegroundNotice(
                       context,
                       message: ok
@@ -1034,7 +1034,7 @@ class _WordTextEditorScreenState extends ConsumerState<WordTextEditorScreen> {
       _originalBytes = bytes;
       final ext = widget.item.effectiveExtension;
       if (ext == 'docx') {
-        text = OfficeZipCodec.parseDocxText(bytes);
+        text = OfficeZipCodec.readDocxText(bytes);
       } else {
         text = utf8.decode(bytes, allowMalformed: true);
       }
@@ -1046,27 +1046,24 @@ class _WordTextEditorScreenState extends ConsumerState<WordTextEditorScreen> {
 
   Future<void> _save(AppStrings t) async {
     if (_saving || _isLegacy) return;
+    final mode = await showSaveOriginalOrDuplicateDialog(context, strings: t);
+    if (mode == SaveTargetMode.cancel || !mounted) return;
     setState(() => _saving = true);
     try {
       final ext = widget.item.effectiveExtension;
-      final isDocx = ext == 'docx';
+      final isDocx = ext == 'docx' && _originalBytes != null;
       final Uint8List outBytes = isDocx
-          ? OfficeZipCodec.encodeDocx(
-              originalBytes: _originalBytes,
-              text: _ctrl.text,
-            )
+          ? OfficeZipCodec.writeDocxText(_originalBytes!, _ctrl.text)
           : Uint8List.fromList(utf8.encode(_ctrl.text));
       final res = await saveEditedMediaBytes(
         context,
         strings: t,
         item: widget.item,
         bytes: outBytes,
+        mode: mode,
         suggestedFileName: widget.item.name,
-        mimeType: isDocx
-            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-            : widget.item.mimeType,
       );
-      if (res != null && res.saved && mounted) {
+      if (res.saved && mounted) {
         setState(() => _dirty = false);
       }
     } finally {
@@ -1157,7 +1154,7 @@ class _WordTextEditorScreenState extends ConsumerState<WordTextEditorScreen> {
                     title: widget.item.name,
                     body: _ctrl.text,
                   );
-                  if (mounted) {
+                  if (context.mounted) {
                     showTopForegroundNotice(
                       context,
                       message: ok
@@ -1604,7 +1601,7 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
     if (!mounted) return;
     if (bytes != null && bytes.isNotEmpty) {
       _originalBytes = bytes;
-      _slides = OfficeZipCodec.parsePptx(bytes);
+      _slides = OfficeZipCodec.readPptxSlides(bytes);
     }
     if (_slides.isEmpty) {
       _slides = [
@@ -1698,13 +1695,12 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
 
   Future<void> _save(AppStrings t) async {
     if (_saving || _isLegacy) return;
+    final mode = await showSaveOriginalOrDuplicateDialog(context, strings: t);
+    if (mode == SaveTargetMode.cancel || !mounted) return;
     setState(() => _saving = true);
     try {
       final bytes = _originalBytes != null
-          ? OfficeZipCodec.encodePptx(
-              originalBytes: _originalBytes!,
-              slides: _slides,
-            )
+          ? OfficeZipCodec.writePptxSlides(_originalBytes!, _slides)
           : Uint8List.fromList(
               utf8.encode(
                 _slides.map((s) => '# ${s.title}\n${s.body}').join('\n\n---\n\n'),
@@ -1715,10 +1711,10 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
         strings: t,
         item: widget.item,
         bytes: bytes,
+        mode: mode,
         suggestedFileName: widget.item.name,
-        mimeType: widget.item.mimeType,
       );
-      if (res != null && res.saved && mounted) {
+      if (res.saved && mounted) {
         setState(() => _dirty = false);
       }
     } finally {
@@ -1911,7 +1907,7 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
                     themeHex: theme.bg.toARGB32(),
                     accentHex: theme.accent.toARGB32(),
                   );
-                  if (mounted) {
+                  if (context.mounted) {
                     showTopForegroundNotice(
                       context,
                       message: ok

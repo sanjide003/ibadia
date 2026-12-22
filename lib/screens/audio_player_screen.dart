@@ -355,7 +355,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen>
               if (act == 'folder') {
                 final m =
                     await MediaLibraryService.instance.getMeta(_currentItem.stableKey);
-                if (!mounted) return;
+                if (!context.mounted) return;
                 await showAssignMediaFoldersDialog(
                   context,
                   strings: t,
@@ -370,7 +370,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen>
                   contentUri: _currentItem.contentUri,
                   mimeType: _currentItem.mimeType,
                 );
-                if (!ok && mounted) {
+                if (!ok && context.mounted) {
                   showTopForegroundNotice(
                     context,
                     message: t.mediaOpenError,
