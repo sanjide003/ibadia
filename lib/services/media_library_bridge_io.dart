@@ -1,0 +1,170 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+
+import 'media_library_bridge.dart';
+import 'media_library_models.dart';
+
+const MethodChannel _channel = MethodChannel('com.ibadia/media_library');
+ExternalMediaHandler? _externalHandler;
+bool _handlerWired = false;
+
+bool isNativeAutoScanSupportedImpl() => Platform.isAndroid;
+
+void _ensureChannelHandler() {
+  if (_handlerWired || !Platform.isAndroid) return;
+  _handlerWired = true;
+  _channel.setMethodCallHandler((call) async {
+    if (call.method == 'onExternalFileOpened') {
+      final args = call.arguments;
+      if (args is Map && _externalHandler != null) {
+        _externalHandler!(MediaLibraryItem.fromPlatformMap(args));
+      }
+    }
+  });
+}
+
+void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {
+  _externalHandler = handler;
+  _ensureChannelHandler();
+}
+
+Future<MediaLibraryItem?> consumeInitialExternalFileImpl() async {
+  if (!Platform.isAndroid) return null;
+  _ensureChannelHandler();
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('getInitialExternalFile');
+    if (raw is Map) {
+      return MediaLibraryItem.fromPlatformMap(raw);
+    }
+  } catch (_) {}
+  return null;
+}
+
+Future<StoragePermissionInfo> getStoragePermissionStatusImpl() async {
+  if (!Platform.isAndroid) return StoragePermissionInfo.unsupported;
+  try {
+    final raw =
+        await _channel.invokeMethod<dynamic>('getStoragePermissionStatus');
+    if (raw is Map) {
+      return StoragePermissionInfo(
+        granted: (raw['granted'] as bool?) ?? false,
+        needsAllFilesAccess: (raw['needsAllFilesAccess'] as bool?) ?? false,
+        sdkInt: ((raw['sdkInt'] as num?) ?? 0).toInt(),
+      );
+    }
+  } catch (_) {}
+  return StoragePermissionInfo.unsupported;
+}
+
+Future<bool> requestAllFilesAccessImpl() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('requestAllFilesAccess');
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<List<MediaLibraryItem>> scanAllDeviceMediaImpl() async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('scanAllDeviceMedia');
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map(MediaLibraryItem.fromPlatformMap)
+          .toList();
+    }
+  } catch (_) {}
+  return const [];
+}
+
+Future<PdfDocHandle> openPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  Uint8List? webBytes,
+}) async {
+  if (!Platform.isAndroid) {
+    throw UnsupportedError('Native PDF rendering is available on Android/Web.');
+  }
+  final raw = await _channel.invokeMethod<dynamic>('openPdfDocument', {
+    'filePath': filePath,
+    'contentUri': contentUri,
+  });
+  if (raw is! Map) {
+    throw StateError('Invalid response opening PDF');
+  }
+  return PdfDocHandle(
+    docId: (raw['docId'] as String?) ?? '',
+    pageCount: ((raw['pageCount'] as num?) ?? 0).toInt(),
+    firstPageWidth: ((raw['firstPageWidth'] as num?) ?? 595).toDouble(),
+    firstPageHeight: ((raw['firstPageHeight'] as num?) ?? 842).toDouble(),
+  );
+}
+
+Future<PdfPageSize> getPdfPageSizeImpl(String docId, int pageIndex) async {
+  final raw = await _channel.invokeMethod<dynamic>('getPdfPageSize', {
+    'docId': docId,
+    'pageIndex': pageIndex,
+  });
+  if (raw is Map) {
+    return PdfPageSize(
+      width: ((raw['width'] as num?) ?? 595).toDouble(),
+      height: ((raw['height'] as num?) ?? 842).toDouble(),
+    );
+  }
+  return const PdfPageSize(width: 595, height: 842);
+}
+
+Future<Uint8List?> renderPdfPagePngImpl(
+  String docId,
+  int pageIndex, {
+  int widthPx = 1080,
+}) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    final bytes = await _channel.invokeMethod<Uint8List>('renderPdfPage', {
+      'docId': docId,
+      'pageIndex': pageIndex,
+      'widthPx': widthPx,
+    });
+    return bytes;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> closePdfDocumentImpl(String docId) async {
+  if (!Platform.isAndroid || docId.isEmpty) return;
+  try {
+    await _channel.invokeMethod<bool>('closePdfDocument', {'docId': docId});
+  } catch (_) {}
+}
+
+Future<Uint8List?> getVideoThumbnailImpl(MediaLibraryItem item) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>('getVideoThumbnail', {
+      'filePath': item.path,
+      'contentUri': item.contentUri,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+String? createWebVideoObjectUrlImpl(Uint8List bytes, String mimeType) => null;
+
+void revokeWebVideoObjectUrlImpl(String? url) {}
+
+bool localFileExistsImpl(String path) {
+  if (path.isEmpty) return false;
+  try {
+    return File(path).existsSync();
+  } catch (_) {
+    return false;
+  }
+}

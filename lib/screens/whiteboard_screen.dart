@@ -15,12 +15,14 @@ import '../providers/tv_annotation_provider.dart';
 import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
+import '../services/local_bytes_store.dart';
 import '../services/unified_card_export.dart';
 import '../services/whiteboard_intelligence.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import '../widgets/whiteboard_harakat_keypad.dart';
+import '../widgets/whiteboard_image_editor.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
 
@@ -176,6 +178,7 @@ class _LastConversionTarget {
 class _BoardSnapshot {
   final List<_BoardStroke> strokes;
   final List<_NotebookLine> lines;
+  final List<WhiteboardImageItem> images;
   final int appendLineIndex;
   final List<_PendingStroke> pendingHandwriting;
   final int cursorClusterIndex;
@@ -183,6 +186,7 @@ class _BoardSnapshot {
   const _BoardSnapshot({
     required this.strokes,
     required this.lines,
+    this.images = const [],
     required this.appendLineIndex,
     this.pendingHandwriting = const [],
     this.cursorClusterIndex = 0,
@@ -270,6 +274,10 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   List<_BoardStroke> _strokes = const [];
   _BoardStroke? _activeStroke;
 
+  List<WhiteboardImageItem> _images = const [];
+  String? _selectedImageId;
+  bool _imageEditMode = false;
+
   List<_PendingStroke> _pendingHandwriting = const [];
   _PendingStroke? _activePendingStroke;
   bool _isRecognizing = false;
@@ -350,6 +358,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   bool get _hasAnyContent =>
       _strokes.isNotEmpty ||
       _lines.isNotEmpty ||
+      _images.isNotEmpty ||
       _pendingHandwriting.isNotEmpty ||
       _activeStroke != null ||
       _activePendingStroke != null;
@@ -370,6 +379,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
             (l) => l.copyWith(spans: List<_NotebookSpan>.from(l.spans)),
           )
           .toList(),
+      images: List<WhiteboardImageItem>.from(_images),
       appendLineIndex: _appendLineIndex,
       pendingHandwriting: List<_PendingStroke>.from(_pendingHandwriting),
       cursorClusterIndex: _cursorClusterIndex,
@@ -390,6 +400,14 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     _bumpState(() {
       _strokes = snap.strokes;
       _lines = snap.lines;
+      _images = snap.images;
+      if (_selectedImageId != null &&
+          !_images.any((im) => im.id == _selectedImageId)) {
+        _selectedImageId = null;
+      }
+      if (_images.isEmpty) {
+        _imageEditMode = false;
+      }
       _appendLineIndex = _lines.isEmpty
           ? 0
           : snap.appendLineIndex.clamp(0, _lines.length - 1);
@@ -450,6 +468,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     _bumpState(() {
       _strokes = const [];
       _lines = const [];
+      _images = const [];
+      _selectedImageId = null;
+      _imageEditMode = false;
       _appendLineIndex = 0;
       _selectedLineIndex = null;
       _cursorClusterIndex = 0;
@@ -503,6 +524,210 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           ),
         )
         .toList();
+  }
+
+  Future<List<SavedWhiteboardImage>> _serializeImagesForStorage() async {
+    final out = <SavedWhiteboardImage>[];
+    for (final im in _images) {
+      String ref = im.sourceRef;
+      if (ref.isEmpty) {
+        ref = await persistWhiteboardImageBytes(
+          id: im.id,
+          bytes: im.rawBytes,
+          extension: im.extension,
+        );
+      }
+      out.add(
+        SavedWhiteboardImage(
+          id: im.id,
+          sourceRef: ref,
+          x: im.x,
+          y: im.y,
+          width: im.width,
+          height: im.height,
+          cropLeft: im.cropLeft,
+          cropTop: im.cropTop,
+          cropRight: im.cropRight,
+          cropBottom: im.cropBottom,
+        ),
+      );
+    }
+    return out;
+  }
+
+  WhiteboardImageItem? get _selectedImage {
+    final id = _selectedImageId;
+    if (id == null) return null;
+    for (final im in _images) {
+      if (im.id == id) return im;
+    }
+    return null;
+  }
+
+  Future<void> _pickAndAddImage(AppStrings t) async {
+    final picked = await showWhiteboardImageSourceSheet(
+      context,
+      strings: t,
+    );
+    if (picked == null || !mounted) return;
+    final ui.Image? decoded = await decodeUiImageBytes(picked.bytes);
+    if (!mounted) return;
+    if (decoded == null) {
+      showTopForegroundNotice(
+        context,
+        message: t.whiteboardImageLoadError,
+        textDirection: t.textDirection,
+        icon: Icons.broken_image_rounded,
+      );
+      return;
+    }
+
+    final double maxInitW =
+        math.min(360.0, math.max(180.0, _viewportSize.width * 0.68));
+    final double natAspect =
+        decoded.width / math.max(1.0, decoded.height.toDouble());
+    final double initW = maxInitW;
+    final double initH = (initW / math.max(0.15, natAspect)).clamp(80.0, 480.0);
+
+    final result = await showWhiteboardImageEditorDialog(
+      context,
+      strings: t,
+      image: decoded,
+      initialWidth: initW,
+      initialHeight: initH,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+
+    final double scrollY =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    final double placeX = math.max(
+      12.0,
+      (_viewportSize.width - result.width) / 2,
+    );
+    final double placeY = math.max(
+      16.0,
+      scrollY + math.max(24.0, (_viewportSize.height - result.height) / 3),
+    );
+    final String id = 'wbi_${DateTime.now().millisecondsSinceEpoch}_${_images.length + 1}';
+    final String ref = await persistWhiteboardImageBytes(
+      id: id,
+      bytes: picked.bytes,
+      extension: picked.extension,
+    );
+    if (!mounted) return;
+    final item = WhiteboardImageItem(
+      id: id,
+      sourceRef: ref,
+      uiImage: decoded,
+      rawBytes: picked.bytes,
+      extension: picked.extension,
+      x: placeX,
+      y: placeY,
+      width: result.width,
+      height: result.height,
+      cropLeft: result.cropLeft,
+      cropTop: result.cropTop,
+      cropRight: result.cropRight,
+      cropBottom: result.cropBottom,
+    );
+
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = [..._images, item];
+      _selectedImageId = item.id;
+      _imageEditMode = true;
+      _selectedLineIndex = null;
+    });
+  }
+
+  Future<void> _editSelectedImage(AppStrings t) async {
+    final current = _selectedImage;
+    if (current == null) return;
+    final result = await showWhiteboardImageEditorDialog(
+      context,
+      strings: t,
+      image: current.uiImage,
+      initialWidth: current.width,
+      initialHeight: current.height,
+      initialCropLeft: current.cropLeft,
+      initialCropTop: current.cropTop,
+      initialCropRight: current.cropRight,
+      initialCropBottom: current.cropBottom,
+    );
+    if (!mounted || result == null) return;
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = _images
+          .map(
+            (im) => im.id == current.id
+                ? im.copyWith(
+                    width: result.width,
+                    height: result.height,
+                    cropLeft: result.cropLeft,
+                    cropTop: result.cropTop,
+                    cropRight: result.cropRight,
+                    cropBottom: result.cropBottom,
+                  )
+                : im,
+          )
+          .toList();
+    });
+  }
+
+  void _duplicateSelectedImage() {
+    final current = _selectedImage;
+    if (current == null) return;
+    final id = 'wbi_${DateTime.now().millisecondsSinceEpoch}_${_images.length + 1}';
+    final copy = current.copyWith(
+      id: id,
+      sourceRef: '',
+      x: current.x + 24.0,
+      y: current.y + 24.0,
+    );
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = [..._images, copy];
+      _selectedImageId = id;
+    });
+  }
+
+  void _deleteSelectedImage() {
+    final id = _selectedImageId;
+    if (id == null) return;
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = _images.where((im) => im.id != id).toList();
+      _selectedImageId = null;
+      if (_images.isEmpty) {
+        _imageEditMode = false;
+      }
+    });
+  }
+
+  void _toggleImageEditMode(AppStrings t) {
+    if (_images.isEmpty) {
+      unawaited(_pickAndAddImage(t));
+      return;
+    }
+    _bumpState(() {
+      _imageEditMode = !_imageEditMode;
+      if (_imageEditMode) {
+        _selectedLineIndex = null;
+        _selectedImageId ??= _images.last.id;
+      } else {
+        _selectedImageId = null;
+      }
+    });
+    if (_imageEditMode && mounted) {
+      showTopForegroundNotice(
+        context,
+        message: t.whiteboardSelectImageHint,
+        textDirection: t.textDirection,
+        icon: Icons.open_with_rounded,
+      );
+    }
   }
 
   _NotebookListKind _parseListKind(String raw) {
@@ -568,6 +793,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           : _lightBoardColors.first;
       _lines = hydratedLines;
       _strokes = hydratedStrokes;
+      _images = const [];
+      _selectedImageId = null;
+      _imageEditMode = false;
       _appendLineIndex =
           hydratedLines.isEmpty ? 0 : hydratedLines.length - 1;
       _selectedLineIndex = null;
@@ -586,12 +814,49 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       _showGallery = false;
     });
 
+    if (note.images.isNotEmpty) {
+      unawaited(_hydrateSavedImages(note.id, note.images));
+    }
+
     showTopForegroundNotice(
       context,
       message: '${t.whiteboardLoadedSuccess}: ${note.title}',
       textDirection: t.textDirection,
       icon: Icons.folder_open_rounded,
     );
+  }
+
+  Future<void> _hydrateSavedImages(
+    String noteId,
+    List<SavedWhiteboardImage> savedImages,
+  ) async {
+    final loaded = <WhiteboardImageItem>[];
+    for (final sim in savedImages) {
+      final bytes = await loadWhiteboardImageBytes(sim.sourceRef);
+      if (bytes == null || bytes.isEmpty) continue;
+      final uiImg = await decodeUiImageBytes(bytes);
+      if (uiImg == null) continue;
+      loaded.add(
+        WhiteboardImageItem(
+          id: sim.id,
+          sourceRef: sim.sourceRef,
+          uiImage: uiImg,
+          rawBytes: bytes,
+          x: sim.x,
+          y: sim.y,
+          width: sim.width,
+          height: sim.height,
+          cropLeft: sim.cropLeft,
+          cropTop: sim.cropTop,
+          cropRight: sim.cropRight,
+          cropBottom: sim.cropBottom,
+        ),
+      );
+    }
+    if (!mounted || _currentSavedNoteId != noteId || loaded.isEmpty) return;
+    _bumpState(() {
+      _images = loaded;
+    });
   }
 
   Future<void> _openSaveNoteDialog(AppStrings t) async {
@@ -649,6 +914,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
     final serializedLines = _serializeLinesForStorage();
     final serializedStrokes = _serializeStrokesForStorage();
+    final serializedImages = await _serializeImagesForStorage();
 
     if (action == 'update' && _currentSavedNoteId != null) {
       final updated = await WhiteboardStorageService.updateNote(
@@ -659,6 +925,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         showGrid: _showGrid,
         lines: serializedLines,
         strokes: serializedStrokes,
+        images: serializedImages,
       );
       if (!mounted) return;
       _bumpState(() {
@@ -684,6 +951,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         showGrid: _showGrid,
         lines: serializedLines,
         strokes: serializedStrokes,
+        images: serializedImages,
       );
       if (!mounted) return;
       _bumpState(() {
@@ -725,6 +993,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     _bumpState(() {
       _lines = const [];
       _strokes = const [];
+      _images = const [];
+      _selectedImageId = null;
+      _imageEditMode = false;
       _pendingHandwriting = const [];
       _activeStroke = null;
       _activePendingStroke = null;
@@ -3066,9 +3337,18 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     return maxY;
   }
 
+  double _maxImageY() {
+    double maxY = 0.0;
+    for (final im in _images) {
+      final bottom = im.y + im.height;
+      if (bottom > maxY) maxY = bottom;
+    }
+    return maxY;
+  }
+
   double _computeSheetHeight(double textHeight) {
     final double minViewH = math.max(420.0, _viewportSize.height);
-    final double strokeH = _maxStrokeY();
+    final double strokeH = math.max(_maxStrokeY(), _maxImageY());
     final double contentH = math.max(textHeight + 160.0, strokeH + 220.0);
     return math.max(minViewH, contentH) + _extraBottomSpace;
   }
@@ -3093,7 +3373,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     final layouts = _measureLineLayouts(boardWidth);
     final double textBottomY =
         layouts.isEmpty ? 0.0 : layouts.last.y + layouts.last.height + 10.0;
-    final double strokeBottomY = _maxStrokeY();
+    final double strokeBottomY = math.max(_maxStrokeY(), _maxImageY());
     final double contentBottom = math.max(textBottomY, strokeBottomY);
     final double bodyHeight = math.max(
       (contentBottom > 0 ? contentBottom : 340.0) * boardToCardScale + 24.0,
@@ -3136,6 +3416,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     );
     canvas.translate(padX, UnifiedCardExport.topContentPad);
     canvas.scale(boardToCardScale, boardToCardScale);
+
+    // Placed images render BENEATH text lines and ink strokes.
+    for (final im in _images) {
+      drawWhiteboardImageItem(canvas, im);
+    }
 
     for (final layout in layouts) {
       final line = _lines[layout.index];
@@ -3830,6 +4115,22 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
               onTap: () => unawaited(_openSaveNoteDialog(t)),
             ),
             const SizedBox(width: 4),
+            _HeaderIconBtn(
+              icon: Icons.add_rounded,
+              tooltip: t.whiteboardAddImageLabel,
+              enabled: true,
+              onTap: () => unawaited(_pickAndAddImage(t)),
+            ),
+            if (_images.isNotEmpty) ...[
+              const SizedBox(width: 4),
+              _HeaderActionChip(
+                icon: Icons.photo_size_select_large_rounded,
+                label: t.whiteboardSelectImageMode,
+                selected: _imageEditMode,
+                onTap: () => _toggleImageEditMode(t),
+              ),
+            ],
+            const SizedBox(width: 4),
             _buildPngPopupButton(t),
             const SizedBox(width: 5),
             _HeaderActionChip(
@@ -3892,6 +4193,24 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                   accent: cs.primary,
                   onTap: () => unawaited(_openSaveNoteDialog(t)),
                 ),
+                const SizedBox(width: 4),
+                _MobileBarIconChip(
+                  icon: Icons.add_rounded,
+                  tooltip: t.whiteboardAddImageLabel,
+                  selected: false,
+                  accent: cs.primary,
+                  onTap: () => unawaited(_pickAndAddImage(t)),
+                ),
+                if (_images.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  _MobileBarChip(
+                    icon: Icons.photo_size_select_large_rounded,
+                    label: t.whiteboardSelectImageMode,
+                    selected: _imageEditMode,
+                    accent: cs.primary,
+                    onTap: () => _toggleImageEditMode(t),
+                  ),
+                ],
                 Container(
                   width: 1,
                   height: 20,
@@ -4543,6 +4862,22 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                                       ),
                                     ),
 
+                                  // Placed Images Layer (non-blocking during drawing so ink draws ON TOP at 0ms)
+                                  if (_images.isNotEmpty)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: CustomPaint(
+                                          painter: WhiteboardImagesPainter(
+                                            images: _images,
+                                          ),
+                                          size: Size(
+                                            _viewportSize.width,
+                                            sheetHeight,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
                                   // Rendered Notebook Text Lines (non-blocking so strokes over text flow 0ms)
                                   Positioned(
                                     top: 18.0,
@@ -4567,39 +4902,97 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
                                   // Unified Canvas Pointer (Single-Tap Nuqta Dots + Drag Strokes + Line Tap Selection)
                                   Positioned.fill(
-                                    child: Listener(
-                                      behavior: HitTestBehavior.translucent,
-                                      onPointerDown: (e) =>
-                                          _onCanvasPointerDown(e, layouts),
-                                      onPointerMove: _onCanvasPointerMove,
-                                      onPointerUp: (e) =>
-                                          _onCanvasPointerUpOrCancel(
-                                        e.pointer,
-                                        cancelled: false,
-                                      ),
-                                      onPointerCancel: (e) =>
-                                          _onCanvasPointerUpOrCancel(
-                                        e.pointer,
-                                        cancelled: true,
-                                      ),
-                                      child: CustomPaint(
-                                        painter: _WhiteboardStrokesPainter(
-                                          strokes: _strokes,
-                                          activeStroke: _activeStroke,
-                                          pendingHandwriting:
-                                              _pendingHandwriting,
-                                          activePendingStroke:
-                                              _activePendingStroke,
-                                          pendingColor: _inkColor,
-                                          pendingWidth: _strokeWidth,
+                                    child: IgnorePointer(
+                                      ignoring: _imageEditMode,
+                                      child: Listener(
+                                        behavior: HitTestBehavior.translucent,
+                                        onPointerDown: (e) =>
+                                            _onCanvasPointerDown(e, layouts),
+                                        onPointerMove: _onCanvasPointerMove,
+                                        onPointerUp: (e) =>
+                                            _onCanvasPointerUpOrCancel(
+                                          e.pointer,
+                                          cancelled: false,
                                         ),
-                                        size: Size(
-                                          _viewportSize.width,
-                                          sheetHeight,
+                                        onPointerCancel: (e) =>
+                                            _onCanvasPointerUpOrCancel(
+                                          e.pointer,
+                                          cancelled: true,
+                                        ),
+                                        child: CustomPaint(
+                                          painter: _WhiteboardStrokesPainter(
+                                            strokes: _strokes,
+                                            activeStroke: _activeStroke,
+                                            pendingHandwriting:
+                                                _pendingHandwriting,
+                                            activePendingStroke:
+                                                _activePendingStroke,
+                                            pendingColor: _inkColor,
+                                            pendingWidth: _strokeWidth,
+                                          ),
+                                          size: Size(
+                                            _viewportSize.width,
+                                            sheetHeight,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
+
+                                  // Interactive Image Selection / Move / Resize / Stretch / Crop Layer
+                                  if (_imageEditMode) ...[
+                                    for (final im in _images)
+                                      if (im.id != _selectedImageId)
+                                        Positioned(
+                                          left: im.x,
+                                          top: im.y,
+                                          width: im.width,
+                                          height: im.height,
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () => _bumpState(
+                                              () => _selectedImageId = im.id,
+                                            ),
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                border: Border.all(
+                                                  color: cs.primary
+                                                      .withValues(alpha: 0.45),
+                                                  width: 1.2,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    if (_selectedImage != null)
+                                      WhiteboardImageSelectionOverlay(
+                                        item: _selectedImage!,
+                                        strings: t,
+                                        boardWidth: _viewportSize.width,
+                                        boardHeight: sheetHeight,
+                                        onInteractionStart: _pushUndoSnapshot,
+                                        onUpdate: (updated) {
+                                          _bumpState(() {
+                                            _images = _images
+                                                .map(
+                                                  (im) => im.id == updated.id
+                                                      ? updated
+                                                      : im,
+                                                )
+                                                .toList();
+                                          });
+                                        },
+                                        onEditCrop: () => unawaited(
+                                          _editSelectedImage(t),
+                                        ),
+                                        onDuplicate: _duplicateSelectedImage,
+                                        onDelete: _deleteSelectedImage,
+                                        onDone: () => _bumpState(() {
+                                          _imageEditMode = false;
+                                          _selectedImageId = null;
+                                        }),
+                                      ),
+                                  ],
 
                                   // Selected Line Frame + Top Corner Edit + Bottom-Right Corner Close
                                   if (selectedLayout != null) ...[

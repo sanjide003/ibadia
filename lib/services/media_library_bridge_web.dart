@@ -1,0 +1,201 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'package:web/web.dart' as web;
+
+import 'media_library_bridge.dart';
+import 'media_library_models.dart';
+
+const String _pdfJsScriptUrl =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const String _pdfJsWorkerUrl =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+final Map<String, JSObject> _openWebPdfs = {};
+bool _pdfJsLoaded = false;
+int _webDocCounter = 0;
+
+bool isNativeAutoScanSupportedImpl() => false;
+
+void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {}
+
+Future<MediaLibraryItem?> consumeInitialExternalFileImpl() async => null;
+
+Future<StoragePermissionInfo> getStoragePermissionStatusImpl() async =>
+    StoragePermissionInfo.unsupported;
+
+Future<bool> requestAllFilesAccessImpl() async => false;
+
+Future<List<MediaLibraryItem>> scanAllDeviceMediaImpl() async => const [];
+
+Future<void> _ensurePdfJsLoaded() async {
+  if (_pdfJsLoaded) return;
+  final existing = web.window.getProperty<JSAny?>('pdfjsLib'.toJS);
+  if (existing != null) {
+    _pdfJsLoaded = true;
+    return;
+  }
+  final completer = Completer<void>();
+  final script = web.document.createElement('script') as web.HTMLScriptElement;
+  script.src = _pdfJsScriptUrl;
+  script.async = true;
+  script.onLoad.listen((_) {
+    try {
+      final lib = web.window.getProperty<JSObject>('pdfjsLib'.toJS);
+      final workerOpts = lib.getProperty<JSObject>('GlobalWorkerOptions'.toJS);
+      workerOpts.setProperty('workerSrc'.toJS, _pdfJsWorkerUrl.toJS);
+      _pdfJsLoaded = true;
+      if (!completer.isCompleted) completer.complete();
+    } catch (e) {
+      if (!completer.isCompleted) completer.completeError(e);
+    }
+  });
+  script.onError.listen((_) {
+    if (!completer.isCompleted) {
+      completer.completeError(StateError('Could not load PDF renderer script'));
+    }
+  });
+  web.document.head?.appendChild(script);
+  await completer.future.timeout(const Duration(seconds: 20));
+}
+
+Future<PdfDocHandle> openPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  Uint8List? webBytes,
+}) async {
+  if (webBytes == null || webBytes.isEmpty) {
+    throw StateError('PDF bytes are required on Web.');
+  }
+  await _ensurePdfJsLoaded();
+  final pdfjsLib = web.window.getProperty<JSObject>('pdfjsLib'.toJS);
+  final params = JSObject();
+  params.setProperty('data'.toJS, webBytes.toJS);
+  final loadingTask = pdfjsLib.callMethod<JSObject>('getDocument'.toJS, params);
+  final promise = loadingTask.getProperty<JSPromise<JSObject>>('promise'.toJS);
+  final doc = await promise.toDart;
+  final pageCount = doc.getProperty<JSNumber>('numPages'.toJS).toDartInt;
+
+  double firstW = 595;
+  double firstH = 842;
+  if (pageCount > 0) {
+    final pagePromise = doc.callMethod<JSPromise<JSObject>>('getPage'.toJS, 1.toJS);
+    final page = await pagePromise.toDart;
+    final vpOpts = JSObject();
+    vpOpts.setProperty('scale'.toJS, 1.0.toJS);
+    final vp = page.callMethod<JSObject>('getViewport'.toJS, vpOpts);
+    firstW = vp.getProperty<JSNumber>('width'.toJS).toDartDouble;
+    firstH = vp.getProperty<JSNumber>('height'.toJS).toDartDouble;
+  }
+
+  final docId = 'webpdf_${++_webDocCounter}';
+  _openWebPdfs[docId] = doc;
+  return PdfDocHandle(
+    docId: docId,
+    pageCount: pageCount,
+    firstPageWidth: firstW,
+    firstPageHeight: firstH,
+  );
+}
+
+Future<PdfPageSize> getPdfPageSizeImpl(String docId, int pageIndex) async {
+  final doc = _openWebPdfs[docId];
+  if (doc == null) return const PdfPageSize(width: 595, height: 842);
+  final pagePromise = doc.callMethod<JSPromise<JSObject>>(
+    'getPage'.toJS,
+    (pageIndex + 1).toJS,
+  );
+  final page = await pagePromise.toDart;
+  final vpOpts = JSObject();
+  vpOpts.setProperty('scale'.toJS, 1.0.toJS);
+  final vp = page.callMethod<JSObject>('getViewport'.toJS, vpOpts);
+  return PdfPageSize(
+    width: vp.getProperty<JSNumber>('width'.toJS).toDartDouble,
+    height: vp.getProperty<JSNumber>('height'.toJS).toDartDouble,
+  );
+}
+
+Future<Uint8List?> renderPdfPagePngImpl(
+  String docId,
+  int pageIndex, {
+  int widthPx = 1080,
+}) async {
+  final doc = _openWebPdfs[docId];
+  if (doc == null) return null;
+  try {
+    final pagePromise = doc.callMethod<JSPromise<JSObject>>(
+      'getPage'.toJS,
+      (pageIndex + 1).toJS,
+    );
+    final page = await pagePromise.toDart;
+    final baseOpts = JSObject();
+    baseOpts.setProperty('scale'.toJS, 1.0.toJS);
+    final baseVp = page.callMethod<JSObject>('getViewport'.toJS, baseOpts);
+    final baseW = baseVp.getProperty<JSNumber>('width'.toJS).toDartDouble;
+    final double scale = (widthPx / (baseW > 1 ? baseW : 595)).clamp(0.5, 3.0);
+
+    final vpOpts = JSObject();
+    vpOpts.setProperty('scale'.toJS, scale.toJS);
+    final vp = page.callMethod<JSObject>('getViewport'.toJS, vpOpts);
+    final int cw = vp.getProperty<JSNumber>('width'.toJS).toDartDouble.round().clamp(1, 2400);
+    final int ch = vp.getProperty<JSNumber>('height'.toJS).toDartDouble.round().clamp(1, 3400);
+
+    final canvas = web.document.createElement('canvas') as web.HTMLCanvasElement;
+    canvas.width = cw;
+    canvas.height = ch;
+    final ctx = canvas.getContext('2d') as web.CanvasRenderingContext2D;
+    ctx.fillStyle = '#FFFFFF'.toJS;
+    ctx.fillRect(0, 0, cw, ch);
+
+    final renderParams = JSObject();
+    renderParams.setProperty('canvasContext'.toJS, ctx);
+    renderParams.setProperty('viewport'.toJS, vp);
+    final renderTask = page.callMethod<JSObject>('render'.toJS, renderParams);
+    final donePromise =
+        renderTask.getProperty<JSPromise<JSAny?>>('promise'.toJS);
+    await donePromise.toDart;
+
+    final dataUrl = canvas.toDataURL('image/png');
+    final comma = dataUrl.indexOf(',');
+    if (comma > 0 && comma + 1 < dataUrl.length) {
+      return base64Decode(dataUrl.substring(comma + 1));
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> closePdfDocumentImpl(String docId) async {
+  final doc = _openWebPdfs.remove(docId);
+  if (doc == null) return;
+  try {
+    doc.callMethod<JSAny?>('destroy'.toJS);
+  } catch (_) {}
+}
+
+Future<Uint8List?> getVideoThumbnailImpl(MediaLibraryItem item) async => null;
+
+String? createWebVideoObjectUrlImpl(Uint8List bytes, String mimeType) {
+  try {
+    final blob = web.Blob(
+      <JSAny>[bytes.toJS].toJS,
+      web.BlobPropertyBag(type: mimeType.isNotEmpty ? mimeType : 'video/mp4'),
+    );
+    return web.URL.createObjectURL(blob);
+  } catch (_) {
+    return null;
+  }
+}
+
+void revokeWebVideoObjectUrlImpl(String? url) {
+  if (url == null || url.isEmpty) return;
+  try {
+    web.URL.revokeObjectURL(url);
+  } catch (_) {}
+}
+
+bool localFileExistsImpl(String path) => false;

@@ -15,6 +15,8 @@ import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
 import '../providers/update_provider.dart';
 import '../services/hive_db.dart';
+import '../services/media_library_bridge.dart';
+import '../services/media_library_models.dart';
 import '../services/prayer_alarm_bridge.dart';
 import '../services/storage_service.dart';
 import '../widgets/tv_mode_widgets.dart';
@@ -29,8 +31,11 @@ import 'features_views.dart';
 import 'haddad_screen.dart';
 import 'ibadah_guide_screen.dart';
 import 'majlisunnoor_screen.dart';
+import 'media_library_screen.dart';
+import 'pdf_reader_screen.dart';
 import 'settings_screen.dart';
 import 'surah_reader_screen.dart';
+import 'video_player_screen.dart';
 import 'whiteboard_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -144,13 +149,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _persistHomeState(forceHomeActive: true);
       _openStandaloneFeature('prayer_times');
     });
+    MediaLibraryBridge.instance.setOnExternalFileHandler(_openExternalMedia);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(prayerAlarmProvider);
       ref.read(updateProvider.notifier).checkForUpdates(silent: true);
       _restoreAppResumeState();
+      unawaited(
+        MediaLibraryBridge.instance.consumeInitialExternalFile().then((item) {
+          if (item != null && mounted) {
+            _openExternalMedia(item);
+          }
+        }),
+      );
     });
+  }
+
+  void _openExternalMedia(MediaLibraryItem item) {
+    if (!mounted) return;
+    if (item.isPdf) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => PdfReaderScreen(item: item)),
+      );
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
+      );
+    }
   }
 
   @override
@@ -163,6 +189,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void dispose() {
     PrayerAlarmBridge.instance.setOnOpenSurahHandler(null);
     PrayerAlarmBridge.instance.setOnOpenPrayerTabHandler(null);
+    MediaLibraryBridge.instance.setOnExternalFileHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _homeScrollDebounce?.cancel();
     _quranTabCtrl?.removeListener(_onQuranSubTabChanged);
@@ -1683,6 +1710,8 @@ class _StandaloneFeatureScreenState
         return t.actionSalahGuide;
       case 'whiteboard':
         return t.whiteboardTitle;
+      case 'media_library':
+        return t.mediaLibraryTitle;
       case 'arabi_malayalam':
         return t.arabiMalayalamTitle;
       case 'majlisunnoor':
@@ -1723,6 +1752,9 @@ class _StandaloneFeatureScreenState
   Widget build(BuildContext context) {
     if (widget.featureId == 'whiteboard') {
       return const WhiteboardScreen();
+    }
+    if (widget.featureId == 'media_library') {
+      return const MediaLibraryScreen();
     }
     if (widget.featureId == 'majlisunnoor') {
       return MajlisunnoorScreen(

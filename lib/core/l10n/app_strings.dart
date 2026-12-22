@@ -1192,6 +1192,112 @@ class AppStrings {
         'പുതിയത് തുടങ്ങുക അല്ലെങ്കിൽ സേവ് ചെയ്തവയിൽ നിന്ന് തുറക്കുക',
         'ابدأ لوحة جديدة أو افتح لوحة محفوظة',
       );
+  // Whiteboard Image Layer & Editor
+  String get whiteboardAddImageLabel => _p('Add Image', 'ചിത്രം ചേർക്കുക', 'إضافة صورة');
+  String get whiteboardTakePhoto => _p('Take Photo (Camera)', 'ക്യാമറയിൽ ഫോട്ടോ എടുക്കുക', 'التقاط صورة');
+  String get whiteboardChooseGallery => _p('Choose from Gallery', 'ഗ്യാലറിയിൽ നിന്ന് തിരഞ്ഞെടുക്കുക', 'اختيار من المعرض');
+  String get whiteboardBrowseAnyImage => _p('Browse Any Image File', 'ഏത് ഇമേജ് ഫയലും തിരഞ്ഞെടുക്കുക', 'تصفح أي ملف صورة');
+  String get whiteboardImageEditorTitle => _p('Adjust Image', 'ചിത്രം ക്രമീകരിക്കുക', 'تعديل الصورة');
+  String get whiteboardCropTab => _p('Crop', 'ക്രോപ്', 'قص');
+  String get whiteboardStretchTab => _p('Stretch & Size', 'സ്ട്രെച്ച് & വലിപ്പം', 'تمديد وحجم');
+  String get whiteboardResetCrop => _p('Reset Crop', 'ക്രോപ് പുനഃസജ്ജമാക്കുക', 'إعادة القص');
+  String get whiteboardResetProportions => _p('Reset Proportions', 'ആനുപാതികത ശരിയാക്കുക', 'إعادة النسب');
+  String get whiteboardScaleLabel => _p('Size / Scale', 'വലിപ്പം', 'الحجم');
+  String get whiteboardWidthStretchLabel => _p('Width Stretch', 'വീതി (Stretch X)', 'تمديد العرض');
+  String get whiteboardHeightStretchLabel => _p('Height Stretch', 'ഉയരം (Stretch Y)', 'تمديد الارتفاع');
+  String get whiteboardApplyImage => _p('Apply', 'ഉൾപ്പെടുത്തുക', 'تطبيق');
+  String get whiteboardEditImage => _p('Edit / Crop', 'എഡിറ്റ് / ക്രോപ്', 'تعديل / قص');
+  String get whiteboardDuplicateImage => _p('Duplicate', 'പകർപ്പ്', 'تكرار');
+  String get whiteboardSelectImageMode => _p('Images', 'ചിത്രങ്ങൾ', 'الصور');
+  String get whiteboardSelectImageHint => _p(
+        'Tap an image to move, resize, stretch, or crop it. Tap Done to draw on top.',
+        'ചിത്രം നീക്കാനും വലിപ്പം മാറ്റാനും സ്ട്രെച്ച്/ക്രോപ് ചെയ്യാനും ടാപ്പ് ചെയ്യുക. മുകളിൽ വരയ്ക്കാൻ Done അടിക്കുക.',
+        'اضغط على الصورة للتحريك أو تغيير الحجم أو القص. اضغط تم للرسم فوقها.',
+      );
+  String get whiteboardDoneLabel => _p('Done', 'പൂർത്തിയായി', 'تم');
+  String get whiteboardImageLoadError => _p(
+        'Could not open this image format on this device.',
+        'ഈ ഇമേജ് ഫോർമാറ്റ് ഈ ഉപകരണത്തിൽ തുറക്കാൻ കഴിഞ്ഞില്ല.',
+        'تعذر فتح صيغة الصورة هذه على هذا الجهاز.',
+      );
+
+  // PDF & Video Library, Reader & Player
+  String get actionMediaLibrary => _p('PDF & Videos', 'PDF & വീഡിയോ', 'PDF والفيديو');
+  String get mediaLibrarySubtitle => _p(
+        'Library, Reader & Player',
+        'ലൈബ്രറി, റീഡർ, പ്ലെയർ',
+        'المكتبة والقارئ والمشغل',
+      );
+  String get mediaLibraryTitle => _p('PDF & Videos', 'PDF & വീഡിയോ', 'PDF والفيديو');
+  String get mediaTabAll => _p('All', 'എല്ലാം', 'الكل');
+  String get mediaTabPdfs => _p('PDFs', 'PDF', 'PDF');
+  String get mediaTabVideos => _p('Videos', 'വീഡിയോ', 'فيديو');
+  String get mediaTabStarred => _p('Starred', 'സ്റ്റാർ', 'المميزة');
+  String get mediaTabFolders => _p('Folders', 'ഫോൾഡറുകൾ', 'المجلدات');
+  String get mediaSearchHint => _p(
+        'Search PDFs, videos, or folders...',
+        'PDF, വീഡിയോ, ഫോൾഡറുകൾ തിരയുക...',
+        'ابحث في ملفات PDF والفيديو والمجلدات...',
+      );
+  String get mediaImportFiles => _p('Import', 'ഇംപോർട്ട്', 'استيراد');
+  String get mediaRescan => _p('Rescan Storage', 'വീണ്ടും സ്കാൻ', 'إعادة الفحص');
+  String get mediaScanning => _p('Scanning storage...', 'സ്റ്റോറേജ് സ്കാൻ ചെയ്യുന്നു...', 'جاري فحص التخزين...');
+  String get mediaPermissionTitle => _p(
+        'All Files Access Required',
+        'മുഴുവൻ ഫയലുകളും കാണാൻ അനുമതി നൽകുക',
+        'مطلوب صلاحية الوصول إلى جميع الملفات',
+      );
+  String get mediaPermissionDesc => _p(
+        'Allow All Files Access so Ibadia can automatically find every PDF and video stored on your phone.',
+        'ഫോണിലുള്ള മുഴുവൻ PDF ഫയലുകളും വീഡിയോകളും സ്വയമേവ കണ്ടെത്താൻ All Files Access അനുമതി നൽകുക.',
+        'اسمح بالوصول إلى جميع الملفات ليتمكن التطبيق من العثور على جميع ملفات PDF والفيديو تلقائياً.',
+      );
+  String get mediaGrantAccess => _p('Grant Access', 'അനുമതി നൽകുക', 'منح الصلاحية');
+  String get mediaEmptyLibrary => _p(
+        'No PDFs or videos found yet. Import files or grant storage access to auto-scan.',
+        'PDF അല്ലെങ്കിൽ വീഡിയോ ഫയലുകൾ കണ്ടെത്തിയില്ല. ഫയൽ ഇംപോർട്ട് ചെയ്യുക അല്ലെങ്കിൽ സ്റ്റോറേജ് അനുമതി നൽകുക.',
+        'لم يتم العثور على ملفات PDF أو فيديو بعد. استورد ملفات أو امنح صلاحية التخزين.',
+      );
+  String get mediaWebHint => _p(
+        'Browser storage cannot be auto-scanned. Tap Import to open PDFs or videos from your device.',
+        'വെബ് ബ്രൗസറിൽ ഫയലുകൾ ഓട്ടോ-സ്കാൻ ചെയ്യാൻ കഴിയില്ല. PDF/വീഡിയോ തുറക്കാൻ Import അടിക്കുക.',
+        'لا يمكن للمتصفح فحص التخزين تلقائياً. اضغط استيراد لفتح ملفات PDF أو الفيديو.',
+      );
+  String get mediaCreateFolder => _p('New Folder', 'പുതിയ ഫോൾഡർ', 'مجلد جديد');
+  String get mediaRenameFolder => _p('Rename Folder', 'ഫോൾഡറിന്റെ പേര് മാറ്റുക', 'إعادة تسمية المجلد');
+  String get mediaDeleteFolder => _p('Delete Folder', 'ഫോൾഡർ നീക്കം ചെയ്യുക', 'حذف المجلد');
+  String get mediaDeleteFolderNote => _p(
+        'This only removes the folder in Ibadia. Your original PDF and video files remain safe on storage.',
+        'ഇത് ആപ്പിലെ ഫോൾഡർ മാത്രമേ നീക്കം ചെയ്യൂ. ഫോണിലെ യഥാർത്ഥ ഫയലുകൾ സുരക്ഷിതമായിരിക്കും.',
+        'سيتم حذف المجلد داخل التطبيق فقط. ستبقى ملفاتك الأصلية آمنة.',
+      );
+  String get mediaFolderNameHint => _p('Folder name', 'ഫോൾഡർ പേര്', 'اسم المجلد');
+  String get mediaNoFolders => _p(
+        'No folders yet. Create one to organize your PDFs and videos.',
+        'ഫോൾഡറുകൾ ഇല്ല. PDF-കളും വീഡിയോകളും ക്രമീകരിക്കാൻ പുതിയ ഫോൾഡർ ഉണ്ടാക്കുക.',
+        'لا توجد مجلدات بعد. أنشئ مجلداً لتنظيم ملفاتك.',
+      );
+  String get mediaAddToFolder => _p('Folders', 'ഫോൾഡറുകൾ', 'المجلدات');
+  String get mediaRenameFile => _p('Rename', 'പേര് മാറ്റുക', 'إعادة تسمية');
+  String get mediaStarLabel => _p('Star', 'സ്റ്റാർ', 'تمييز');
+  String get mediaUnstarLabel => _p('Unstar', 'സ്റ്റാർ മാറ്റുക', 'إلغاء التمييز');
+  String get mediaFileDetails => _p('Details', 'വിവരങ്ങൾ', 'التفاصيل');
+  String get mediaSortRecent => _p('Recent', 'പുതിയവ', 'الأحدث');
+  String get mediaSortName => _p('Name', 'പേര്', 'الاسم');
+  String get mediaSortSize => _p('Size', 'വലിപ്പം', 'الحجم');
+  String get mediaSortType => _p('Type', 'തരം', 'النوع');
+  String get mediaJumpToPage => _p('Go to Page', 'പേജിലേക്ക് പോകുക', 'انتقال إلى صفحة');
+  String get mediaPageLabel => _p('Page', 'പേജ്', 'صفحة');
+  String get mediaAnnotateLabel => _p('Draw', 'പേന', 'رسم');
+  String get mediaPanModeLabel => _p('Scroll', 'സ്ക്രോൾ', 'تمرير');
+  String get mediaClearPageInk => _p('Clear Page', 'പേജ് വര മായ്ക്കുക', 'مسح الصفحة');
+  String get mediaSpeedLabel => _p('Speed', 'വേഗത', 'السرعة');
+  String get mediaOpenError => _p(
+        'Could not open this file.',
+        'ഈ ഫയൽ തുറക്കാൻ കഴിഞ്ഞില്ല.',
+        'تعذر فتح هذا الملف.',
+      );
+  String get mediaAllItemsCount => _p('items', 'ഫയലുകൾ', 'ملفات');
 
   // Arabi-Malayalam Converter & Keyboard
   String get actionArabiMalayalam => _p(

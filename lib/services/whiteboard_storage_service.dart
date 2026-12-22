@@ -122,6 +122,64 @@ class SavedWhiteboardStroke {
   }
 }
 
+class SavedWhiteboardImage {
+  final String id;
+  final String sourceRef;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double cropLeft;
+  final double cropTop;
+  final double cropRight;
+  final double cropBottom;
+
+  const SavedWhiteboardImage({
+    required this.id,
+    required this.sourceRef,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.cropLeft = 0.0,
+    this.cropTop = 0.0,
+    this.cropRight = 1.0,
+    this.cropBottom = 1.0,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'sourceRef': sourceRef,
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'cropLeft': cropLeft,
+        'cropTop': cropTop,
+        'cropRight': cropRight,
+        'cropBottom': cropBottom,
+      };
+
+  factory SavedWhiteboardImage.fromJson(Map<String, dynamic> json) {
+    final double cl = ((json['cropLeft'] as num?) ?? 0.0).toDouble().clamp(0.0, 0.98);
+    final double ct = ((json['cropTop'] as num?) ?? 0.0).toDouble().clamp(0.0, 0.98);
+    final double cr = ((json['cropRight'] as num?) ?? 1.0).toDouble().clamp(cl + 0.02, 1.0);
+    final double cb = ((json['cropBottom'] as num?) ?? 1.0).toDouble().clamp(ct + 0.02, 1.0);
+    return SavedWhiteboardImage(
+      id: (json['id'] as String?) ?? 'img_${DateTime.now().millisecondsSinceEpoch}',
+      sourceRef: (json['sourceRef'] as String?) ?? '',
+      x: ((json['x'] as num?) ?? 24.0).toDouble(),
+      y: ((json['y'] as num?) ?? 24.0).toDouble(),
+      width: ((json['width'] as num?) ?? 260.0).toDouble().clamp(24.0, 4000.0),
+      height: ((json['height'] as num?) ?? 200.0).toDouble().clamp(24.0, 4000.0),
+      cropLeft: cl,
+      cropTop: ct,
+      cropRight: cr,
+      cropBottom: cb,
+    );
+  }
+}
+
 class SavedWhiteboardNote {
   final String id;
   final String title;
@@ -130,6 +188,7 @@ class SavedWhiteboardNote {
   final bool showGrid;
   final List<SavedWhiteboardLine> lines;
   final List<SavedWhiteboardStroke> strokes;
+  final List<SavedWhiteboardImage> images;
   final int createdAtMs;
   final int updatedAtMs;
 
@@ -141,6 +200,7 @@ class SavedWhiteboardNote {
     required this.showGrid,
     required this.lines,
     required this.strokes,
+    this.images = const [],
     required this.createdAtMs,
     required this.updatedAtMs,
   });
@@ -161,6 +221,8 @@ class SavedWhiteboardNote {
         'showGrid': showGrid,
         'lines': lines.map((l) => l.toJson()).toList(),
         'strokes': strokes.map((s) => s.toJson()).toList(),
+        if (images.isNotEmpty)
+          'images': images.map((im) => im.toJson()).toList(),
         'createdAtMs': createdAtMs,
         'updatedAtMs': updatedAtMs,
       };
@@ -168,6 +230,7 @@ class SavedWhiteboardNote {
   factory SavedWhiteboardNote.fromJson(Map<String, dynamic> json) {
     final rawLines = (json['lines'] as List<dynamic>?) ?? const [];
     final rawStrokes = (json['strokes'] as List<dynamic>?) ?? const [];
+    final rawImages = (json['images'] as List<dynamic>?) ?? const [];
     final now = DateTime.now().millisecondsSinceEpoch;
     return SavedWhiteboardNote(
       id: (json['id'] as String?) ?? 'wb_$now',
@@ -189,6 +252,14 @@ class SavedWhiteboardNote {
                 SavedWhiteboardStroke.fromJson(Map<String, dynamic>.from(e)),
           )
           .toList(),
+      images: rawImages
+          .whereType<Map>()
+          .map(
+            (e) =>
+                SavedWhiteboardImage.fromJson(Map<String, dynamic>.from(e)),
+          )
+          .where((im) => im.sourceRef.isNotEmpty)
+          .toList(),
       createdAtMs: ((json['createdAtMs'] as num?) ?? now).toInt(),
       updatedAtMs: ((json['updatedAtMs'] as num?) ?? now).toInt(),
     );
@@ -201,6 +272,7 @@ class SavedWhiteboardNote {
     bool? showGrid,
     List<SavedWhiteboardLine>? lines,
     List<SavedWhiteboardStroke>? strokes,
+    List<SavedWhiteboardImage>? images,
     int? updatedAtMs,
   }) {
     return SavedWhiteboardNote(
@@ -211,6 +283,7 @@ class SavedWhiteboardNote {
       showGrid: showGrid ?? this.showGrid,
       lines: lines ?? this.lines,
       strokes: strokes ?? this.strokes,
+      images: images ?? this.images,
       createdAtMs: createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
     );
@@ -280,6 +353,7 @@ class WhiteboardStorageService {
     required bool showGrid,
     required List<SavedWhiteboardLine> lines,
     required List<SavedWhiteboardStroke> strokes,
+    List<SavedWhiteboardImage> images = const [],
   }) async {
     final current = List<SavedWhiteboardNote>.from(await loadNotes());
     final cleanTitle = rawTitle.trim().isNotEmpty
@@ -294,6 +368,7 @@ class WhiteboardStorageService {
       showGrid: showGrid,
       lines: lines,
       strokes: strokes,
+      images: images,
       createdAtMs: now,
       updatedAtMs: now,
     );
@@ -310,6 +385,7 @@ class WhiteboardStorageService {
     required bool showGrid,
     required List<SavedWhiteboardLine> lines,
     required List<SavedWhiteboardStroke> strokes,
+    List<SavedWhiteboardImage> images = const [],
   }) async {
     final current = List<SavedWhiteboardNote>.from(await loadNotes());
     final idx = current.indexWhere((n) => n.id == id);
@@ -322,6 +398,7 @@ class WhiteboardStorageService {
         showGrid: showGrid,
         lines: lines,
         strokes: strokes,
+        images: images,
       );
     }
     final existing = current[idx];
@@ -334,6 +411,7 @@ class WhiteboardStorageService {
       showGrid: showGrid,
       lines: lines,
       strokes: strokes,
+      images: images,
       updatedAtMs: now,
     );
     current.removeAt(idx);
