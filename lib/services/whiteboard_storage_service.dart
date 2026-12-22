@@ -133,6 +133,14 @@ class SavedWhiteboardImage {
   final double cropTop;
   final double cropRight;
   final double cropBottom;
+  final double rotationDeg;
+  final bool flipX;
+  final String filterPreset;
+  final double brightness;
+  final double contrast;
+  final double saturation;
+  final double warmth;
+  final bool grayscale;
 
   const SavedWhiteboardImage({
     required this.id,
@@ -145,6 +153,14 @@ class SavedWhiteboardImage {
     this.cropTop = 0.0,
     this.cropRight = 1.0,
     this.cropBottom = 1.0,
+    this.rotationDeg = 0.0,
+    this.flipX = false,
+    this.filterPreset = 'original',
+    this.brightness = 0.0,
+    this.contrast = 0.0,
+    this.saturation = 0.0,
+    this.warmth = 0.0,
+    this.grayscale = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -158,6 +174,14 @@ class SavedWhiteboardImage {
         'cropTop': cropTop,
         'cropRight': cropRight,
         'cropBottom': cropBottom,
+        'rotationDeg': rotationDeg,
+        'flipX': flipX,
+        'filterPreset': filterPreset,
+        'brightness': brightness,
+        'contrast': contrast,
+        'saturation': saturation,
+        'warmth': warmth,
+        'grayscale': grayscale,
       };
 
   factory SavedWhiteboardImage.fromJson(Map<String, dynamic> json) {
@@ -176,6 +200,14 @@ class SavedWhiteboardImage {
       cropTop: ct,
       cropRight: cr,
       cropBottom: cb,
+      rotationDeg: ((json['rotationDeg'] as num?) ?? 0.0).toDouble(),
+      flipX: (json['flipX'] as bool?) ?? false,
+      filterPreset: (json['filterPreset'] as String?) ?? 'original',
+      brightness: ((json['brightness'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      contrast: ((json['contrast'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      saturation: ((json['saturation'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      warmth: ((json['warmth'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      grayscale: (json['grayscale'] as bool?) ?? false,
     );
   }
 }

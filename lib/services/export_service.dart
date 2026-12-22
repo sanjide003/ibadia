@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/config/api_config.dart';
 import '../core/theme/quran_fonts.dart';
 import '../models/surah_model.dart';
+import 'media_library_bridge.dart';
 
 enum ExportScope { range, surah, juz }
 
@@ -836,7 +837,7 @@ class ExportService {
     return doc.save();
   }
 
-  /// Saves PDF directly via browser download on Web or native Save As (Downloads) on Android.
+  /// Saves PDF directly via browser download on Web or into `Download/Ibadia` on Android.
   static Future<bool> savePdfBytes({
     required Uint8List bytes,
     required String baseName,
@@ -852,6 +853,15 @@ class ExportService {
       return true;
     }
 
+    final nativeRes = await MediaLibraryBridge.instance.saveFileToIbadiaDownloads(
+      bytes: bytes,
+      fileName: '$cleanBase.pdf',
+      mimeType: 'application/pdf',
+    );
+    if (nativeRes.saved) {
+      return true;
+    }
+
     final savedPath = await FileSaver.instance.saveAs(
       name: cleanBase,
       bytes: bytes,
@@ -861,8 +871,8 @@ class ExportService {
     return savedPath != null && savedPath.isNotEmpty;
   }
 
-  /// Saves every PNG page directly into Android Gallery ('Ibadia' album) via MediaStore,
-  /// or triggers browser downloads on Web.
+  /// Saves every PNG page directly into `Download/Ibadia` on Android (scanned into Gallery),
+  /// with Gal fallback on non-Android native platforms, or browser downloads on Web.
   static Future<bool> savePngPages({
     required List<Uint8List> pages,
     required String baseName,
@@ -871,11 +881,20 @@ class ExportService {
     if (!kIsWeb) {
       for (int i = 0; i < pages.length; i++) {
         final suffix = pages.length > 1 ? '_page_${i + 1}' : '';
-        await Gal.putImageBytes(
-          pages[i],
-          album: 'Ibadia',
-          name: '$cleanBase$suffix',
+        final fileName = '$cleanBase$suffix.png';
+        final nativeRes =
+            await MediaLibraryBridge.instance.saveFileToIbadiaDownloads(
+          bytes: pages[i],
+          fileName: fileName,
+          mimeType: 'image/png',
         );
+        if (!nativeRes.saved) {
+          await Gal.putImageBytes(
+            pages[i],
+            album: 'Ibadia',
+            name: '$cleanBase$suffix',
+          );
+        }
       }
       return true;
     }

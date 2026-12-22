@@ -199,3 +199,48 @@ void revokeWebVideoObjectUrlImpl(String? url) {
 }
 
 bool localFileExistsImpl(String path) => false;
+
+Future<MediaSaveResult> saveFileToIbadiaDownloadsImpl({
+  required Uint8List bytes,
+  required String fileName,
+  required String mimeType,
+}) async =>
+    MediaSaveResult.failed;
+
+Future<bool> overwriteOriginalFileImpl({
+  String? filePath,
+  String? contentUri,
+  required Uint8List bytes,
+}) async =>
+    false;
+
+Future<Uint8List?> readFileBytesImpl({
+  String? filePath,
+  String? contentUri,
+  int maxBytes = 25 * 1024 * 1024,
+}) async =>
+    null;
+
+Future<bool> openExternalAppImpl({
+  String? filePath,
+  String? contentUri,
+  required String mimeType,
+}) async =>
+    false;
+
+Future<MediaSaveResult> captureVideoFrameImpl({
+  String? filePath,
+  String? contentUri,
+  required int positionMs,
+  required String fileName,
+}) async =>
+    MediaSaveResult.failed;
+
+Future<MediaSaveResult> saveFlattenedPdfImpl({
+  String? filePath,
+  String? contentUri,
+  required String strokesByPageJson,
+  required String outputMode,
+  required String fileName,
+}) async =>
+    MediaSaveResult.failed;

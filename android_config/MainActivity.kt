@@ -44,11 +44,16 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
@@ -279,6 +284,124 @@ class MainActivity : FlutterActivity() {
                             mainHandler.post { result.success(bytes) }
                         } catch (_: Exception) {
                             mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
+                "captureVideoFrame" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0L
+                    val fileName = call.argument<String>("fileName") ?: "frame_${System.currentTimeMillis()}.png"
+                    mediaExecutor.execute {
+                        try {
+                            val saved = MediaLibraryHelper.captureVideoFrameToIbadia(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                positionMs,
+                                fileName
+                            )
+                            mainHandler.post { result.success(saved) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("FRAME_ERROR", e.message, null) }
+                        }
+                    }
+                }
+
+                "saveFileToIbadiaDownloads" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val fileName = call.argument<String>("fileName") ?: "ibadia_file"
+                    val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("EMPTY_BYTES", "No bytes to save", null)
+                        return@setMethodCallHandler
+                    }
+                    mediaExecutor.execute {
+                        try {
+                            val saved = MediaLibraryHelper.saveToIbadiaDownloads(
+                                applicationContext,
+                                bytes,
+                                fileName,
+                                mimeType
+                            )
+                            mainHandler.post { result.success(saved) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("SAVE_ERROR", e.message, null) }
+                        }
+                    }
+                }
+
+                "overwriteOriginalFile" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    mediaExecutor.execute {
+                        val ok = MediaLibraryHelper.overwriteOriginal(
+                            applicationContext,
+                            filePath,
+                            contentUri,
+                            bytes
+                        )
+                        mainHandler.post { result.success(ok) }
+                    }
+                }
+
+                "readFileBytes" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val maxBytes = call.argument<Number>("maxBytes")?.toInt() ?: (25 * 1024 * 1024)
+                    mediaExecutor.execute {
+                        try {
+                            val bytes = MediaLibraryHelper.readFileBytes(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                maxBytes
+                            )
+                            mainHandler.post { result.success(bytes) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("READ_ERROR", e.message, null) }
+                        }
+                    }
+                }
+
+                "openExternalApp" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val mimeType = call.argument<String>("mimeType") ?: "*/*"
+                    val ok = MediaLibraryHelper.openInExternalApp(
+                        this,
+                        filePath,
+                        contentUri,
+                        mimeType
+                    )
+                    result.success(ok)
+                }
+
+                "saveFlattenedPdf" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val strokesJson = call.argument<String>("strokesByPageJson") ?: "{}"
+                    val outputMode = call.argument<String>("outputMode") ?: "duplicate"
+                    val fileName = call.argument<String>("fileName") ?: "annotated.pdf"
+                    mediaExecutor.execute {
+                        try {
+                            val res = MediaLibraryHelper.saveFlattenedPdf(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                strokesJson,
+                                outputMode,
+                                fileName
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("FLATTEN_PDF_ERROR", e.message, null) }
                         }
                     }
                 }
@@ -900,6 +1023,15 @@ internal object MediaLibraryHelper {
     private val videoExtensions = setOf(
         "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "flv", "wmv", "mpeg", "mpg"
     )
+    private val audioExtensions = setOf(
+        "mp3", "m4a", "wav", "ogg", "opus", "aac", "flac", "amr", "wma"
+    )
+    private val imageExtensions = setOf(
+        "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff"
+    )
+    private val excelExtensions = setOf("xlsx", "xls", "csv", "ods")
+    private val wordExtensions = setOf("docx", "doc", "rtf", "txt", "md", "json", "odt")
+    private val pptExtensions = setOf("pptx", "ppt", "odp")
     private val skipDirNames = setOf("Android", ".thumbnails", ".trash", ".Trashes", "lost+found")
 
     private class OpenPdfEntry(
@@ -908,6 +1040,67 @@ internal object MediaLibraryHelper {
     )
 
     private val openPdfs = ConcurrentHashMap<String, OpenPdfEntry>()
+
+    private fun classifyKind(ext: String, mime: String): String? {
+        val e = ext.lowercase(Locale.ROOT)
+        val m = mime.lowercase(Locale.ROOT)
+        return when {
+            pdfExtensions.contains(e) || m == "application/pdf" -> "pdf"
+            videoExtensions.contains(e) || m.startsWith("video/") -> "video"
+            audioExtensions.contains(e) || m.startsWith("audio/") -> "audio"
+            imageExtensions.contains(e) || m.startsWith("image/") -> "image"
+            excelExtensions.contains(e) || m.contains("spreadsheet") || m.contains("excel") || m == "text/csv" -> "excel"
+            wordExtensions.contains(e) || m.contains("word") || m == "text/plain" || m == "text/markdown" || m == "application/rtf" || m == "application/json" -> "word"
+            pptExtensions.contains(e) || m.contains("presentation") || m.contains("powerpoint") -> "ppt"
+            else -> null
+        }
+    }
+
+    private fun defaultMimeForExt(ext: String, kind: String): String {
+        return when (ext.lowercase(Locale.ROOT)) {
+            "pdf" -> "application/pdf"
+            "mp4" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "mp3" -> "audio/mpeg"
+            "m4a" -> "audio/mp4"
+            "wav" -> "audio/wav"
+            "ogg", "opus" -> "audio/ogg"
+            "aac" -> "audio/aac"
+            "flac" -> "audio/flac"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "bmp" -> "image/bmp"
+            "heic", "heif" -> "image/heic"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "xls" -> "application/vnd.ms-excel"
+            "csv" -> "text/csv"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "rtf" -> "application/rtf"
+            "txt" -> "text/plain"
+            "md" -> "text/markdown"
+            "json" -> "application/json"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            else -> when (kind) {
+                "pdf" -> "application/pdf"
+                "video" -> "video/*"
+                "audio" -> "audio/*"
+                "image" -> "image/*"
+                else -> "application/octet-stream"
+            }
+        }
+    }
+
+    private fun isInIbadiaDownloads(path: String): Boolean {
+        val norm = path.replace('\\', '/')
+        return norm.contains("/Download/Ibadia/", ignoreCase = true) ||
+            norm.endsWith("/Download/Ibadia", ignoreCase = true)
+    }
 
     fun hasFullStorageAccess(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -933,25 +1126,16 @@ internal object MediaLibraryHelper {
             name = uri.lastPathSegment?.substringAfterLast('/') ?: "document"
         }
         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val kind = classifyKind(ext, mime) ?: return null
+        val safeMime = mime.ifBlank { defaultMimeForExt(ext, kind) }
 
-        val isPdf = mime == "application/pdf" || ext == "pdf"
-        val isVideo = mime.startsWith("video/") || videoExtensions.contains(ext)
-        if (!isPdf && !isVideo) return null
-
-        val safeMime = when {
-            mime.isNotBlank() -> mime
-            isPdf -> "application/pdf"
-            else -> "video/*"
-        }
-
-        // Copy content:// streams into cache so PdfRenderer and video seek always work reliably.
+        val shouldStreamDirectly = (kind == "video" || kind == "audio") && scheme == "content"
         val resolvedPath: String = if (scheme == "file") {
             uri.path ?: ""
-        } else if (isPdf) {
-            copyContentUriToCache(context, uri, name) ?: ""
-        } else {
-            // For videos, keep contentUri directly so huge videos play instantly with zero copy delay.
+        } else if (shouldStreamDirectly) {
             ""
+        } else {
+            copyContentUriToCache(context, uri, name) ?: ""
         }
 
         var sizeBytes = 0L
@@ -969,10 +1153,12 @@ internal object MediaLibraryHelper {
             "path" to resolvedPath,
             "contentUri" to uri.toString(),
             "mimeType" to safeMime,
+            "extension" to ext,
             "sizeBytes" to sizeBytes,
             "dateModifiedMs" to System.currentTimeMillis(),
             "durationMs" to 0L,
-            "kind" to if (isPdf) "pdf" else "video"
+            "kind" to kind,
+            "isInIbadiaDownloads" to isInIbadiaDownloads(resolvedPath)
         )
     }
 
@@ -1034,59 +1220,37 @@ internal object MediaLibraryHelper {
     fun scanAllMedia(context: Context): List<Map<String, Any>> {
         val byPath = LinkedHashMap<String, Map<String, Any>>()
 
-        // 1. MediaStore Video scan (captures duration + contentUri fast)
-        try {
-            val videoUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            val proj = arrayOf(
-                MediaStore.Video.Media._ID,
-                MediaStore.Video.Media.DISPLAY_NAME,
-                MediaStore.Video.Media.DATA,
-                MediaStore.Video.Media.SIZE,
-                MediaStore.Video.Media.DATE_MODIFIED,
-                MediaStore.Video.Media.MIME_TYPE,
-                MediaStore.Video.Media.DURATION
-            )
-            context.contentResolver.query(
-                videoUri,
-                proj,
-                null,
-                null,
-                "${MediaStore.Video.Media.DATE_MODIFIED} DESC"
-            )?.use { c ->
-                val idCol = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-                val nameCol = c.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
-                val dataCol = c.getColumnIndex(MediaStore.Video.Media.DATA)
-                val sizeCol = c.getColumnIndex(MediaStore.Video.Media.SIZE)
-                val dateCol = c.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
-                val mimeCol = c.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
-                val durCol = c.getColumnIndex(MediaStore.Video.Media.DURATION)
-                while (c.moveToNext()) {
-                    val mediaId = c.getLong(idCol)
-                    val path = if (dataCol >= 0) c.getString(dataCol) ?: "" else ""
-                    val name = (if (nameCol >= 0) c.getString(nameCol) else null)
-                        ?: (if (path.isNotEmpty()) File(path).name else "Video")
-                    val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
-                    val dateMs = if (dateCol >= 0) c.getLong(dateCol) * 1000L else 0L
-                    val mime = (if (mimeCol >= 0) c.getString(mimeCol) else null) ?: "video/*"
-                    val durMs = if (durCol >= 0) c.getLong(durCol) else 0L
-                    val itemUri = Uri.withAppendedPath(videoUri, mediaId.toString()).toString()
-                    val key = if (path.isNotEmpty()) path else itemUri
-                    byPath[key] = mapOf(
-                        "id" to key,
-                        "name" to name,
-                        "path" to path,
-                        "contentUri" to itemUri,
-                        "mimeType" to mime,
-                        "sizeBytes" to size,
-                        "dateModifiedMs" to dateMs,
-                        "durationMs" to durMs,
-                        "kind" to "video"
-                    )
-                }
-            }
-        } catch (_: Exception) {}
+        // 1. MediaStore Video
+        queryMediaCollection(
+            context = context,
+            uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            fixedKind = "video",
+            hasDuration = true,
+            out = byPath,
+            maxItems = 1500
+        )
 
-        // 2. MediaStore Files scan for PDFs
+        // 2. MediaStore Audio
+        queryMediaCollection(
+            context = context,
+            uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            fixedKind = "audio",
+            hasDuration = true,
+            out = byPath,
+            maxItems = 2500
+        )
+
+        // 3. MediaStore Images (capped to keep hub snappy)
+        queryMediaCollection(
+            context = context,
+            uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            fixedKind = "image",
+            hasDuration = false,
+            out = byPath,
+            maxItems = 3500
+        )
+
+        // 4. MediaStore Files for PDF + Excel + Word + PPT
         try {
             val filesUri = MediaStore.Files.getContentUri("external")
             val proj = arrayOf(
@@ -1097,13 +1261,11 @@ internal object MediaLibraryHelper {
                 MediaStore.Files.FileColumns.DATE_MODIFIED,
                 MediaStore.Files.FileColumns.MIME_TYPE
             )
-            val sel = "${MediaStore.Files.FileColumns.MIME_TYPE} = ? OR ${MediaStore.Files.FileColumns.DATA} LIKE ?"
-            val args = arrayOf("application/pdf", "%.pdf")
             context.contentResolver.query(
                 filesUri,
                 proj,
-                sel,
-                args,
+                null,
+                null,
                 "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
             )?.use { c ->
                 val idCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
@@ -1111,12 +1273,24 @@ internal object MediaLibraryHelper {
                 val dataCol = c.getColumnIndex(MediaStore.Files.FileColumns.DATA)
                 val sizeCol = c.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
                 val dateCol = c.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                while (c.moveToNext()) {
+                val mimeCol = c.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                while (c.moveToNext() && byPath.size < 6000) {
                     val mediaId = c.getLong(idCol)
                     val path = if (dataCol >= 0) c.getString(dataCol) ?: "" else ""
                     val name = (if (nameCol >= 0) c.getString(nameCol) else null)
-                        ?: (if (path.isNotEmpty()) File(path).name else "Document.pdf")
+                        ?: (if (path.isNotEmpty()) File(path).name else "")
+                    if (name.isBlank()) continue
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val mime = (if (mimeCol >= 0) c.getString(mimeCol) else null) ?: ""
+                    val kind = classifyKind(ext, mime) ?: continue
+                    if (kind == "video" || kind == "audio" || kind == "image") {
+                        // Already scanned from dedicated collections unless unindexed
+                        val itemUri = Uri.withAppendedPath(filesUri, mediaId.toString()).toString()
+                        val k = if (path.isNotEmpty()) path else itemUri
+                        if (byPath.containsKey(k)) continue
+                    }
                     val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
+                    if (size <= 0L) continue
                     val dateMs = if (dateCol >= 0) c.getLong(dateCol) * 1000L else 0L
                     val itemUri = Uri.withAppendedPath(filesUri, mediaId.toString()).toString()
                     val key = if (path.isNotEmpty()) path else itemUri
@@ -1126,20 +1300,29 @@ internal object MediaLibraryHelper {
                             "name" to name,
                             "path" to path,
                             "contentUri" to itemUri,
-                            "mimeType" to "application/pdf",
+                            "mimeType" to mime.ifBlank { defaultMimeForExt(ext, kind) },
+                            "extension" to ext,
                             "sizeBytes" to size,
                             "dateModifiedMs" to dateMs,
                             "durationMs" to 0L,
-                            "kind" to "pdf"
+                            "kind" to kind,
+                            "isInIbadiaDownloads" to isInIbadiaDownloads(path)
                         )
                     }
                 }
             }
         } catch (_: Exception) {}
 
-        // 3. Direct storage walk when All Files Access is granted (catches unindexed PDFs/videos in Downloads/WhatsApp/Telegram)
+        // 5. Direct storage walk when All Files Access is granted (always includes Download/Ibadia first!)
         if (hasFullStorageAccess(context)) {
             try {
+                val dlIbadia = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Ibadia"
+                )
+                if (dlIbadia.exists()) {
+                    walkDirectory(dlIbadia, byPath, depth = 0)
+                }
                 val root = Environment.getExternalStorageDirectory()
                 if (root != null && root.exists()) {
                     walkDirectory(root, byPath, depth = 0)
@@ -1152,12 +1335,80 @@ internal object MediaLibraryHelper {
         }
     }
 
+    private fun queryMediaCollection(
+        context: Context,
+        uri: Uri,
+        fixedKind: String,
+        hasDuration: Boolean,
+        out: MutableMap<String, Map<String, Any>>,
+        maxItems: Int
+    ) {
+        try {
+            val projList = mutableListOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.MIME_TYPE
+            )
+            if (hasDuration) {
+                projList.add("duration")
+            }
+            context.contentResolver.query(
+                uri,
+                projList.toTypedArray(),
+                null,
+                null,
+                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            )?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val dataCol = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeCol = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val dateCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val mimeCol = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val durCol = if (hasDuration) c.getColumnIndex("duration") else -1
+                while (c.moveToNext() && out.size < maxItems) {
+                    val mediaId = c.getLong(idCol)
+                    val path = if (dataCol >= 0) c.getString(dataCol) ?: "" else ""
+                    val name = (if (nameCol >= 0) c.getString(nameCol) else null)
+                        ?: (if (path.isNotEmpty()) File(path).name else fixedKind)
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
+                    if (size <= 0L) continue
+                    val dateMs = if (dateCol >= 0) c.getLong(dateCol) * 1000L else 0L
+                    val mime = (if (mimeCol >= 0) c.getString(mimeCol) else null)
+                        ?: defaultMimeForExt(ext, fixedKind)
+                    val durMs = if (durCol >= 0) c.getLong(durCol) else 0L
+                    val itemUri = Uri.withAppendedPath(uri, mediaId.toString()).toString()
+                    val key = if (path.isNotEmpty()) path else itemUri
+                    if (!out.containsKey(key)) {
+                        out[key] = mapOf(
+                            "id" to key,
+                            "name" to name,
+                            "path" to path,
+                            "contentUri" to itemUri,
+                            "mimeType" to mime,
+                            "extension" to ext,
+                            "sizeBytes" to size,
+                            "dateModifiedMs" to dateMs,
+                            "durationMs" to durMs,
+                            "kind" to fixedKind,
+                            "isInIbadiaDownloads" to isInIbadiaDownloads(path)
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun walkDirectory(
         dir: File,
         out: MutableMap<String, Map<String, Any>>,
         depth: Int
     ) {
-        if (depth > 8 || out.size >= 4000) return
+        if (depth > 8 || out.size >= 6500) return
         val name = dir.name
         if (depth > 0 && (name.startsWith(".") || skipDirNames.contains(name))) return
         val children = dir.listFiles() ?: return
@@ -1168,20 +1419,20 @@ internal object MediaLibraryHelper {
                 val path = child.absolutePath
                 if (out.containsKey(path)) continue
                 val ext = child.extension.lowercase(Locale.ROOT)
-                val isPdf = pdfExtensions.contains(ext)
-                val isVideo = videoExtensions.contains(ext)
-                if (!isPdf && !isVideo) continue
+                val kind = classifyKind(ext, "") ?: continue
                 if (child.length() <= 0L) continue
                 out[path] = mapOf(
                     "id" to path,
                     "name" to child.name,
                     "path" to path,
                     "contentUri" to "",
-                    "mimeType" to if (isPdf) "application/pdf" else "video/$ext",
+                    "mimeType" to defaultMimeForExt(ext, kind),
+                    "extension" to ext,
                     "sizeBytes" to child.length(),
                     "dateModifiedMs" to child.lastModified(),
                     "durationMs" to 0L,
-                    "kind" to if (isPdf) "pdf" else "video"
+                    "kind" to kind,
+                    "isInIbadiaDownloads" to isInIbadiaDownloads(path)
                 )
             }
         }
@@ -1318,6 +1569,367 @@ internal object MediaLibraryHelper {
                 retriever.release()
             } catch (_: Exception) {}
         }
+    }
+
+    fun captureVideoFrameToIbadia(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        positionMs: Long,
+        fileName: String
+    ): Map<String, Any> {
+        val retriever = MediaMetadataRetriever()
+        val bitmap: Bitmap = try {
+            when {
+                !filePath.isNullOrBlank() && File(filePath).exists() ->
+                    retriever.setDataSource(filePath)
+                !contentUri.isNullOrBlank() ->
+                    retriever.setDataSource(context, Uri.parse(contentUri))
+                else -> throw IllegalStateException("Video source not found")
+            }
+            retriever.getFrameAtTime(
+                positionMs.coerceAtLeast(0L) * 1000L,
+                MediaMetadataRetriever.OPTION_CLOSEST
+            ) ?: retriever.getFrameAtTime(
+                positionMs.coerceAtLeast(0L) * 1000L,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            ) ?: throw IllegalStateException("Could not decode video frame")
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {}
+        }
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 96, out)
+        bitmap.recycle()
+        val safeName = if (fileName.lowercase(Locale.ROOT).endsWith(".png")) fileName else "$fileName.png"
+        return saveToIbadiaDownloads(context, out.toByteArray(), safeName, "image/png")
+    }
+
+    private fun sanitizeFileName(raw: String): String {
+        return raw.trim()
+            .replace(Regex("[\\\\/:*?\"<>|]+"), "_")
+            .replace(Regex("\\s+"), " ")
+            .ifBlank { "ibadia_file" }
+    }
+
+    private fun uniqueNameInDir(dir: File, desiredName: String): File {
+        val safe = sanitizeFileName(desiredName)
+        var candidate = File(dir, safe)
+        if (!candidate.exists()) return candidate
+        val dot = safe.lastIndexOf('.')
+        val stem = if (dot > 0) safe.substring(0, dot) else safe
+        val ext = if (dot > 0) safe.substring(dot) else ""
+        var counter = 1
+        while (candidate.exists() && counter < 999) {
+            candidate = File(dir, "${stem}_$counter$ext")
+            counter++
+        }
+        return candidate
+    }
+
+    fun saveToIbadiaDownloads(
+        context: Context,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ): Map<String, Any> {
+        val cleanName = sanitizeFileName(fileName)
+        val safeMime = mimeType.ifBlank { "application/octet-stream" }
+
+        // On Android 10+ (API 29+), MediaStore.Downloads saves visibly to Download/Ibadia with zero extra permissions!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val dlDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Ibadia"
+                )
+                val targetName = if (dlDir.exists()) uniqueNameInDir(dlDir, cleanName).name else cleanName
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, targetName)
+                    put(MediaStore.Downloads.MIME_TYPE, safeMime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Ibadia")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    val probablePath = File(dlDir, targetName).absolutePath
+                    try {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(probablePath),
+                            arrayOf(safeMime),
+                            null
+                        )
+                    } catch (_: Exception) {}
+                    return mapOf(
+                        "saved" to true,
+                        "path" to probablePath,
+                        "contentUri" to uri.toString(),
+                        "displayName" to targetName,
+                        "folder" to "Download/Ibadia"
+                    )
+                }
+            } catch (_: Exception) {
+                // Fall through to direct file write fallback.
+            }
+        }
+
+        // Legacy API < 29 or fallback when All Files Access is granted
+        val baseDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Ibadia"
+        )
+        if (!baseDir.exists()) baseDir.mkdirs()
+        val target = uniqueNameInDir(baseDir, cleanName)
+        FileOutputStream(target).use { out ->
+            out.write(bytes)
+            out.flush()
+        }
+        try {
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(target.absolutePath),
+                arrayOf(safeMime),
+                null
+            )
+        } catch (_: Exception) {}
+        return mapOf(
+            "saved" to true,
+            "path" to target.absolutePath,
+            "contentUri" to "",
+            "displayName" to target.name,
+            "folder" to "Download/Ibadia"
+        )
+    }
+
+    fun overwriteOriginal(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        bytes: ByteArray
+    ): Boolean {
+        if (!filePath.isNullOrBlank()) {
+            try {
+                val f = File(filePath)
+                if (f.exists() && f.canWrite()) {
+                    FileOutputStream(f, false).use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    try {
+                        MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null)
+                    } catch (_: Exception) {}
+                    return true
+                }
+            } catch (_: Exception) {}
+        }
+        if (!contentUri.isNullOrBlank()) {
+            try {
+                val uri = Uri.parse(contentUri)
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                    return true
+                }
+            } catch (_: Exception) {}
+        }
+        return false
+    }
+
+    fun readFileBytes(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        maxBytes: Int
+    ): ByteArray {
+        val stream = when {
+            !filePath.isNullOrBlank() && File(filePath).exists() -> {
+                val f = File(filePath)
+                if (f.length() > maxBytes.toLong()) {
+                    throw IllegalStateException("File exceeds safe edit size limit")
+                }
+                f.inputStream()
+            }
+            !contentUri.isNullOrBlank() ->
+                context.contentResolver.openInputStream(Uri.parse(contentUri))
+                    ?: throw IllegalStateException("Cannot read URI")
+            else -> throw IllegalStateException("File not found")
+        }
+        return stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) {
+                    throw IllegalStateException("File exceeds safe edit size limit")
+                }
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }
+
+    fun openInExternalApp(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        mimeType: String
+    ): Boolean {
+        return try {
+            val uri: Uri = when {
+                !filePath.isNullOrBlank() && File(filePath).exists() ->
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        File(filePath)
+                    )
+                !contentUri.isNullOrBlank() -> Uri.parse(contentUri)
+                else -> return false
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType.ifBlank { "*/*" })
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(intent, "Open with").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun saveFlattenedPdf(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        strokesByPageJson: String,
+        outputMode: String,
+        fileName: String
+    ): Map<String, Any> {
+        val strokesObj = JSONObject(strokesByPageJson)
+        var resolvedPath = filePath ?: ""
+        if (resolvedPath.isBlank() && !contentUri.isNullOrBlank()) {
+            val uri = Uri.parse(contentUri)
+            resolvedPath = copyContentUriToCache(
+                context,
+                uri,
+                resolveDisplayName(context, uri).ifBlank { "document.pdf" }
+            ) ?: ""
+        }
+        val pfd: ParcelFileDescriptor = when {
+            resolvedPath.isNotBlank() && File(resolvedPath).exists() ->
+                ParcelFileDescriptor.open(File(resolvedPath), ParcelFileDescriptor.MODE_READ_ONLY)
+            !contentUri.isNullOrBlank() ->
+                context.contentResolver.openFileDescriptor(Uri.parse(contentUri), "r")
+                    ?: throw IllegalStateException("Cannot open PDF")
+            else -> throw IllegalStateException("PDF not found")
+        }
+
+        val pdfBytes = ByteArrayOutputStream()
+        val renderer = PdfRenderer(pfd)
+        val outDoc = PdfDocument()
+        try {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            for (i in 0 until renderer.pageCount) {
+                val srcPage = renderer.openPage(i)
+                val pw = srcPage.width.coerceAtLeast(1)
+                val ph = srcPage.height.coerceAtLeast(1)
+                val renderScale = (1200f / pw.toFloat()).coerceIn(1.0f, 2.2f)
+                val bmpW = (pw * renderScale).toInt().coerceIn(300, 2200)
+                val bmpH = (ph * renderScale).toInt().coerceIn(300, 3200)
+                val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                val bmpCanvas = Canvas(bitmap)
+                bmpCanvas.drawColor(Color.WHITE)
+                srcPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                srcPage.close()
+
+                val pageInfo = PdfDocument.PageInfo.Builder(pw, ph, i + 1).create()
+                val outPage = outDoc.startPage(pageInfo)
+                val c = outPage.canvas
+                c.drawBitmap(bitmap, null, android.graphics.RectF(0f, 0f, pw.toFloat(), ph.toFloat()), null)
+                bitmap.recycle()
+
+                val pageStrokes = strokesObj.optJSONArray(i.toString())
+                if (pageStrokes != null) {
+                    for (s in 0 until pageStrokes.length()) {
+                        val st = pageStrokes.optJSONObject(s) ?: continue
+                        val pts = st.optJSONArray("pts") ?: continue
+                        if (pts.length() < 2) continue
+                        val colorVal = st.optLong("color", 0xFFDC2626L).toInt()
+                        val widthNorm = st.optDouble("w", 0.004).toFloat()
+                        val highlighter = st.optBoolean("hl", false)
+                        paint.color = if (highlighter) {
+                            Color.argb(96, Color.red(colorVal), Color.green(colorVal), Color.blue(colorVal))
+                        } else {
+                            colorVal
+                        }
+                        paint.strokeWidth = (widthNorm * pw).coerceAtLeast(1.0f)
+                        val path = Path()
+                        for (p in 0 until pts.length()) {
+                            val pt = pts.optJSONArray(p) ?: continue
+                            val nx = pt.optDouble(0, 0.0).toFloat() * pw
+                            val ny = pt.optDouble(1, 0.0).toFloat() * ph
+                            if (p == 0) path.moveTo(nx, ny) else path.lineTo(nx, ny)
+                        }
+                        c.drawPath(path, paint)
+                    }
+                }
+                outDoc.finishPage(outPage)
+            }
+            outDoc.writeTo(pdfBytes)
+        } finally {
+            try {
+                outDoc.close()
+            } catch (_: Exception) {}
+            try {
+                renderer.close()
+            } catch (_: Exception) {}
+            try {
+                pfd.close()
+            } catch (_: Exception) {}
+        }
+
+        val finalBytes = pdfBytes.toByteArray()
+        val safeName = if (fileName.lowercase(Locale.ROOT).endsWith(".pdf")) fileName else "$fileName.pdf"
+        if (outputMode == "overwrite") {
+            val ok = overwriteOriginal(context, filePath, contentUri, finalBytes)
+            if (ok) {
+                return mapOf(
+                    "saved" to true,
+                    "overwritten" to true,
+                    "fallbackDuplicate" to false,
+                    "path" to (filePath ?: ""),
+                    "displayName" to safeName
+                )
+            }
+            val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf").toMutableMap()
+            dup["overwritten"] = false
+            dup["fallbackDuplicate"] = true
+            return dup
+        }
+        val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf").toMutableMap()
+        dup["overwritten"] = false
+        dup["fallbackDuplicate"] = false
+        return dup
     }
 }
 

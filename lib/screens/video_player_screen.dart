@@ -13,6 +13,7 @@ import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/web_pwa_widgets.dart';
 
 /// Built-in Video Player with Ibadia-styled overlay controls:
 /// Play/Pause, ±10s skip, seekbar, speed selector, mute, fullscreen,
@@ -81,7 +82,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
           throw StateError('Video bytes missing on Web.');
         }
         final url = MediaLibraryBridge.instance.createWebVideoObjectUrl(
-          widget.item.webBytes!,
+          Uint8List.fromList(widget.item.webBytes!),
           widget.item.mimeType,
         );
         if (url == null) {
@@ -239,6 +240,28 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     setState(() => _meta = next);
   }
 
+  Future<void> _captureFrame(AppStrings t) async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized || kIsWeb) return;
+    final posMs = c.value.position.inMilliseconds;
+    final stem = widget.item.name.contains('.')
+        ? widget.item.name.substring(0, widget.item.name.lastIndexOf('.'))
+        : widget.item.name;
+    final res = await MediaLibraryBridge.instance.captureVideoFrame(
+      filePath: widget.item.path,
+      contentUri: widget.item.contentUri,
+      positionMs: posMs,
+      fileName: '${stem}_${posMs ~/ 1000}s.png',
+    );
+    if (!mounted) return;
+    showTopForegroundNotice(
+      context,
+      message: res.saved ? t.anyFileFrameSaved : t.anyFileSaveFailed,
+      textDirection: t.textDirection,
+      icon: res.saved ? Icons.photo_camera_rounded : Icons.error_outline_rounded,
+    );
+  }
+
   Future<void> _rename(AppStrings t) async {
     final name = await showMediaRenameDialog(
       context,
@@ -379,6 +402,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                           ),
                           onPressed: () => unawaited(_toggleStar()),
                         ),
+                        if (!kIsWeb)
+                          IconButton(
+                            color: Colors.white,
+                            tooltip: t.anyFileCaptureFrame,
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            onPressed: () => unawaited(_captureFrame(t)),
+                          ),
                         IconButton(
                           color: Colors.white,
                           icon: const Icon(Icons.folder_outlined),

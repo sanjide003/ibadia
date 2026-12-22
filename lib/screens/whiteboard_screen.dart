@@ -19,6 +19,7 @@ import '../services/local_bytes_store.dart';
 import '../services/unified_card_export.dart';
 import '../services/whiteboard_intelligence.dart';
 import '../services/whiteboard_storage_service.dart';
+import '../widgets/image_filter_utils.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import '../widgets/whiteboard_harakat_keypad.dart';
@@ -549,6 +550,14 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           cropTop: im.cropTop,
           cropRight: im.cropRight,
           cropBottom: im.cropBottom,
+          rotationDeg: im.rotationDeg,
+          flipX: im.flipX,
+          filterPreset: im.filter.presetId,
+          brightness: im.filter.brightness,
+          contrast: im.filter.contrast,
+          saturation: im.filter.saturation,
+          warmth: im.filter.warmth,
+          grayscale: im.filter.grayscale,
         ),
       );
     }
@@ -595,6 +604,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       image: decoded,
       initialWidth: initW,
       initialHeight: initH,
+      cropAndRotateOnly: true,
     );
     if (!mounted || result == null) {
       return;
@@ -631,6 +641,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       cropTop: result.cropTop,
       cropRight: result.cropRight,
       cropBottom: result.cropBottom,
+      rotationDeg: result.rotationDeg,
+      flipX: result.flipX,
     );
 
     _pushUndoSnapshot();
@@ -655,6 +667,8 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       initialCropTop: current.cropTop,
       initialCropRight: current.cropRight,
       initialCropBottom: current.cropBottom,
+      initialRotationDeg: current.rotationDeg,
+      initialFlipX: current.flipX,
     );
     if (!mounted || result == null) return;
     _pushUndoSnapshot();
@@ -669,8 +683,51 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                     cropTop: result.cropTop,
                     cropRight: result.cropRight,
                     cropBottom: result.cropBottom,
+                    rotationDeg: result.rotationDeg,
+                    flipX: result.flipX,
                   )
                 : im,
+          )
+          .toList();
+    });
+  }
+
+  void _rotateSelectedImage() {
+    final current = _selectedImage;
+    if (current == null) return;
+    double nextDeg = (current.rotationDeg + 90.0) % 360.0;
+    if (nextDeg > 180.0) nextDeg -= 360.0;
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = _images
+          .map(
+            (im) => im.id == current.id
+                ? im.copyWith(rotationDeg: nextDeg)
+                : im,
+          )
+          .toList();
+    });
+  }
+
+  Future<void> _openFiltersForSelectedImage(AppStrings t) async {
+    final current = _selectedImage;
+    if (current == null) return;
+    final nextFilter = await showImageFilterDialog(
+      context,
+      strings: t,
+      image: current.uiImage,
+      initialFilter: current.filter,
+      cropLeft: current.cropLeft,
+      cropTop: current.cropTop,
+      cropRight: current.cropRight,
+      cropBottom: current.cropBottom,
+    );
+    if (!mounted || nextFilter == null) return;
+    _pushUndoSnapshot();
+    _bumpState(() {
+      _images = _images
+          .map(
+            (im) => im.id == current.id ? im.copyWith(filter: nextFilter) : im,
           )
           .toList();
     });
@@ -850,6 +907,16 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           cropTop: sim.cropTop,
           cropRight: sim.cropRight,
           cropBottom: sim.cropBottom,
+          rotationDeg: sim.rotationDeg,
+          flipX: sim.flipX,
+          filter: WhiteboardImageFilter(
+            presetId: sim.filterPreset,
+            brightness: sim.brightness,
+            contrast: sim.contrast,
+            saturation: sim.saturation,
+            warmth: sim.warmth,
+            grayscale: sim.grayscale,
+          ),
         ),
       );
     }
@@ -4984,6 +5051,10 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                                         },
                                         onEditCrop: () => unawaited(
                                           _editSelectedImage(t),
+                                        ),
+                                        onRotate90: _rotateSelectedImage,
+                                        onFilters: () => unawaited(
+                                          _openFiltersForSelectedImage(t),
                                         ),
                                         onDuplicate: _duplicateSelectedImage,
                                         onDelete: _deleteSelectedImage,

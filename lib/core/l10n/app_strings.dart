@@ -1989,4 +1989,163 @@ class AppStrings {
         'തുടക്കം/അവസാനം • 5 നേരങ്ങൾ',
         'المشترك • الصبح • الظهر • العصر • المغرب • العشاء',
       );
+
+  // Whiteboard Rotation & Photo Filters
+  String get wbRotateTab => _p('Rotate', 'റൊട്ടേറ്റ്', 'تدوير');
+  String get wbRotateLeft90 => _p('-90°', '-90°', '-90°');
+  String get wbRotateRight90 => _p('+90°', '+90°', '+90°');
+  String get wbFlipHorizontal => _p('Flip', 'ഫ്ലിപ്', 'قلب أفقي');
+  String get wbResetRotate => _p('Reset Angle', 'ആംഗിൾ റീസെറ്റ്', 'إعادة الزاوية');
+  String get wbFineAngleLabel => _p('Angle', 'തിരിക്കുക (Angle)', 'الزاوية');
+  String get wbFiltersLabel => _p('Filters', 'ഫിൽട്ടറുകൾ', 'الفلاتر');
+  String get wbFilterPresetsTab => _p('Presets', 'ഡിഫോൾട്ട്', 'جاهز');
+  String get wbFilterManualTab => _p('Manual', 'മാനുവൽ', 'يدوي');
+  String get wbFilterOriginal => _p('Original', 'സാധാരണ', 'الأصلي');
+  String get wbFilterBW => _p('B & W', 'ബ്ലാക്ക് & വൈറ്റ്', 'أبيض وأسود');
+  String get wbFilterDocScan => _p('Doc Scan', 'ഡോക്യുമെന്റ്', 'مسح مستند');
+  String get wbFilterVivid => _p('Vivid', 'വിവിഡ്', 'حيوي');
+  String get wbFilterWarm => _p('Warm', 'വാം', 'دافئ');
+  String get wbFilterCool => _p('Cool', 'കൂൾ', 'بارد');
+  String get wbFilterSepia => _p('Sepia', 'സെപ്പിയ', 'بني كلاسيكي');
+  String get wbFilterSoft => _p('Soft', 'സോഫ്റ്റ്', 'ناعم');
+  String get wbBrightnessLabel => _p('Brightness', 'വെളിച്ചം', 'السطوع');
+  String get wbContrastLabel => _p('Contrast', 'കോൺട്രാസ്റ്റ്', 'التباين');
+  String get wbSaturationLabel => _p('Saturation', 'സാച്ചുറേഷൻ', 'التشبع');
+  String get wbWarmthLabel => _p('Warmth', 'ചൂട് (Warmth)', 'الدفء');
+  String get wbGrayscaleToggle => _p('Black & White Mode', 'ബ്ലാക്ക് & വൈറ്റ് മോഡ്', 'أبيض وأسود');
+  String get wbResetFilters => _p('Reset Filters', 'ഫിൽട്ടർ റീസെറ്റ്', 'إعادة الفلاتر');
+  String get wbUploadCropRotateHint => _p(
+        'Crop or rotate before placing. Resize, stretch & filters are available on the board.',
+        'ക്രോപ് അല്ലെങ്കിൽ റൊട്ടേറ്റ് ചെയ്ത് ചേർക്കുക. വലിപ്പം, സ്ട്രെച്ച്, ഫിൽട്ടർ എന്നിവ ബോർഡിൽ മാറ്റാം.',
+        'قم بالقص أو التدوير قبل الإدراج. تغيير الحجم والفلاتر متاحة على اللوحة.',
+      );
+
+  // AnyFile Multi-Format Hub, Nested Folders & Editors
+  String get anyFileTitle => _p('AnyFile', 'AnyFile', 'AnyFile');
+  String get anyFileFormatStrip => _p(
+        'PDF • Video • Audio • Image • Excel • Word • PPT',
+        'PDF • വീഡിയോ • ഓഡിയോ • ഇമേജ് • എക്സൽ • വേഡ് • PPT',
+        'PDF • فيديو • صوت • صور • إكسل • وورد • عروض',
+      );
+  String get anyFileMyFolders => _p('My Folders', 'എന്റെ ഫോൾഡറുകൾ', 'مجلداتي');
+  String get anyFileDownloads => _p('Ibadia Downloads', 'Ibadia ഡൗൺലോഡ്സ്', 'تنزيلات Ibadia');
+  String get anyFileDownloadsSubtitle => _p(
+        'Saved in Download/Ibadia',
+        'Download/Ibadia ഫോൾഡറിൽ',
+        'محفوظ في Download/Ibadia',
+      );
+  String get anyFileKindPdf => _p('PDF', 'PDF', 'PDF');
+  String get anyFileKindVideo => _p('Video', 'വീഡിയോ', 'فيديو');
+  String get anyFileKindAudio => _p('Audio', 'ഓഡിയോ', 'صوت');
+  String get anyFileKindImage => _p('Image', 'ഇമേജ്', 'صور');
+  String get anyFileKindExcel => _p('Excel', 'എക്സൽ', 'إكسل');
+  String get anyFileKindWord => _p('Word', 'വേഡ്', 'وورد');
+  String get anyFileKindPpt => _p('PPT', 'PPT', 'PPT');
+  String get anyFileNewSubfolder => _p('New Subfolder', 'പുതിയ സബ്ഫോൾഡർ', 'مجلد فرعي جديد');
+  String get anyFileMoveFolder => _p('Move Folder', 'ഫോൾഡർ മാറ്റുക', 'نقل المجلد');
+  String get anyFileRootFolder => _p('Top Level (My Folders)', 'പ്രധാന ഫോൾഡർ', 'المستوى الرئيسي');
+  String get anyFileEmptyFolder => _p(
+        'This folder is empty. Create a subfolder or add any file from the library.',
+        'ഈ ഫോൾഡർ ശൂന്യമാണ്. പുതിയ സബ്ഫോൾഡർ ഉണ്ടാക്കുകയോ ഏത് ഫയലും ഇതിലേക്ക് ചേർക്കുകയോ ചെയ്യാം.',
+        'هذا المجلد فارغ. أنشئ مجلداً فرعياً أو أضف أي ملف.',
+      );
+  String get anyFileSubfoldersCount => _p('folders', 'ഫോൾഡറുകൾ', 'مجلدات');
+  String get anyFileAllSearchHint => _p(
+        'Search any file or folder...',
+        'ഏത് ഫയലും ഫോൾഡറും തിരയുക...',
+        'ابحث عن أي ملف أو مجلد...',
+      );
+  String get anyFileAllFilesPermissionDesc => _p(
+        'Allow All Files Access so Ibadia can auto-scan PDF, Video, Audio, Image, Excel, Word and PPT files on your phone.',
+        'ഫോണിലുള്ള PDF, വീഡിയോ, ഓഡിയോ, ഇമേജ്, എക്സൽ, വേഡ്, PPT ഫയലുകൾ ഓട്ടോ-സ്കാൻ ചെയ്യാൻ All Files Access അനുമതി നൽകുക.',
+        'اسمح بالوصول إلى جميع الملفات للعثور على ملفات PDF والفيديو والصوت والصور والمستندات تلقائياً.',
+      );
+  String get anyFileWebHint => _p(
+        'Browser cannot auto-scan device folders. Tap Import to open any supported file.',
+        'ബ്രൗസറിൽ ഓട്ടോ-സ്കാൻ കഴിയില്ല. ഏത് ഫയലും തുറക്കാൻ Import അടിക്കുക.',
+        'لا يمكن للمتصفح فحص التخزين تلقائياً. اضغط استيراد لفتح أي ملف.',
+      );
+  String get anyFileOpenExternal => _p('Open in External App', 'പുറത്തുള്ള ആപ്പിൽ തുറക്കുക', 'فتح في تطبيق آخر');
+  String get anyFileSaveChanges => _p('Save Changes', 'സേവ് ചെയ്യുക', 'حفظ التغييرات');
+  String get anyFileSaveTitle => _p('Save File', 'ഫയൽ സേവ് ചെയ്യുക', 'حفظ الملف');
+  String get anyFileSaveQuestion => _p(
+        'Do you want to overwrite the original file or save a duplicate copy in Download/Ibadia?',
+        'യഥാർത്ഥ ഫയൽ തന്നെ മാറ്റണോ അതോ Download/Ibadia ഫോൾഡറിൽ പുതിയ പകർപ്പ് (Duplicate) ആയി സേവ് ചെയ്യണോ?',
+        'هل تريد استبدال الملف الأصلي أم حفظ نسخة جديدة في Download/Ibadia؟',
+      );
+  String get anyFileOverwriteOriginal => _p('Overwrite Original', 'യഥാർത്ഥ ഫയലിൽ സേവ് (Original)', 'استبدال الأصلي');
+  String get anyFileSaveDuplicate => _p('Save as Duplicate', 'പുതിയ പകർപ്പ് (Download/Ibadia)', 'حفظ كنسخة جديدة');
+  String get anyFileSavedToIbadia => _p(
+        'Saved to Download/Ibadia',
+        'Download/Ibadia ഫോൾഡറിൽ സേവ് ചെയ്തു',
+        'تم الحفظ في Download/Ibadia',
+      );
+  String get anyFileOverwrittenNotice => _p(
+        'Original file updated',
+        'യഥാർത്ഥ ഫയൽ അപ്ഡേറ്റ് ചെയ്തു',
+        'تم تحديث الملف الأصلي',
+      );
+  String get anyFileReadOnlyFallback => _p(
+        'Original file is read-only; saved a copy in Download/Ibadia',
+        'യഥാർത്ഥ ഫയൽ റീഡ്-ഒൺലി ആയതിനാൽ Download/Ibadia-യിൽ പകർപ്പ് സേവ് ചെയ്തു',
+        'الملف الأصلي للقراءة فقط؛ تم حفظ نسخة في Download/Ibadia',
+      );
+  String get anyFileSaveFailed => _p(
+        'Could not save this file right now.',
+        'ഈ ഫയൽ ഇപ്പോൾ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല.',
+        'تعذر حفظ هذا الملف الآن.',
+      );
+  String get anyFileUnsavedTitle => _p('Unsaved Changes', 'സേവ് ചെയ്യാത്ത മാറ്റങ്ങൾ', 'تغييرات غير محفوظة');
+  String get anyFileUnsavedBody => _p(
+        'Leave without saving your changes?',
+        'മാറ്റങ്ങൾ സേവ് ചെയ്യാതെ പുറത്തുപോകണോ?',
+        'هل تريد المغادرة بدون حفظ التغييرات؟',
+      );
+  String get anyFileDiscardBtn => _p('Discard', 'വേണ്ട', 'تجاهل');
+  String get anyFileSaveFlattenedPdf => _p('Save Flattened PDF', 'വരകൾ ചേർത്ത് PDF സേവ്', 'حفظ PDF مع الرسوم');
+  String get anyFileCaptureFrame => _p('Capture Frame', 'ഫ്രെയിം സേവ് (PNG)', 'التقاط صورة');
+  String get anyFileFrameSaved => _p(
+        'Video frame saved to Download/Ibadia',
+        'വീഡിയോ ഫ്രെയിം Download/Ibadia-യിൽ സേവ് ചെയ്തു',
+        'تم حفظ اللقطة في Download/Ibadia',
+      );
+  String get anyFileLegacyBinaryNote => _p(
+        'This legacy binary Office format is best viewed in an external Office app. Tap below to open it.',
+        'ഈ പഴയ ഓഫീസ് ഫോർമാറ്റ് പുറത്തുള്ള ഓഫീസ് ആപ്പിൽ തുറക്കുന്നതാണ് നല്ലത്.',
+        'يُفضل فتح هذا التنسيق القديم في تطبيق مكتب خارجي.',
+      );
+  String get anyFileAddRow => _p('Add Row', 'പുതിയ വരി', 'إضافة صف');
+  String get anyFileDeleteRow => _p('Delete Row', 'വരി നീക്കം ചെയ്യുക', 'حذف الصف');
+  String get anyFileEditCell => _p('Edit Cell', 'സെൽ എഡിറ്റ്', 'تعديل الخلية');
+  String get anyFileSearchCells => _p('Search cells...', 'സെല്ലിൽ തിരയുക...', 'ابحث في الخلايا...');
+  String get anyFilePresentMode => _p('Present', 'പ്രസന്റ്', 'عرض');
+  String get anyFileSlideLabel => _p('Slide', 'സ്ലൈഡ്', 'شريحة');
+  String get anyFileWordsCount => _p('words', 'വാക്കുകൾ', 'كلمات');
+  String get anyFileLoopLabel => _p('Loop', 'ലൂപ്പ്', 'تكرار');
+  String get anyFileNoTextExtracted => _p(
+        'Empty file. Start typing below.',
+        'ശൂന്യമായ ഫയലാണ്. താഴെ ടൈപ്പ് ചെയ്തു തുടങ്ങാം.',
+        'ملف فارغ. ابدأ الكتابة أدناه.',
+      );
+  String get anyFileCropMode => _p('Crop', 'ക്രോപ്', 'قص');
+  String get anyFileStretchMode => _p('Stretch', 'സ്ട്രെച്ച്', 'تمديد');
+  String get anyFileDrawMode => _p('Pen', 'പേന', 'قلم');
+  String get anyFileViewMode => _p('Zoom', 'സൂം', 'تكبير');
+  String get anyFileCancel => _p('Cancel', 'റദ്ദാക്കുക', 'إلغاء');
+  String get anyFileExportedToDownloads => _p(
+        'Saved to Download/Ibadia',
+        'Download/Ibadia ഫോൾഡറിൽ സേവ് ചെയ്തു',
+        'تم الحفظ في Download/Ibadia',
+      );
+  String get anyFileAddToFolders => _p('Add to Folders', 'ഫോൾഡറിൽ ചേർക്കുക', 'إضافة إلى مجلدات');
+  String get anyFileNoFilesInCategory => _p(
+        'No files in this category yet.',
+        'ഈ വിഭാഗത്തിൽ ഫയലുകൾ ഒന്നുമില്ല.',
+        'لا توجد ملفات في هذا القسم بعد.',
+      );
+  String get anyFileWebSaveNote => _p(
+        'Downloaded via your browser.',
+        'ബ്രൗസർ വഴി ഡൗൺലോഡ് ചെയ്തു.',
+        'تم التنزيل عبر المتصفح.',
+      );
 }

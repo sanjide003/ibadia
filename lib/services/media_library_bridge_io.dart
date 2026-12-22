@@ -167,3 +167,137 @@ bool localFileExistsImpl(String path) {
     return false;
   }
 }
+
+Future<MediaSaveResult> saveFileToIbadiaDownloadsImpl({
+  required Uint8List bytes,
+  required String fileName,
+  required String mimeType,
+}) async {
+  if (!Platform.isAndroid) return MediaSaveResult.failed;
+  try {
+    final raw = await _channel.invokeMethod<dynamic>(
+      'saveFileToIbadiaDownloads',
+      {
+        'bytes': bytes,
+        'fileName': fileName,
+        'mimeType': mimeType,
+      },
+    );
+    if (raw is Map) {
+      return MediaSaveResult.fromMap(raw);
+    }
+  } catch (_) {}
+  return MediaSaveResult.failed;
+}
+
+Future<bool> overwriteOriginalFileImpl({
+  String? filePath,
+  String? contentUri,
+  required Uint8List bytes,
+}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>(
+      'overwriteOriginalFile',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'bytes': bytes,
+      },
+    );
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<Uint8List?> readFileBytesImpl({
+  String? filePath,
+  String? contentUri,
+  int maxBytes = 25 * 1024 * 1024,
+}) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>(
+      'readFileBytes',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'maxBytes': maxBytes,
+      },
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> openExternalAppImpl({
+  String? filePath,
+  String? contentUri,
+  required String mimeType,
+}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>(
+      'openExternalApp',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'mimeType': mimeType,
+      },
+    );
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<MediaSaveResult> captureVideoFrameImpl({
+  String? filePath,
+  String? contentUri,
+  required int positionMs,
+  required String fileName,
+}) async {
+  if (!Platform.isAndroid) return MediaSaveResult.failed;
+  try {
+    final raw = await _channel.invokeMethod<dynamic>(
+      'captureVideoFrame',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'positionMs': positionMs,
+        'fileName': fileName,
+      },
+    );
+    if (raw is Map) {
+      return MediaSaveResult.fromMap(raw);
+    }
+  } catch (_) {}
+  return MediaSaveResult.failed;
+}
+
+Future<MediaSaveResult> saveFlattenedPdfImpl({
+  String? filePath,
+  String? contentUri,
+  required String strokesByPageJson,
+  required String outputMode,
+  required String fileName,
+}) async {
+  if (!Platform.isAndroid) return MediaSaveResult.failed;
+  try {
+    final raw = await _channel.invokeMethod<dynamic>(
+      'saveFlattenedPdf',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'strokesByPageJson': strokesByPageJson,
+        'outputMode': outputMode,
+        'fileName': fileName,
+      },
+    );
+    if (raw is Map) {
+      return MediaSaveResult.fromMap(raw);
+    }
+  } catch (_) {}
+  return MediaSaveResult.failed;
+}

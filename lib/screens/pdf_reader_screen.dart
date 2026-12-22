@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +13,7 @@ import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/web_pwa_widgets.dart';
 
 /// Built-in PDF Reader with smooth pinch-to-zoom, page jump scrubber/dialog,
 /// Star, Folders, Rename, Share, and per-page Pen / Highlighter / Eraser
@@ -93,7 +95,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
         filePath: widget.item.path.isNotEmpty ? widget.item.path : null,
         contentUri:
             widget.item.contentUri.isNotEmpty ? widget.item.contentUri : null,
-        webBytes: widget.item.webBytes,
+        webBytes: widget.item.webBytes != null
+            ? Uint8List.fromList(widget.item.webBytes!)
+            : null,
       );
       if (!mounted) {
         unawaited(MediaLibraryBridge.instance.closePdfDocument(handle.docId));
@@ -211,6 +215,64 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
       MediaLibraryService.instance.saveLastPdfPage(widget.item.stableKey, safe),
     );
     unawaited(_loadPage(safe));
+  }
+
+  Future<void> _saveFlattenedPdf(AppStrings t) async {
+    if (kIsWeb) {
+      if (widget.item.webBytes != null && widget.item.webBytes!.isNotEmpty) {
+        final mode =
+            await showSaveOriginalOrDuplicateDialog(context, strings: t);
+        if (mode == SaveTargetMode.cancel || !mounted) return;
+        await saveEditedMediaBytes(
+          context,
+          strings: t,
+          item: widget.item,
+          bytes: Uint8List.fromList(widget.item.webBytes!),
+          mode: mode,
+        );
+      }
+      return;
+    }
+
+    final mode = await showSaveOriginalOrDuplicateDialog(context, strings: t);
+    if (mode == SaveTargetMode.cancel || !mounted) return;
+
+    final payload = <String, dynamic>{};
+    _allStrokes.forEach((pageIdx, list) {
+      if (list.isNotEmpty) {
+        payload[pageIdx.toString()] = list.map((s) => s.toNativeJson()).toList();
+      }
+    });
+
+    final stem = widget.item.name.contains('.')
+        ? widget.item.name.substring(0, widget.item.name.lastIndexOf('.'))
+        : widget.item.name;
+    final outName = mode == SaveTargetMode.overwriteOriginal
+        ? widget.item.name
+        : '${stem}_annotated.pdf';
+
+    final res = await MediaLibraryBridge.instance.saveFlattenedPdf(
+      filePath: widget.item.path,
+      contentUri: widget.item.contentUri,
+      strokesByPageJson: jsonEncode(payload),
+      outputMode:
+          mode == SaveTargetMode.overwriteOriginal ? 'overwrite' : 'duplicate',
+      fileName: outName,
+    );
+    if (!mounted) return;
+    final msg = !res.saved
+        ? t.anyFileSaveFailed
+        : res.overwritten
+            ? t.anyFileOverwrittenNotice
+            : res.fallbackDuplicate
+                ? t.anyFileReadOnlyFallback
+                : t.anyFileSavedToIbadia;
+    showTopForegroundNotice(
+      context,
+      message: msg,
+      textDirection: t.textDirection,
+      icon: res.saved ? Icons.download_done_rounded : Icons.error_outline_rounded,
+    );
   }
 
   Future<void> _showPageJumpDialog(AppStrings t) async {
@@ -540,10 +602,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 _activeStroke = null;
               }),
             ),
+            IconButton(
+              tooltip: t.anyFileSaveFlattenedPdf,
+              icon: const Icon(Icons.save_alt_rounded, color: Colors.white),
+              onPressed: _doc == null
+                  ? null
+                  : () => unawaited(_saveFlattenedPdf(t)),
+            ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (act) {
                 switch (act) {
+                  case 'flatten':
+                    unawaited(_saveFlattenedPdf(t));
                   case 'jump':
                     unawaited(_showPageJumpDialog(t));
                   case 'folder':
@@ -557,6 +628,13 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 }
               },
               itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'flatten',
+                  child: _MenuRow(
+                    Icons.save_alt_rounded,
+                    t.anyFileSaveFlattenedPdf,
+                  ),
+                ),
                 PopupMenuItem(
                   value: 'jump',
                   child: _MenuRow(Icons.find_in_page_rounded, t.mediaJumpToPage),

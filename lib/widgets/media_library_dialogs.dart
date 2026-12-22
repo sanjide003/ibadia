@@ -1,11 +1,14 @@
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
+import 'web_pwa_widgets.dart';
 
 Future<String?> showMediaRenameDialog(
   BuildContext context, {
@@ -50,6 +53,36 @@ Future<String?> showMediaRenameDialog(
   return trimmed.isEmpty ? null : trimmed;
 }
 
+/// Returns ordered `(folder, depth)` pairs representing the full nested folder tree.
+List<({MediaFolder folder, int depth, String pathLabel})> flattenFolderTree(
+  List<MediaFolder> all,
+) {
+  final result = <({MediaFolder folder, int depth, String pathLabel})>[];
+  final visited = <String>{};
+
+  void visit(String? parentId, int depth, String prefix) {
+    final kids = all
+        .where((f) => (f.parentId ?? '') == (parentId ?? ''))
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    for (final k in kids) {
+      if (!visited.add(k.id)) continue;
+      final full = prefix.isEmpty ? k.name : '$prefix / ${k.name}';
+      result.add((folder: k, depth: depth, pathLabel: full));
+      visit(k.id, depth + 1, full);
+    }
+  }
+
+  visit(null, 0, '');
+  // Safety catch for any orphaned folders
+  for (final f in all) {
+    if (visited.add(f.id)) {
+      result.add((folder: f, depth: 0, pathLabel: f.name));
+    }
+  }
+  return result;
+}
+
 Future<List<String>?> showAssignMediaFoldersDialog(
   BuildContext context, {
   required AppStrings strings,
@@ -65,98 +98,398 @@ Future<List<String>?> showAssignMediaFoldersDialog(
   return showDialog<List<String>>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => Directionality(
-        textDirection: strings.textDirection,
-        child: AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.folder_rounded, size: 22),
-              const SizedBox(width: 8),
-              Expanded(child: Text(strings.mediaAddToFolder)),
-              IconButton(
-                tooltip: strings.mediaCreateFolder,
-                icon: const Icon(Icons.create_new_folder_rounded),
+      builder: (ctx, setLocal) {
+        final flat = flattenFolderTree(folders);
+        return Directionality(
+          textDirection: strings.textDirection,
+          child: AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.folder_rounded, size: 22),
+                const SizedBox(width: 8),
+                Expanded(child: Text(strings.mediaAddToFolder)),
+                IconButton(
+                  tooltip: strings.mediaCreateFolder,
+                  icon: const Icon(Icons.create_new_folder_rounded),
+                  onPressed: () async {
+                    final name = await showMediaRenameDialog(
+                      ctx,
+                      strings: strings,
+                      title: strings.mediaCreateFolder,
+                      currentName: '',
+                    );
+                    if (name == null) return;
+                    final updated =
+                        await MediaLibraryService.instance.createFolder(name);
+                    final created = updated.where(
+                      (f) => !folders.any((old) => old.id == f.id),
+                    );
+                    setLocal(() {
+                      folders = updated;
+                      for (final c in created) {
+                        selected.add(c.id);
+                      }
+                    });
+                  },
+                ),
+              ],
+            ),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360, minWidth: 270),
+              child: flat.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(
+                        strings.mediaNoFolders,
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: flat.length,
+                      itemBuilder: (_, i) {
+                        final entry = flat[i];
+                        final checked = selected.contains(entry.folder.id);
+                        return CheckboxListTile(
+                          value: checked,
+                          contentPadding: EdgeInsetsDirectional.only(
+                            start: 4.0 + (entry.depth.clamp(0, 5) * 16.0),
+                            end: 4.0,
+                          ),
+                          title: Text(
+                            entry.folder.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: entry.depth > 0
+                              ? Text(
+                                  entry.pathLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11),
+                                )
+                              : null,
+                          secondary: Icon(
+                            entry.depth > 0
+                                ? Icons.subdirectory_arrow_right_rounded
+                                : Icons.folder_outlined,
+                            color: checked ? primary : null,
+                            size: 20,
+                          ),
+                          onChanged: (v) {
+                            setLocal(() {
+                              if (v == true) {
+                                selected.add(entry.folder.id);
+                              } else {
+                                selected.remove(entry.folder.id);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(strings.closeLabel),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: () async {
-                  final name = await showMediaRenameDialog(
-                    ctx,
-                    strings: strings,
-                    title: strings.mediaCreateFolder,
-                    currentName: '',
-                  );
-                  if (name == null) return;
-                  final updated =
-                      await MediaLibraryService.instance.createFolder(name);
-                  final created = updated.where(
-                    (f) => !folders.any((old) => old.id == f.id),
-                  );
-                  setLocal(() {
-                    folders = updated;
-                    for (final c in created) {
-                      selected.add(c.id);
-                    }
-                  });
+                  final list = selected.toList();
+                  await MediaLibraryService.instance
+                      .setItemFolders(itemKey, list);
+                  if (ctx.mounted) Navigator.pop(ctx, list);
                 },
+                child: Text(strings.whiteboardDoneLabel),
               ),
             ],
           ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 340, minWidth: 260),
-            child: folders.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Text(
-                      strings.mediaNoFolders,
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: folders.length,
-                    itemBuilder: (_, i) {
-                      final f = folders[i];
-                      final checked = selected.contains(f.id);
-                      return CheckboxListTile(
-                        value: checked,
-                        title: Text(f.name),
-                        secondary: Icon(
-                          Icons.folder_outlined,
-                          color: checked ? primary : null,
-                        ),
-                        onChanged: (v) {
-                          setLocal(() {
-                            if (v == true) {
-                              selected.add(f.id);
-                            } else {
-                              selected.remove(f.id);
-                            }
-                          });
-                        },
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(strings.closeLabel),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: primary,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final list = selected.toList();
-                await MediaLibraryService.instance.setItemFolders(itemKey, list);
-                if (ctx.mounted) Navigator.pop(ctx, list);
-              },
-              child: Text(strings.whiteboardDoneLabel),
-            ),
+        );
+      },
+    ),
+  );
+}
+
+/// Dialog allowing the user to move a folder to Top Level or any non-descendant folder.
+Future<String?> showMoveFolderDialog(
+  BuildContext context, {
+  required AppStrings strings,
+  required List<MediaFolder> allFolders,
+  required MediaFolder folderToMove,
+}) async {
+  final blocked =
+      MediaLibraryService.instance.descendantIds(allFolders, folderToMove.id);
+  final flat = flattenFolderTree(allFolders)
+      .where((e) => !blocked.contains(e.folder.id))
+      .toList();
+
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.drive_file_move_rounded, size: 22),
+            const SizedBox(width: 8),
+            Expanded(child: Text(strings.anyFileMoveFolder)),
           ],
         ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360, minWidth: 260),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.home_work_outlined),
+                title: Text(strings.anyFileRootFolder),
+                selected: folderToMove.parentId == null,
+                onTap: () => Navigator.pop(ctx, '__ROOT__'),
+              ),
+              const Divider(height: 1),
+              ...flat.map(
+                (entry) => ListTile(
+                  contentPadding: EdgeInsetsDirectional.only(
+                    start: 16.0 + (entry.depth.clamp(0, 5) * 14.0),
+                    end: 12.0,
+                  ),
+                  leading: const Icon(Icons.folder_outlined, size: 20),
+                  title: Text(
+                    entry.folder.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selected: folderToMove.parentId == entry.folder.id,
+                  onTap: () => Navigator.pop(ctx, entry.folder.id),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(strings.anyFileCancel),
+          ),
+        ],
       ),
     ),
   );
+}
+
+/// Mandatory save confirmation shown every time edits are saved inside AnyFile.
+Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
+  BuildContext context, {
+  required AppStrings strings,
+}) async {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final primary = AppBranding.headerColor(isDark: isDark);
+  final mode = await showDialog<SaveTargetMode>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.save_rounded, color: primary, size: 22),
+            const SizedBox(width: 8),
+            Expanded(child: Text(strings.anyFileSaveTitle)),
+          ],
+        ),
+        content: Text(strings.anyFileSaveQuestion),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, SaveTargetMode.cancel),
+            child: Text(strings.anyFileCancel),
+          ),
+          if (!kIsWeb)
+            OutlinedButton.icon(
+              onPressed: () =>
+                  Navigator.pop(ctx, SaveTargetMode.overwriteOriginal),
+              icon: const Icon(Icons.edit_document, size: 17),
+              label: Text(strings.anyFileOverwriteOriginal),
+            ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, SaveTargetMode.saveDuplicate),
+            icon: const Icon(Icons.file_copy_rounded, size: 17),
+            label: Text(strings.anyFileSaveDuplicate),
+          ),
+        ],
+      ),
+    ),
+  );
+  return mode ?? SaveTargetMode.cancel;
+}
+
+/// Saves edited bytes according to [mode] (`overwriteOriginal` vs `saveDuplicate`
+/// into `Download/Ibadia`) and shows an accurate foreground notice.
+Future<MediaSaveResult> saveEditedMediaBytes(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required Uint8List bytes,
+  required SaveTargetMode mode,
+  String? suggestedFileName,
+}) async {
+  if (mode == SaveTargetMode.cancel) return MediaSaveResult.failed;
+
+  final baseName = suggestedFileName?.trim().isNotEmpty == true
+      ? suggestedFileName!.trim()
+      : item.name;
+  final mime = item.mimeType.isNotEmpty
+      ? item.mimeType
+      : MediaFormatMeta.defaultMimeType(baseName, item.kind);
+
+  if (kIsWeb) {
+    try {
+      final dot = baseName.lastIndexOf('.');
+      final stem = dot > 0 ? baseName.substring(0, dot) : baseName;
+      final ext = dot > 0 ? baseName.substring(dot + 1) : item.effectiveExtension;
+      await FileSaver.instance.saveFile(
+        name: '${stem}_edited',
+        bytes: bytes,
+        ext: ext.isNotEmpty ? ext : 'bin',
+        mimeType: MimeType.other,
+      );
+      if (context.mounted) {
+        showTopForegroundNotice(
+          context,
+          message: strings.anyFileWebSaveNote,
+          textDirection: strings.textDirection,
+          icon: Icons.download_done_rounded,
+        );
+      }
+      return MediaSaveResult(saved: true, displayName: '${stem}_edited.$ext');
+    } catch (_) {
+      if (context.mounted) {
+        showTopForegroundNotice(
+          context,
+          message: strings.anyFileSaveFailed,
+          textDirection: strings.textDirection,
+          icon: Icons.error_outline_rounded,
+        );
+      }
+      return MediaSaveResult.failed;
+    }
+  }
+
+  if (mode == SaveTargetMode.overwriteOriginal) {
+    final ok = await MediaLibraryBridge.instance.overwriteOriginalFile(
+      filePath: item.path,
+      contentUri: item.contentUri,
+      bytes: bytes,
+    );
+    if (ok) {
+      if (context.mounted) {
+        showTopForegroundNotice(
+          context,
+          message: strings.anyFileOverwrittenNotice,
+          textDirection: strings.textDirection,
+          icon: Icons.check_circle_rounded,
+        );
+      }
+      return MediaSaveResult(
+        saved: true,
+        overwritten: true,
+        path: item.path,
+        displayName: item.name,
+      );
+    }
+
+    // Read-only fallback → save duplicate in Download/Ibadia and inform honestly.
+    final dup = await MediaLibraryBridge.instance.saveFileToIbadiaDownloads(
+      bytes: bytes,
+      fileName: _appendEditedSuffix(baseName),
+      mimeType: mime,
+    );
+    if (context.mounted) {
+      showTopForegroundNotice(
+        context,
+        message: dup.saved
+            ? strings.anyFileReadOnlyFallback
+            : strings.anyFileSaveFailed,
+        textDirection: strings.textDirection,
+        icon: dup.saved ? Icons.info_outline_rounded : Icons.error_outline_rounded,
+      );
+    }
+    return MediaSaveResult(
+      saved: dup.saved,
+      fallbackDuplicate: dup.saved,
+      path: dup.path,
+      displayName: dup.displayName,
+    );
+  }
+
+  // Save as Duplicate in Download/Ibadia
+  final dup = await MediaLibraryBridge.instance.saveFileToIbadiaDownloads(
+    bytes: bytes,
+    fileName: _appendEditedSuffix(baseName),
+    mimeType: mime,
+  );
+  if (context.mounted) {
+    showTopForegroundNotice(
+      context,
+      message: dup.saved ? strings.anyFileSavedToIbadia : strings.anyFileSaveFailed,
+      textDirection: strings.textDirection,
+      icon: dup.saved ? Icons.download_done_rounded : Icons.error_outline_rounded,
+    );
+  }
+  return dup;
+}
+
+String _appendEditedSuffix(String fileName) {
+  final dot = fileName.lastIndexOf('.');
+  if (dot > 0) {
+    return '${fileName.substring(0, dot)}_edited${fileName.substring(dot)}';
+  }
+  return '${fileName}_edited';
+}
+
+/// Reads raw bytes for any [MediaLibraryItem] on Web or Android.
+Future<Uint8List?> readMediaItemBytes(MediaLibraryItem item) async {
+  if (item.webBytes != null && item.webBytes!.isNotEmpty) {
+    return Uint8List.fromList(item.webBytes!);
+  }
+  return MediaLibraryBridge.instance.readFileBytes(
+    filePath: item.path,
+    contentUri: item.contentUri,
+  );
+}
+
+Future<bool> confirmDiscardUnsavedChanges(
+  BuildContext context, {
+  required AppStrings strings,
+}) async {
+  final res = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        title: Text(strings.anyFileUnsavedTitle),
+        content: Text(strings.anyFileUnsavedBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(strings.anyFileCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(strings.anyFileDiscardBtn),
+          ),
+        ],
+      ),
+    ),
+  );
+  return res == true;
 }
 
 Future<void> shareMediaItem(
@@ -171,7 +504,7 @@ Future<void> shareMediaItem(
       await Share.shareXFiles(
         [
           XFile.fromData(
-            item.webBytes!,
+            Uint8List.fromList(item.webBytes!),
             name: item.name,
             mimeType: item.mimeType,
           ),

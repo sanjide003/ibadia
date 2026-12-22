@@ -32,10 +32,8 @@ import 'haddad_screen.dart';
 import 'ibadah_guide_screen.dart';
 import 'majlisunnoor_screen.dart';
 import 'media_library_screen.dart';
-import 'pdf_reader_screen.dart';
 import 'settings_screen.dart';
 import 'surah_reader_screen.dart';
-import 'video_player_screen.dart';
 import 'whiteboard_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -168,15 +166,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   void _openExternalMedia(MediaLibraryItem item) {
     if (!mounted) return;
-    if (item.isPdf) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => PdfReaderScreen(item: item)),
-      );
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
-      );
-    }
+    unawaited(openAnyMediaItem(context, item));
   }
 
   @override

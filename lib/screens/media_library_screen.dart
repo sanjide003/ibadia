@@ -13,20 +13,58 @@ import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
+import 'audio_player_screen.dart';
+import 'image_editor_screen.dart';
+import 'office_editor_screens.dart';
 import 'pdf_reader_screen.dart';
 import 'video_player_screen.dart';
 
-enum _MediaTab { all, pdfs, videos, starred, folders }
+/// Shared dispatcher opening any [MediaLibraryItem] in its dedicated viewer/editor.
+Future<void> openAnyMediaItem(
+  BuildContext context,
+  MediaLibraryItem item, {
+  MediaItemMeta? meta,
+}) async {
+  final effectiveMeta =
+      meta ?? await MediaLibraryService.instance.getMeta(item.stableKey);
+  if (!context.mounted) return;
+  Widget screen;
+  switch (item.kind) {
+    case MediaKind.pdf:
+      screen = PdfReaderScreen(item: item);
+      break;
+    case MediaKind.video:
+      screen = VideoPlayerScreen(item: item);
+      break;
+    case MediaKind.audio:
+      screen = AudioPlayerScreen(item: item, initialMeta: effectiveMeta);
+      break;
+    case MediaKind.image:
+      screen = ImageEditorScreen(item: item, initialMeta: effectiveMeta);
+      break;
+    case MediaKind.excel:
+      screen = ExcelEditorScreen(item: item, initialMeta: effectiveMeta);
+      break;
+    case MediaKind.word:
+      screen = WordTextEditorScreen(item: item, initialMeta: effectiveMeta);
+      break;
+    case MediaKind.ppt:
+      screen = PptViewerEditorScreen(item: item, initialMeta: effectiveMeta);
+      break;
+  }
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => screen),
+  );
+}
 
-enum _MediaSort { recent, name, size, type }
+enum _HubView { home, starred, folders, downloads, kind }
 
-/// Home Feature Screen: PDF & Video Library with Android All Files Access
-/// auto-scan, manual Import (Android & Web), Star, Virtual Folders, Rename,
-/// Sort, Search, and seamless navigation to PdfReaderScreen / VideoPlayerScreen.
+enum _SortMode { recent, name, size, type }
+
+/// AnyFile — Unified Multi-Format Classroom Hub (PDF, Video, Audio, Image, Excel, Word, PPT)
+/// with Starred, unlimited nested My Folders, Ibadia Downloads shortcut, and Search.
 class MediaLibraryScreen extends ConsumerStatefulWidget {
-  final MediaLibraryItem? initialExternalItem;
-
-  const MediaLibraryScreen({super.key, this.initialExternalItem});
+  const MediaLibraryScreen({super.key});
 
   @override
   ConsumerState<MediaLibraryScreen> createState() => _MediaLibraryScreenState();
@@ -35,30 +73,28 @@ class MediaLibraryScreen extends ConsumerStatefulWidget {
 class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     with WidgetsBindingObserver {
   final TextEditingController _searchCtrl = TextEditingController();
-  final Map<String, Uint8List?> _thumbCache = {};
+  final Map<String, Uint8List?> _videoThumbs = {};
 
-  _MediaTab _tab = _MediaTab.all;
-  _MediaSort _sort = _MediaSort.recent;
-  String? _openedFolderId;
+  List<MediaLibraryItem> _allItems = [];
+  List<MediaFolder> _folders = [];
+  Map<String, MediaItemMeta> _metaMap = {};
+  StoragePermissionInfo _perm = StoragePermissionInfo.unsupported;
 
-  bool _loading = true;
   bool _scanning = false;
-  StoragePermissionInfo _permInfo = StoragePermissionInfo.unsupported;
-  List<MediaLibraryItem> _deviceItems = const [];
-  List<MediaFolder> _folders = const [];
-  Map<String, MediaItemMeta> _metaMap = const {};
+  bool _initialLoaded = false;
+  bool _waitingForPerm = false;
+  String _searchQuery = '';
+  _SortMode _sortMode = _SortMode.recent;
+
+  _HubView _view = _HubView.home;
+  MediaKind? _activeKind;
+  String? _activeFolderId; // null => top-level My Folders
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_initialLoad());
-    final ext = widget.initialExternalItem;
-    if (ext != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openItem(ext);
-      });
-    }
+    unawaited(_bootstrap());
   }
 
   @override
@@ -70,13 +106,13 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        MediaLibraryBridge.instance.isNativeAutoScanSupported) {
-      unawaited(_refreshStorageAndScan(silent: true));
+    if (state == AppLifecycleState.resumed && _waitingForPerm) {
+      _waitingForPerm = false;
+      unawaited(_refreshPermissionAndScan());
     }
   }
 
-  Future<void> _initialLoad() async {
+  Future<void> _bootstrap() async {
     final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
     final perm = await MediaLibraryBridge.instance.getStoragePermissionStatus();
@@ -84,72 +120,117 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     setState(() {
       _folders = folders;
       _metaMap = meta;
-      _permInfo = perm;
-      _loading = false;
+      _perm = perm;
+      _allItems = List<MediaLibraryItem>.from(
+        MediaLibraryService.instance.importedItems,
+      );
+      _initialLoaded = true;
     });
     if (MediaLibraryBridge.instance.isNativeAutoScanSupported) {
-      await _refreshStorageAndScan(silent: false);
+      unawaited(_scanStorage());
     }
   }
 
-  Future<void> _refreshStorageAndScan({required bool silent}) async {
-    if (!silent && mounted) setState(() => _scanning = true);
+  Future<void> _refreshPermissionAndScan() async {
     final perm = await MediaLibraryBridge.instance.getStoragePermissionStatus();
-    final scanned = await MediaLibraryBridge.instance.scanAllDeviceMedia();
+    if (!mounted) return;
+    setState(() => _perm = perm);
+    await _scanStorage();
+  }
+
+  Future<void> _scanStorage() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+    try {
+      final scanned = await MediaLibraryBridge.instance.scanAllDeviceMedia();
+      final imported = MediaLibraryService.instance.importedItems;
+      final byKey = <String, MediaLibraryItem>{};
+      for (final item in imported) {
+        byKey[item.stableKey] = item;
+      }
+      for (final item in scanned) {
+        byKey.putIfAbsent(item.stableKey, () => item);
+      }
+      if (!mounted) return;
+      setState(() => _allItems = byKey.values.toList());
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<void> _reloadMetaAndFolders() async {
+    final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
     if (!mounted) return;
     setState(() {
-      _permInfo = perm;
-      _deviceItems = scanned;
+      _folders = folders;
       _metaMap = meta;
-      _scanning = false;
     });
   }
 
   Future<void> _importFiles(AppStrings t) async {
     try {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const [
-          'pdf',
-          'mp4',
-          'mkv',
-          'webm',
-          'mov',
-          'avi',
-          '3gp',
-          'm4v',
-        ],
+        type: FileType.any,
         allowMultiple: true,
         withData: kIsWeb,
       );
       if (result == null || result.files.isEmpty) return;
-      MediaLibraryItem? firstImported;
+
+      MediaLibraryItem? singleToOpen;
+      int added = 0;
       for (final pf in result.files) {
-        final lower = pf.name.toLowerCase();
-        final isPdf = lower.endsWith('.pdf') ||
-            (pf.extension?.toLowerCase() == 'pdf');
+        final name = pf.name;
+        final kind = MediaFormatMeta.classify(name: name);
+        final ext = MediaFormatMeta.extractExtension(name);
+        final mime = MediaFormatMeta.defaultMimeType(name, kind);
+        final key = (pf.path != null && pf.path!.isNotEmpty)
+            ? pf.path!
+            : 'imp_${DateTime.now().millisecondsSinceEpoch}_${pf.name}';
         final item = MediaLibraryItem(
-          id: 'imp_${DateTime.now().millisecondsSinceEpoch}_${pf.name.hashCode}',
-          name: pf.name,
+          id: key,
+          name: name,
           path: kIsWeb ? '' : (pf.path ?? ''),
           contentUri: '',
-          mimeType: isPdf
-              ? 'application/pdf'
-              : 'video/${pf.extension?.toLowerCase() ?? 'mp4'}',
+          mimeType: mime,
+          extension: ext,
           sizeBytes: pf.size,
           dateModifiedMs: DateTime.now().millisecondsSinceEpoch,
           durationMs: 0,
-          kind: isPdf ? MediaKind.pdf : MediaKind.video,
-          webBytes: kIsWeb ? pf.bytes : null,
+          kind: kind,
+          isInIbadiaDownloads:
+              (pf.path ?? '').replaceAll('\\', '/').toLowerCase().contains('/download/ibadia/'),
+          webBytes: pf.bytes,
         );
         MediaLibraryService.instance.rememberImportedItem(item);
-        firstImported ??= item;
+        // If importing while inside a virtual folder, attach it automatically!
+        if (_view == _HubView.folders && _activeFolderId != null) {
+          final current = _metaMap[item.stableKey] ?? const MediaItemMeta();
+          if (!current.folderIds.contains(_activeFolderId!)) {
+            await MediaLibraryService.instance.setItemFolders(
+              item.stableKey,
+              [...current.folderIds, _activeFolderId!],
+            );
+          }
+        }
+        singleToOpen = item;
+        added++;
+      }
+
+      await _reloadMetaAndFolders();
+      final byKey = <String, MediaLibraryItem>{};
+      for (final item in MediaLibraryService.instance.importedItems) {
+        byKey[item.stableKey] = item;
+      }
+      for (final item in _allItems) {
+        byKey.putIfAbsent(item.stableKey, () => item);
       }
       if (!mounted) return;
-      setState(() {});
-      if (result.files.length == 1 && firstImported != null) {
-        _openItem(firstImported);
+      setState(() => _allItems = byKey.values.toList());
+
+      if (added == 1 && singleToOpen != null) {
+        await openAnyMediaItem(context, singleToOpen);
+        await _reloadMetaAndFolders();
       }
     } catch (_) {
       if (!mounted) return;
@@ -157,119 +238,163 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
         context,
         message: t.mediaOpenError,
         textDirection: t.textDirection,
-        icon: Icons.error_outline_rounded,
       );
     }
   }
 
-  List<MediaLibraryItem> get _allCombinedItems {
-    final map = <String, MediaLibraryItem>{};
-    for (final imp in MediaLibraryService.instance.importedItems) {
-      map[imp.stableKey] = imp;
-    }
-    for (final dev in _deviceItems) {
-      map.putIfAbsent(dev.stableKey, () => dev);
-    }
-    return map.values.toList();
+  MediaItemMeta _metaFor(MediaLibraryItem item) =>
+      _metaMap[item.stableKey] ?? const MediaItemMeta();
+
+  String _displayTitleFor(MediaLibraryItem item) {
+    final c = _metaFor(item).customTitle;
+    return (c != null && c.trim().isNotEmpty) ? c.trim() : item.name;
   }
 
-  String _displayTitleOf(MediaLibraryItem item) {
-    final custom = _metaMap[item.stableKey]?.customTitle;
-    return (custom != null && custom.trim().isNotEmpty)
-        ? custom.trim()
-        : item.name;
-  }
+  int _countForKind(MediaKind kind) =>
+      _allItems.where((it) => it.kind == kind).length;
 
-  List<MediaLibraryItem> _filteredAndSortedItems() {
-    final q = _searchCtrl.text.trim().toLowerCase();
-    var list = _allCombinedItems.where((item) {
-      final meta = _metaMap[item.stableKey];
-      if (_openedFolderId != null) {
-        if (meta == null || !meta.folderIds.contains(_openedFolderId)) {
-          return false;
-        }
-      } else {
-        switch (_tab) {
-          case _MediaTab.pdfs:
-            if (!item.isPdf) return false;
-          case _MediaTab.videos:
-            if (!item.isVideo) return false;
-          case _MediaTab.starred:
-            if (!(meta?.isStarred ?? false)) return false;
-          case _MediaTab.all:
-          case _MediaTab.folders:
-            break;
-        }
-      }
-      if (q.isNotEmpty) {
-        final title = _displayTitleOf(item).toLowerCase();
-        final raw = item.name.toLowerCase();
-        if (!title.contains(q) && !raw.contains(q)) return false;
-      }
-      return true;
-    }).toList();
+  int get _starredCount =>
+      _allItems.where((it) => _metaFor(it).isStarred).length;
 
-    switch (_sort) {
-      case _MediaSort.recent:
-        list.sort((a, b) => b.dateModifiedMs.compareTo(a.dateModifiedMs));
-      case _MediaSort.name:
-        list.sort(
-          (a, b) => _displayTitleOf(a)
+  int get _downloadsCount =>
+      _allItems.where((it) => it.isInIbadiaDownloads).length;
+
+  List<MediaLibraryItem> _sortItems(List<MediaLibraryItem> list) {
+    final copy = List<MediaLibraryItem>.from(list);
+    switch (_sortMode) {
+      case _SortMode.name:
+        copy.sort(
+          (a, b) => _displayTitleFor(a)
               .toLowerCase()
-              .compareTo(_displayTitleOf(b).toLowerCase()),
+              .compareTo(_displayTitleFor(b).toLowerCase()),
         );
-      case _MediaSort.size:
-        list.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
-      case _MediaSort.type:
-        list.sort((a, b) => a.kind.index.compareTo(b.kind.index));
+        break;
+      case _SortMode.size:
+        copy.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
+        break;
+      case _SortMode.type:
+        copy.sort(
+          (a, b) => a.effectiveExtension.compareTo(b.effectiveExtension),
+        );
+        break;
+      case _SortMode.recent:
+        copy.sort((a, b) => b.dateModifiedMs.compareTo(a.dateModifiedMs));
+        break;
     }
-    return list;
+    return copy;
   }
 
-  Future<void> _openItem(MediaLibraryItem item) async {
-    if (item.isPdf) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => PdfReaderScreen(item: item)),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(item: item)),
-      );
+  List<MediaLibraryItem> _currentItems() {
+    final q = _searchQuery.trim().toLowerCase();
+    Iterable<MediaLibraryItem> source = _allItems;
+
+    if (q.isNotEmpty) {
+      source = source.where((it) {
+        return _displayTitleFor(it).toLowerCase().contains(q) ||
+            it.name.toLowerCase().contains(q) ||
+            it.effectiveExtension.contains(q);
+      });
+      return _sortItems(source.toList());
     }
-    final refreshedMeta = await MediaLibraryService.instance.loadAllMeta();
-    if (!mounted) return;
-    setState(() => _metaMap = refreshedMeta);
+
+    switch (_view) {
+      case _HubView.starred:
+        source = source.where((it) => _metaFor(it).isStarred);
+        break;
+      case _HubView.downloads:
+        source = source.where((it) => it.isInIbadiaDownloads);
+        break;
+      case _HubView.kind:
+        if (_activeKind != null) {
+          source = source.where((it) => it.kind == _activeKind);
+        }
+        break;
+      case _HubView.folders:
+        if (_activeFolderId == null) {
+          return const [];
+        }
+        source = source
+            .where((it) => _metaFor(it).folderIds.contains(_activeFolderId));
+        break;
+      case _HubView.home:
+        return const [];
+    }
+    return _sortItems(source.toList());
   }
 
-  Future<void> _createFolder(AppStrings t) async {
+  MediaFolder? _findFolder(String id) {
+    for (final f in _folders) {
+      if (f.id == id) return f;
+    }
+    return null;
+  }
+
+  void _navigateBackInHub() {
+    if (_searchQuery.isNotEmpty) {
+      _searchCtrl.clear();
+      setState(() => _searchQuery = '');
+      return;
+    }
+    if (_view == _HubView.folders && _activeFolderId != null) {
+      final current = _findFolder(_activeFolderId!);
+      setState(() => _activeFolderId = current?.parentId);
+      return;
+    }
+    if (_view != _HubView.home) {
+      setState(() {
+        _view = _HubView.home;
+        _activeKind = null;
+        _activeFolderId = null;
+      });
+    }
+  }
+
+  Future<void> _createFolder(AppStrings t, {String? parentId}) async {
     final name = await showMediaRenameDialog(
       context,
       strings: t,
-      title: t.mediaCreateFolder,
+      title: parentId != null ? t.anyFileNewSubfolder : t.mediaCreateFolder,
       currentName: '',
     );
-    if (name == null) return;
-    final updated = await MediaLibraryService.instance.createFolder(name);
+    if (name == null || !mounted) return;
+    final updated = await MediaLibraryService.instance
+        .createFolder(name, parentId: parentId);
     if (!mounted) return;
     setState(() => _folders = updated);
   }
 
-  Future<void> _renameFolder(MediaFolder folder, AppStrings t) async {
+  Future<void> _renameFolder(AppStrings t, MediaFolder folder) async {
     final name = await showMediaRenameDialog(
       context,
       strings: t,
       title: t.mediaRenameFolder,
       currentName: folder.name,
     );
-    if (name == null) return;
+    if (name == null || !mounted) return;
     final updated =
         await MediaLibraryService.instance.renameFolder(folder.id, name);
     if (!mounted) return;
     setState(() => _folders = updated);
   }
 
-  Future<void> _deleteFolder(MediaFolder folder, AppStrings t) async {
-    final ok = await showDialog<bool>(
+  Future<void> _moveFolder(AppStrings t, MediaFolder folder) async {
+    final dest = await showMoveFolderDialog(
+      context,
+      strings: t,
+      allFolders: _folders,
+      folderToMove: folder,
+    );
+    if (dest == null || !mounted) return;
+    final updated = await MediaLibraryService.instance.moveFolder(
+      folder.id,
+      dest == '__ROOT__' ? null : dest,
+    );
+    if (!mounted) return;
+    setState(() => _folders = updated);
+  }
+
+  Future<void> _deleteFolder(AppStrings t, MediaFolder folder) async {
+    final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: t.textDirection,
@@ -279,11 +404,11 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text(t.closeLabel),
+              child: Text(t.anyFileCancel),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB91C1C),
+                backgroundColor: const Color(0xFFDC2626),
               ),
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(t.whiteboardDeleteLabel),
@@ -292,516 +417,759 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
         ),
       ),
     );
-    if (ok != true) return;
+    if (confirm != true || !mounted) return;
     final updated = await MediaLibraryService.instance.deleteFolder(folder.id);
     final meta = await MediaLibraryService.instance.loadAllMeta();
     if (!mounted) return;
     setState(() {
       _folders = updated;
       _metaMap = meta;
-      if (_openedFolderId == folder.id) _openedFolderId = null;
+      if (_activeFolderId == folder.id) {
+        _activeFolderId = folder.parentId;
+      }
     });
+  }
+
+  Future<Uint8List?> _ensureVideoThumb(MediaLibraryItem item) async {
+    if (!item.isVideo || kIsWeb) return null;
+    if (_videoThumbs.containsKey(item.stableKey)) {
+      return _videoThumbs[item.stableKey];
+    }
+    final bytes = await MediaLibraryBridge.instance.getVideoThumbnail(item);
+    if (mounted) {
+      setState(() => _videoThumbs[item.stableKey] = bytes);
+    }
+    return bytes;
+  }
+
+  String _currentTitle(AppStrings t) {
+    if (_searchQuery.trim().isNotEmpty) return t.anyFileTitle;
+    switch (_view) {
+      case _HubView.home:
+        return t.anyFileTitle;
+      case _HubView.starred:
+        return t.mediaTabStarred;
+      case _HubView.downloads:
+        return t.anyFileDownloads;
+      case _HubView.folders:
+        if (_activeFolderId == null) return t.anyFileMyFolders;
+        return _findFolder(_activeFolderId!)?.name ?? t.anyFileMyFolders;
+      case _HubView.kind:
+        return _activeKind != null
+            ? MediaFormatMeta.label(_activeKind!, t)
+            : t.anyFileTitle;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = ref.watch(stringsProvider);
+    final t = AppStrings(ref.watch(languageProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
     final headerBg = AppBranding.headerColor(isDark: isDark);
-    final canvasBg = isDark ? const Color(0xFF0A0D0C) : const Color(0xFFF6F9F7);
-    final openedFolder = _openedFolderId == null
-        ? null
-        : _folders.where((f) => f.id == _openedFolderId).firstOrNull;
+    final isSearching = _searchQuery.trim().isNotEmpty;
+    final canPopHub = isSearching || _view != _HubView.home;
 
-    return Directionality(
-      textDirection: t.textDirection,
-      child: Scaffold(
-        backgroundColor: canvasBg,
-        appBar: AppBar(
-          backgroundColor: headerBg,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () {
-              if (_openedFolderId != null) {
-                setState(() => _openedFolderId = null);
-              } else {
-                Navigator.of(context).pop();
-              }
-            },
-          ),
-          title: Text(
-            openedFolder != null ? openedFolder.name : t.mediaLibraryTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          actions: [
-            IconButton(
-              tooltip: t.mediaImportFiles,
-              icon: const Icon(Icons.add_rounded),
-              onPressed: () => unawaited(_importFiles(t)),
-            ),
-            if (MediaLibraryBridge.instance.isNativeAutoScanSupported)
-              IconButton(
-                tooltip: t.mediaRescan,
-                icon: _scanning
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.refresh_rounded),
-                onPressed: _scanning
-                    ? null
-                    : () => unawaited(_refreshStorageAndScan(silent: false)),
-              ),
-            PopupMenuButton<_MediaSort>(
-              tooltip: 'Sort',
-              icon: const Icon(Icons.sort_rounded),
-              onSelected: (s) => setState(() => _sort = s),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: _MediaSort.recent,
-                  child: Text(t.mediaSortRecent),
+    return PopScope(
+      canPop: !canPopHub,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && canPopHub) _navigateBackInHub();
+      },
+      child: Directionality(
+        textDirection: t.textDirection,
+        child: Scaffold(
+          appBar: AppBar(
+            backgroundColor: headerBg,
+            foregroundColor: Colors.white,
+            leading: canPopHub
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: _navigateBackInHub,
+                  )
+                : null,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _currentTitle(t),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                PopupMenuItem(
-                  value: _MediaSort.name,
-                  child: Text(t.mediaSortName),
-                ),
-                PopupMenuItem(
-                  value: _MediaSort.size,
-                  child: Text(t.mediaSortSize),
-                ),
-                PopupMenuItem(
-                  value: _MediaSort.type,
-                  child: Text(t.mediaSortType),
-                ),
+                if (_view == _HubView.home && !isSearching)
+                  Text(
+                    t.anyFileFormatStrip,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
               ],
             ),
-          ],
-        ),
-        floatingActionButton: (_tab == _MediaTab.folders && _openedFolderId == null)
-            ? FloatingActionButton.extended(
-                backgroundColor: headerBg,
-                foregroundColor: Colors.white,
-                onPressed: () => unawaited(_createFolder(t)),
-                icon: const Icon(Icons.create_new_folder_rounded),
-                label: Text(t.mediaCreateFolder),
-              )
-            : null,
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  // Search field
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: t.mediaSearchHint,
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        suffixIcon: _searchCtrl.text.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() {});
-                                },
-                              ),
-                        isDense: true,
-                        filled: true,
-                        fillColor:
-                            isDark ? const Color(0xFF141A17) : Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: Colors.grey.withValues(alpha: 0.28),
+            actions: [
+              IconButton(
+                tooltip: t.mediaImportFiles,
+                icon: const Icon(Icons.add_circle_outline_rounded),
+                onPressed: () => unawaited(_importFiles(t)),
+              ),
+              if (MediaLibraryBridge.instance.isNativeAutoScanSupported)
+                IconButton(
+                  tooltip: t.mediaRescan,
+                  icon: _scanning
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                  onPressed: _scanning ? null : () => unawaited(_scanStorage()),
+                ),
+            ],
+          ),
+          floatingActionButton: _view == _HubView.folders && !isSearching
+              ? FloatingActionButton.extended(
+                  backgroundColor: headerBg,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.create_new_folder_rounded),
+                  label: Text(
+                    _activeFolderId != null
+                        ? t.anyFileNewSubfolder
+                        : t.mediaCreateFolder,
+                  ),
+                  onPressed: () => unawaited(
+                    _createFolder(t, parentId: _activeFolderId),
+                  ),
+                )
+              : null,
+          body: !_initialLoaded
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  children: [
+                    // Global Search Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        decoration: InputDecoration(
+                          hintText: t.anyFileAllSearchHint,
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          filled: true,
+                          fillColor: cs.surfaceContainerHighest
+                              .withValues(alpha: isDark ? 0.35 : 0.55),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                  // Filter tabs (hidden when drilling inside a folder)
-                  if (_openedFolderId == null)
-                    SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                    // Permission / Web Notice Banner
+                    if (_view == _HubView.home && !isSearching) ...[
+                      if (MediaLibraryBridge.instance.isNativeAutoScanSupported &&
+                          _perm.needsAllFilesAccess &&
+                          !_perm.granted)
+                        _PermissionBanner(
+                          strings: t,
+                          onGrant: () async {
+                            _waitingForPerm = true;
+                            await MediaLibraryBridge.instance
+                                .requestAllFilesAccess();
+                          },
+                        )
+                      else if (kIsWeb)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.info_outline_rounded,
+                                    size: 18, color: cs.primary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    t.anyFileWebHint,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: cs.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+
+                    Expanded(
+                      child: isSearching
+                          ? _buildItemsList(t, _currentItems())
+                          : _view == _HubView.home
+                              ? _buildHomeHub(t)
+                              : _view == _HubView.folders
+                                  ? _buildNestedFoldersView(t)
+                                  : _buildItemsList(t, _currentItems()),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHomeHub(AppStrings t) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final width = MediaQuery.sizeOf(context).width;
+    final int cols = width >= 900 ? 4 : (width >= 560 ? 3 : 2);
+
+    return RefreshIndicator(
+      onRefresh: _scanStorage,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        children: [
+          // Priority Hero Tiles: Starred & My Folders
+          Row(
+            children: [
+              Expanded(
+                child: _HeroTile(
+                  icon: Icons.star_rounded,
+                  title: t.mediaTabStarred,
+                  subtitle: '$_starredCount ${t.mediaAllItemsCount}',
+                  accent: const Color(0xFFD97706),
+                  onTap: () => setState(() => _view = _HubView.starred),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _HeroTile(
+                  icon: Icons.folder_copy_rounded,
+                  title: t.anyFileMyFolders,
+                  subtitle: '${_folders.length} ${t.anyFileSubfoldersCount}',
+                  accent: const Color(0xFF047857),
+                  onTap: () => setState(() {
+                    _view = _HubView.folders;
+                    _activeFolderId = null;
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Ibadia Downloads Shortcut Card
+          Material(
+            color: isDark ? const Color(0xFF15201D) : const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() => _view = _HubView.downloads),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFF047857).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF047857).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.download_for_offline_rounded,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _TabButton(
-                            label: t.mediaTabAll,
-                            selected: _tab == _MediaTab.all,
-                            accent: headerBg,
-                            onTap: () => setState(() => _tab = _MediaTab.all),
+                          Text(
+                            t.anyFileDownloads,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
+                            ),
                           ),
-                          _TabButton(
-                            label: t.mediaTabPdfs,
-                            selected: _tab == _MediaTab.pdfs,
-                            accent: const Color(0xFFDC2626),
-                            onTap: () => setState(() => _tab = _MediaTab.pdfs),
-                          ),
-                          _TabButton(
-                            label: t.mediaTabVideos,
-                            selected: _tab == _MediaTab.videos,
-                            accent: const Color(0xFF2563EB),
-                            onTap: () =>
-                                setState(() => _tab = _MediaTab.videos),
-                          ),
-                          _TabButton(
-                            label: t.mediaTabStarred,
-                            selected: _tab == _MediaTab.starred,
-                            accent: const Color(0xFFD97706),
-                            onTap: () =>
-                                setState(() => _tab = _MediaTab.starred),
-                          ),
-                          _TabButton(
-                            label: t.mediaTabFolders,
-                            selected: _tab == _MediaTab.folders,
-                            accent: const Color(0xFF047857),
-                            onTap: () =>
-                                setState(() => _tab = _MediaTab.folders),
+                          Text(
+                            '${t.anyFileDownloadsSubtitle} • $_downloadsCount ${t.mediaAllItemsCount}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
                     ),
-
-                  // Android All Files Access prompt or Web Import hint
-                  if (MediaLibraryBridge.instance.isNativeAutoScanSupported &&
-                      !_permInfo.granted &&
-                      _openedFolderId == null)
-                    _buildPermissionBanner(t, headerBg, isDark)
-                  else if (kIsWeb && _allCombinedItems.isEmpty)
-                    _buildWebHintBanner(t, headerBg, isDark),
-
-                  const SizedBox(height: 6),
-
-                  // Main content
-                  Expanded(
-                    child: (_tab == _MediaTab.folders && _openedFolderId == null)
-                        ? _buildFoldersList(t, isDark, headerBg)
-                        : _buildItemsList(t, isDark, headerBg),
-                  ),
-                ],
+                    const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 7 Classroom Format Tiles
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.32,
+            ),
+            itemCount: MediaFormatMeta.allKinds.length,
+            itemBuilder: (_, i) {
+              final kind = MediaFormatMeta.allKinds[i];
+              final accent = MediaFormatMeta.accent(kind);
+              final count = _countForKind(kind);
+              return _FormatTile(
+                icon: MediaFormatMeta.icon(kind),
+                title: MediaFormatMeta.label(kind, t),
+                countText: '$count ${t.mediaAllItemsCount}',
+                accent: accent,
+                onTap: () => setState(() {
+                  _view = _HubView.kind;
+                  _activeKind = kind;
+                }),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+
+          // Quick Utility Row: Import & Rescan
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => unawaited(_importFiles(t)),
+                  icon: const Icon(Icons.upload_file_rounded, size: 19),
+                  label: Text(t.mediaImportFiles),
+                ),
+              ),
+              if (MediaLibraryBridge.instance.isNativeAutoScanSupported) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        _scanning ? null : () => unawaited(_scanStorage()),
+                    icon: const Icon(Icons.sync_rounded, size: 19),
+                    label: Text(t.mediaRescan),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildPermissionBanner(AppStrings t, Color headerBg, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: headerBg.withValues(alpha: isDark ? 0.22 : 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: headerBg.withValues(alpha: 0.32)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.folder_special_rounded, color: headerBg, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t.mediaPermissionTitle,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+  Widget _buildNestedFoldersView(AppStrings t) {
+    final cs = Theme.of(context).colorScheme;
+    final crumbs =
+        MediaLibraryService.instance.breadcrumbsFor(_folders, _activeFolderId);
+    final childFolders =
+        MediaLibraryService.instance.childrenOf(_folders, _activeFolderId);
+    final folderItems = _currentItems();
+
+    return Column(
+      children: [
+        // Breadcrumbs bar
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.home_work_outlined, size: 16),
+                label: Text(t.anyFileMyFolders),
+                onPressed: () => setState(() => _activeFolderId = null),
+              ),
+              for (final c in crumbs) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Center(child: Icon(Icons.chevron_right_rounded, size: 18)),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  t.mediaPermissionDesc,
-                  style: const TextStyle(fontSize: 12),
+                ActionChip(
+                  label: Text(c.name),
+                  onPressed: () => setState(() => _activeFolderId = c.id),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: headerBg,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(0, 34),
-                      ),
-                      onPressed: () async {
-                        await MediaLibraryBridge.instance
-                            .requestAllFilesAccess();
-                      },
-                      child: Text(t.mediaGrantAccess),
+              ],
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: childFolders.isEmpty && folderItems.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.folder_open_rounded,
+                          size: 56,
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _activeFolderId == null
+                              ? t.mediaNoFolders
+                              : t.anyFileEmptyFolder,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: cs.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 34),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
+                  children: [
+                    // Subfolders
+                    ...childFolders.map((folder) {
+                      final subCount = MediaLibraryService.instance
+                          .childrenOf(_folders, folder.id)
+                          .length;
+                      final fileCount = _allItems
+                          .where(
+                            (it) => _metaFor(it).folderIds.contains(folder.id),
+                          )
+                          .length;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: ListTile(
+                          leading: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF047857)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.folder_rounded,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
+                          title: Text(
+                            folder.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '$subCount ${t.anyFileSubfoldersCount} • $fileCount ${t.mediaAllItemsCount}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onTap: () =>
+                              setState(() => _activeFolderId = folder.id),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (act) {
+                              if (act == 'rename') {
+                                unawaited(_renameFolder(t, folder));
+                              } else if (act == 'move') {
+                                unawaited(_moveFolder(t, folder));
+                              } else if (act == 'delete') {
+                                unawaited(_deleteFolder(t, folder));
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'rename',
+                                child: Text(t.mediaRenameFolder),
+                              ),
+                              PopupMenuItem(
+                                value: 'move',
+                                child: Text(t.anyFileMoveFolder),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text(t.mediaDeleteFolder),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    if (childFolders.isNotEmpty && folderItems.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Divider(height: 1),
                       ),
-                      onPressed: () => unawaited(_importFiles(t)),
-                      child: Text(t.mediaImportFiles),
+                    // Mixed-format files inside active folder
+                    ...folderItems.map((item) => _buildFileCard(t, item)),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildItemsList(AppStrings t, List<MediaLibraryItem> items) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        // Sort bar + count
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+          child: Row(
+            children: [
+              Text(
+                '${items.length} ${t.mediaAllItemsCount}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              PopupMenuButton<_SortMode>(
+                initialValue: _sortMode,
+                onSelected: (m) => setState(() => _sortMode = m),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: _SortMode.recent,
+                    child: Text(t.mediaSortRecent),
+                  ),
+                  PopupMenuItem(
+                    value: _SortMode.name,
+                    child: Text(t.mediaSortName),
+                  ),
+                  PopupMenuItem(
+                    value: _SortMode.size,
+                    child: Text(t.mediaSortSize),
+                  ),
+                  PopupMenuItem(
+                    value: _SortMode.type,
+                    child: Text(t.mediaSortType),
+                  ),
+                ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.sort_rounded, size: 17, color: cs.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      switch (_sortMode) {
+                        _SortMode.recent => t.mediaSortRecent,
+                        _SortMode.name => t.mediaSortName,
+                        _SortMode.size => t.mediaSortSize,
+                        _SortMode.type => t.mediaSortType,
+                      },
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      ),
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWebHintBanner(AppStrings t, Color headerBg, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: headerBg.withValues(alpha: isDark ? 0.2 : 0.07),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: headerBg.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.upload_file_rounded, color: headerBg, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              t.mediaWebHint,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: headerBg,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => unawaited(_importFiles(t)),
-            child: Text(t.mediaImportFiles),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFoldersList(AppStrings t, bool isDark, Color headerBg) {
-    final q = _searchCtrl.text.trim().toLowerCase();
-    final visible = _folders
-        .where((f) => q.isEmpty || f.name.toLowerCase().contains(q))
-        .toList();
-    if (visible.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            t.mediaNoFolders,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ],
           ),
         ),
-      );
+        Expanded(
+          child: items.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Text(
+                      t.anyFileNoFilesInCategory,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 24),
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => _buildFileCard(t, items[i]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFileCard(AppStrings t, MediaLibraryItem item) {
+    final meta = _metaFor(item);
+    final accent = MediaFormatMeta.accent(item.kind);
+    final title = _displayTitleFor(item);
+    final ext = item.effectiveExtension.toUpperCase();
+    final thumb = _videoThumbs[item.stableKey];
+
+    if (item.isVideo && !kIsWeb && !_videoThumbs.containsKey(item.stableKey)) {
+      unawaited(_ensureVideoThumb(item));
     }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 92),
-      itemCount: visible.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) {
-        final folder = visible[i];
-        final count = _allCombinedItems.where((it) {
-          final m = _metaMap[it.stableKey];
-          return m != null && m.folderIds.contains(folder.id);
-        }).length;
-        return Material(
-          color: isDark ? const Color(0xFF141A17) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          child: ListTile(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: Colors.grey.withValues(alpha: 0.2)),
-            ),
-            leading: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: headerBg.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: thumb != null && thumb.isNotEmpty
+              ? Image.memory(thumb, fit: BoxFit.cover)
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(MediaFormatMeta.icon(item.kind), color: accent, size: 22),
+                    if (ext.isNotEmpty)
+                      Text(
+                        ext.length > 4 ? ext.substring(0, 4) : ext,
+                        style: TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        title: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          [
+            if (ext.isNotEmpty) ext,
+            item.formattedSize,
+            if (item.formattedDuration.isNotEmpty) item.formattedDuration,
+            if (item.isInIbadiaDownloads) 'Ibadia',
+          ].join(' • '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5),
+        ),
+        onTap: () async {
+          await openAnyMediaItem(context, item, meta: meta);
+          await _reloadMetaAndFolders();
+        },
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                meta.isStarred
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: meta.isStarred ? const Color(0xFFFACC15) : null,
+                size: 21,
               ),
-              child: Icon(Icons.folder_rounded, color: headerBg),
+              onPressed: () async {
+                final updated = await MediaLibraryService.instance
+                    .toggleStar(item.stableKey);
+                if (mounted) {
+                  setState(() => _metaMap[item.stableKey] = updated);
+                }
+              },
             ),
-            title: Text(
-              folder.name,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text('$count ${t.mediaAllItemsCount}'),
-            onTap: () => setState(() => _openedFolderId = folder.id),
-            trailing: PopupMenuButton<String>(
-              onSelected: (act) {
-                if (act == 'rename') unawaited(_renameFolder(folder, t));
-                if (act == 'delete') unawaited(_deleteFolder(folder, t));
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              onSelected: (act) async {
+                if (act == 'folder') {
+                  final updated = await showAssignMediaFoldersDialog(
+                    context,
+                    strings: t,
+                    itemKey: item.stableKey,
+                    initialFolderIds: meta.folderIds,
+                  );
+                  if (updated != null && mounted) {
+                    await _reloadMetaAndFolders();
+                  }
+                } else if (act == 'rename') {
+                  final next = await showMediaRenameDialog(
+                    context,
+                    strings: t,
+                    title: t.mediaRenameFile,
+                    currentName: title,
+                  );
+                  if (next != null) {
+                    await MediaLibraryService.instance
+                        .setCustomTitle(item.stableKey, next);
+                    await _reloadMetaAndFolders();
+                  }
+                } else if (act == 'share') {
+                  await shareMediaItem(item, displayTitle: title);
+                } else if (act == 'external') {
+                  await MediaLibraryBridge.instance.openExternalApp(
+                    filePath: item.path,
+                    contentUri: item.contentUri,
+                    mimeType: item.mimeType,
+                  );
+                }
               },
               itemBuilder: (_) => [
                 PopupMenuItem(
-                  value: 'rename',
-                  child: Text(t.mediaRenameFolder),
+                  value: 'folder',
+                  child: Text(t.anyFileAddToFolders),
                 ),
                 PopupMenuItem(
-                  value: 'delete',
-                  child: Text(
-                    t.mediaDeleteFolder,
-                    style: const TextStyle(color: Color(0xFFB91C1C)),
-                  ),
+                  value: 'rename',
+                  child: Text(t.mediaRenameFile),
                 ),
+                PopupMenuItem(
+                  value: 'share',
+                  child: Text(t.share),
+                ),
+                if (!kIsWeb)
+                  PopupMenuItem(
+                    value: 'external',
+                    child: Text(t.anyFileOpenExternal),
+                  ),
               ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildItemsList(AppStrings t, bool isDark, Color headerBg) {
-    final items = _filteredAndSortedItems();
-    if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.library_books_outlined,
-                size: 46,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant
-                    .withValues(alpha: 0.45),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _scanning ? t.mediaScanning : t.mediaEmptyLibrary,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) {
-        final item = items[i];
-        final meta = _metaMap[item.stableKey] ?? const MediaItemMeta();
-        final title = _displayTitleOf(item);
-        return _MediaItemTile(
-          item: item,
-          displayTitle: title,
-          meta: meta,
-          isDark: isDark,
-          thumbBytes: _thumbCache[item.stableKey],
-          onNeedThumb: () {
-            if (_thumbCache.containsKey(item.stableKey) ||
-                !item.isVideo ||
-                !MediaLibraryBridge.instance.isNativeAutoScanSupported) {
-              return;
-            }
-            _thumbCache[item.stableKey] = null;
-            unawaited(
-              MediaLibraryBridge.instance.getVideoThumbnail(item).then((bytes) {
-                if (mounted && bytes != null) {
-                  setState(() => _thumbCache[item.stableKey] = bytes);
-                }
-              }),
-            );
-          },
-          strings: t,
-          onTap: () => unawaited(_openItem(item)),
-          onToggleStar: () async {
-            final next =
-                await MediaLibraryService.instance.toggleStar(item.stableKey);
-            if (!mounted) return;
-            setState(() => _metaMap = {..._metaMap, item.stableKey: next});
-          },
-          onRename: () async {
-            final nextName = await showMediaRenameDialog(
-              context,
-              strings: t,
-              title: t.mediaRenameFile,
-              currentName: title,
-            );
-            if (nextName == null) return;
-            final next = await MediaLibraryService.instance
-                .setCustomTitle(item.stableKey, nextName);
-            if (!mounted) return;
-            setState(() => _metaMap = {..._metaMap, item.stableKey: next});
-          },
-          onFolders: () async {
-            final updated = await showAssignMediaFoldersDialog(
-              context,
-              strings: t,
-              itemKey: item.stableKey,
-              initialFolderIds: meta.folderIds,
-            );
-            if (updated == null || !mounted) return;
-            setState(() {
-              _metaMap = {
-                ..._metaMap,
-                item.stableKey: meta.copyWith(folderIds: updated),
-              };
-            });
-          },
-          onShare: () => unawaited(shareMediaItem(item, displayTitle: title)),
-          onDetails: () => _showDetailsDialog(item, title, t),
-        );
-      },
-    );
-  }
-
-  void _showDetailsDialog(MediaLibraryItem item, String title, AppStrings t) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: t.textDirection,
-        child: AlertDialog(
-          title: Text(t.mediaFileDetails),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Text('Type: ${item.isPdf ? 'PDF' : 'Video'} (${item.mimeType})'),
-              Text('Size: ${item.formattedSize}'),
-              if (item.formattedDuration.isNotEmpty)
-                Text('Duration: ${item.formattedDuration}'),
-              if (item.path.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    item.path,
-                    style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(t.closeLabel),
             ),
           ],
         ),
@@ -810,41 +1178,60 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   }
 }
 
-class _TabButton extends StatelessWidget {
-  final String label;
-  final bool selected;
+class _HeroTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
   final Color accent;
   final VoidCallback onTap;
 
-  const _TabButton({
-    required this.label,
-    required this.selected,
+  const _HeroTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
     required this.accent,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
-      child: Material(
-        color: selected ? accent : accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : accent,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accent.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: accent, size: 30),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -852,160 +1239,128 @@ class _TabButton extends StatelessWidget {
   }
 }
 
-class _MediaItemTile extends StatelessWidget {
-  final MediaLibraryItem item;
-  final String displayTitle;
-  final MediaItemMeta meta;
-  final bool isDark;
-  final Uint8List? thumbBytes;
-  final VoidCallback onNeedThumb;
-  final AppStrings strings;
+class _FormatTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String countText;
+  final Color accent;
   final VoidCallback onTap;
-  final VoidCallback onToggleStar;
-  final VoidCallback onRename;
-  final VoidCallback onFolders;
-  final VoidCallback onShare;
-  final VoidCallback onDetails;
 
-  const _MediaItemTile({
-    required this.item,
-    required this.displayTitle,
-    required this.meta,
-    required this.isDark,
-    required this.thumbBytes,
-    required this.onNeedThumb,
-    required this.strings,
+  const _FormatTile({
+    required this.icon,
+    required this.title,
+    required this.countText,
+    required this.accent,
     required this.onTap,
-    required this.onToggleStar,
-    required this.onRename,
-    required this.onFolders,
-    required this.onShare,
-    required this.onDetails,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (item.isVideo && thumbBytes == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => onNeedThumb());
-    }
-    final Color accent =
-        item.isPdf ? const Color(0xFFDC2626) : const Color(0xFF2563EB);
-    final subtitleParts = <String>[
-      item.isPdf ? 'PDF' : 'VIDEO',
-      item.formattedSize,
-      if (item.formattedDuration.isNotEmpty) item.formattedDuration,
-      if (item.isPdf && meta.lastPdfPage > 0)
-        '${strings.mediaPageLabel} ${meta.lastPdfPage + 1}',
-    ];
-
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: isDark ? const Color(0xFF141A17) : Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: isDark ? const Color(0xFF171E1B) : Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      elevation: isDark ? 0 : 1,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: accent.withValues(alpha: isDark ? 0.35 : 0.2),
+            ),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Thumbnail / type icon
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: thumbBytes != null
-                      ? Image.memory(thumbBytes!, fit: BoxFit.cover)
-                      : Container(
-                          color: accent.withValues(alpha: 0.12),
-                          child: Icon(
-                            item.isPdf
-                                ? Icons.picture_as_pdf_rounded
-                                : Icons.play_circle_fill_rounded,
-                            color: accent,
-                            size: 26,
-                          ),
-                        ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
+                child: Icon(icon, color: accent, size: 22),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurface,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitleParts.join(' • '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                  ),
+                  Text(
+                    countText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  meta.isStarred
-                      ? Icons.star_rounded
-                      : Icons.star_border_rounded,
-                  color: meta.isStarred
-                      ? const Color(0xFFF59E0B)
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                onPressed: onToggleStar,
-              ),
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                onSelected: (act) {
-                  switch (act) {
-                    case 'rename':
-                      onRename();
-                    case 'folder':
-                      onFolders();
-                    case 'share':
-                      onShare();
-                    case 'details':
-                      onDetails();
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'rename',
-                    child: Text(strings.mediaRenameFile),
-                  ),
-                  PopupMenuItem(
-                    value: 'folder',
-                    child: Text(strings.mediaAddToFolder),
-                  ),
-                  PopupMenuItem(
-                    value: 'share',
-                    child: Text(strings.share),
-                  ),
-                  PopupMenuItem(
-                    value: 'details',
-                    child: Text(strings.mediaFileDetails),
                   ),
                 ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionBanner extends StatelessWidget {
+  final AppStrings strings;
+  final VoidCallback onGrant;
+
+  const _PermissionBanner({
+    required this.strings,
+    required this.onGrant,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF3C7),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFF59E0B)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.folder_special_rounded, color: Color(0xFFB45309)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                strings.anyFileAllFilesPermissionDesc,
+                style: TextStyle(fontSize: 11.5, color: cs.onSurface),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFB45309),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: onGrant,
+              child: Text(strings.mediaGrantAccess),
+            ),
+          ],
         ),
       ),
     );

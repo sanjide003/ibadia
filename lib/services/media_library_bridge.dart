@@ -79,4 +79,84 @@ class MediaLibraryBridge {
   bool localFileExists(String path) {
     return impl.localFileExistsImpl(path);
   }
+
+  /// Saves bytes into `Download/Ibadia` on Android (MediaStore.Downloads on API 29+).
+  /// Returns [MediaSaveResult] (`saved == false` when not handled natively, e.g. Web).
+  Future<MediaSaveResult> saveFileToIbadiaDownloads({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+  }) {
+    return impl.saveFileToIbadiaDownloadsImpl(
+      bytes: bytes,
+      fileName: fileName,
+      mimeType: mimeType,
+    );
+  }
+
+  Future<bool> overwriteOriginalFile({
+    String? filePath,
+    String? contentUri,
+    required Uint8List bytes,
+  }) {
+    return impl.overwriteOriginalFileImpl(
+      filePath: filePath,
+      contentUri: contentUri,
+      bytes: bytes,
+    );
+  }
+
+  Future<Uint8List?> readFileBytes({
+    String? filePath,
+    String? contentUri,
+    int maxBytes = 25 * 1024 * 1024,
+  }) {
+    return impl.readFileBytesImpl(
+      filePath: filePath,
+      contentUri: contentUri,
+      maxBytes: maxBytes,
+    );
+  }
+
+  Future<bool> openExternalApp({
+    String? filePath,
+    String? contentUri,
+    required String mimeType,
+  }) {
+    return impl.openExternalAppImpl(
+      filePath: filePath,
+      contentUri: contentUri,
+      mimeType: mimeType,
+    );
+  }
+
+  Future<MediaSaveResult> captureVideoFrame({
+    String? filePath,
+    String? contentUri,
+    required int positionMs,
+    required String fileName,
+  }) {
+    return impl.captureVideoFrameImpl(
+      filePath: filePath,
+      contentUri: contentUri,
+      positionMs: positionMs,
+      fileName: fileName,
+    );
+  }
+
+  Future<MediaSaveResult> saveFlattenedPdf({
+    String? filePath,
+    String? contentUri,
+    required String strokesByPageJson,
+    required String outputMode,
+    required String fileName,
+  }) {
+    return impl.saveFlattenedPdfImpl(
+      filePath: filePath,
+      contentUri: contentUri,
+      strokesByPageJson: strokesByPageJson,
+      outputMode: outputMode,
+      fileName: fileName,
+    );
+  }
 }

@@ -1,6 +1,247 @@
-import 'dart:typed_data';
+import 'package:flutter/material.dart';
 
-enum MediaKind { pdf, video }
+import '../core/l10n/app_strings.dart';
+
+/// All 7 classroom formats supported by the AnyFile Hub.
+enum MediaKind { pdf, video, audio, image, excel, word, ppt }
+
+enum SaveTargetMode { overwriteOriginal, saveDuplicate, cancel }
+
+class MediaSaveResult {
+  final bool saved;
+  final bool overwritten;
+  final bool fallbackDuplicate;
+  final String path;
+  final String displayName;
+  final String folder;
+
+  const MediaSaveResult({
+    required this.saved,
+    this.overwritten = false,
+    this.fallbackDuplicate = false,
+    this.path = '',
+    this.displayName = '',
+    this.folder = 'Download/Ibadia',
+  });
+
+  static const MediaSaveResult failed = MediaSaveResult(saved: false);
+
+  factory MediaSaveResult.fromMap(Map<dynamic, dynamic> map) {
+    return MediaSaveResult(
+      saved: (map['saved'] as bool?) ?? false,
+      overwritten: (map['overwritten'] as bool?) ?? false,
+      fallbackDuplicate: (map['fallbackDuplicate'] as bool?) ?? false,
+      path: (map['path'] as String?) ?? '',
+      displayName: (map['displayName'] as String?) ?? '',
+      folder: (map['folder'] as String?) ?? 'Download/Ibadia',
+    );
+  }
+}
+
+class MediaFormatMeta {
+  const MediaFormatMeta._();
+
+  static const List<MediaKind> allKinds = [
+    MediaKind.pdf,
+    MediaKind.video,
+    MediaKind.audio,
+    MediaKind.image,
+    MediaKind.excel,
+    MediaKind.word,
+    MediaKind.ppt,
+  ];
+
+  static const Set<String> pdfExts = {'pdf'};
+  static const Set<String> videoExts = {
+    'mp4', 'mkv', 'webm', 'mov', 'avi', '3gp', 'm4v', 'ts', 'flv', 'wmv', 'mpeg', 'mpg',
+  };
+  static const Set<String> audioExts = {
+    'mp3', 'm4a', 'wav', 'ogg', 'opus', 'aac', 'flac', 'amr', 'wma',
+  };
+  static const Set<String> imageExts = {
+    'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff',
+  };
+  static const Set<String> excelExts = {'xlsx', 'xls', 'csv', 'ods'};
+  static const Set<String> wordExts = {'docx', 'doc', 'rtf', 'txt', 'md', 'json', 'odt'};
+  static const Set<String> pptExts = {'pptx', 'ppt', 'odp'};
+
+  static String extractExtension(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot >= 0 && dot + 1 < name.length) {
+      return name.substring(dot + 1).toLowerCase().trim();
+    }
+    return '';
+  }
+
+  static MediaKind classify({
+    String kindRaw = '',
+    String name = '',
+    String mimeType = '',
+  }) {
+    final k = kindRaw.toLowerCase();
+    if (k == 'pdf') return MediaKind.pdf;
+    if (k == 'video') return MediaKind.video;
+    if (k == 'audio') return MediaKind.audio;
+    if (k == 'image') return MediaKind.image;
+    if (k == 'excel') return MediaKind.excel;
+    if (k == 'word') return MediaKind.word;
+    if (k == 'ppt') return MediaKind.ppt;
+
+    final ext = extractExtension(name);
+    final m = mimeType.toLowerCase();
+    if (pdfExts.contains(ext) || m == 'application/pdf') return MediaKind.pdf;
+    if (videoExts.contains(ext) || m.startsWith('video/')) return MediaKind.video;
+    if (audioExts.contains(ext) || m.startsWith('audio/')) return MediaKind.audio;
+    if (imageExts.contains(ext) || m.startsWith('image/')) return MediaKind.image;
+    if (excelExts.contains(ext) || m.contains('spreadsheet') || m.contains('excel') || m == 'text/csv') {
+      return MediaKind.excel;
+    }
+    if (pptExts.contains(ext) || m.contains('presentation') || m.contains('powerpoint')) {
+      return MediaKind.ppt;
+    }
+    return MediaKind.word;
+  }
+
+  static String defaultMimeType(String name, MediaKind kind) {
+    switch (extractExtension(name)) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'mp4':
+        return 'video/mp4';
+      case 'mkv':
+        return 'video/x-matroska';
+      case 'webm':
+        return 'video/webm';
+      case 'mov':
+        return 'video/quicktime';
+      case 'mp3':
+        return 'audio/mpeg';
+      case 'm4a':
+        return 'audio/mp4';
+      case 'wav':
+        return 'audio/wav';
+      case 'ogg':
+      case 'opus':
+        return 'audio/ogg';
+      case 'aac':
+        return 'audio/aac';
+      case 'flac':
+        return 'audio/flac';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'bmp':
+        return 'image/bmp';
+      case 'xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'xls':
+        return 'application/vnd.ms-excel';
+      case 'csv':
+        return 'text/csv';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'doc':
+        return 'application/msword';
+      case 'rtf':
+        return 'application/rtf';
+      case 'txt':
+        return 'text/plain';
+      case 'md':
+        return 'text/markdown';
+      case 'json':
+        return 'application/json';
+      case 'pptx':
+        return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      case 'ppt':
+        return 'application/vnd.ms-powerpoint';
+      default:
+        switch (kind) {
+          case MediaKind.pdf:
+            return 'application/pdf';
+          case MediaKind.video:
+            return 'video/*';
+          case MediaKind.audio:
+            return 'audio/*';
+          case MediaKind.image:
+            return 'image/*';
+          case MediaKind.excel:
+            return 'text/csv';
+          case MediaKind.word:
+            return 'text/plain';
+          case MediaKind.ppt:
+            return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+        }
+    }
+  }
+
+  static IconData icon(MediaKind kind) {
+    switch (kind) {
+      case MediaKind.pdf:
+        return Icons.picture_as_pdf_rounded;
+      case MediaKind.video:
+        return Icons.smart_display_rounded;
+      case MediaKind.audio:
+        return Icons.audiotrack_rounded;
+      case MediaKind.image:
+        return Icons.image_rounded;
+      case MediaKind.excel:
+        return Icons.table_chart_rounded;
+      case MediaKind.word:
+        return Icons.description_rounded;
+      case MediaKind.ppt:
+        return Icons.slideshow_rounded;
+    }
+  }
+
+  static Color accent(MediaKind kind) {
+    switch (kind) {
+      case MediaKind.pdf:
+        return const Color(0xFFDC2626);
+      case MediaKind.video:
+        return const Color(0xFF0284C7);
+      case MediaKind.audio:
+        return const Color(0xFF7C3AED);
+      case MediaKind.image:
+        return const Color(0xFF059669);
+      case MediaKind.excel:
+        return const Color(0xFF15803D);
+      case MediaKind.word:
+        return const Color(0xFF1D4ED8);
+      case MediaKind.ppt:
+        return const Color(0xFFEA580C);
+    }
+  }
+
+  static String label(MediaKind kind, AppStrings t) {
+    switch (kind) {
+      case MediaKind.pdf:
+        return t.anyFileKindPdf;
+      case MediaKind.video:
+        return t.anyFileKindVideo;
+      case MediaKind.audio:
+        return t.anyFileKindAudio;
+      case MediaKind.image:
+        return t.anyFileKindImage;
+      case MediaKind.excel:
+        return t.anyFileKindExcel;
+      case MediaKind.word:
+        return t.anyFileKindWord;
+      case MediaKind.ppt:
+        return t.anyFileKindPpt;
+    }
+  }
+
+  static bool isLegacyBinaryOffice(String extension) {
+    final e = extension.toLowerCase();
+    return e == 'doc' || e == 'xls' || e == 'ppt' || e == 'odt' || e == 'ods' || e == 'odp';
+  }
+}
 
 class StoragePermissionInfo {
   final bool granted;
@@ -26,11 +267,13 @@ class MediaLibraryItem {
   final String path;
   final String contentUri;
   final String mimeType;
+  final String extension;
   final int sizeBytes;
   final int dateModifiedMs;
   final int durationMs;
   final MediaKind kind;
-  final Uint8List? webBytes; // Populated only for manually imported files on Web
+  final bool isInIbadiaDownloads;
+  final List<int>? webBytes; // Populated only for manually imported files on Web
 
   const MediaLibraryItem({
     required this.id,
@@ -38,15 +281,25 @@ class MediaLibraryItem {
     required this.path,
     required this.contentUri,
     required this.mimeType,
+    this.extension = '',
     required this.sizeBytes,
     required this.dateModifiedMs,
     required this.durationMs,
     required this.kind,
+    this.isInIbadiaDownloads = false,
     this.webBytes,
   });
 
+  String get effectiveExtension =>
+      extension.isNotEmpty ? extension.toLowerCase() : MediaFormatMeta.extractExtension(name);
+
   bool get isPdf => kind == MediaKind.pdf;
   bool get isVideo => kind == MediaKind.video;
+  bool get isAudio => kind == MediaKind.audio;
+  bool get isImage => kind == MediaKind.image;
+  bool get isExcel => kind == MediaKind.excel;
+  bool get isWord => kind == MediaKind.word;
+  bool get isPpt => kind == MediaKind.ppt;
 
   String get stableKey {
     if (path.isNotEmpty) return path;
@@ -58,21 +311,32 @@ class MediaLibraryItem {
     final kindRaw = (map['kind'] as String?) ?? '';
     final mime = (map['mimeType'] as String?) ?? '';
     final name = (map['name'] as String?) ?? 'File';
-    final isPdf = kindRaw == 'pdf' ||
-        mime.toLowerCase() == 'application/pdf' ||
-        name.toLowerCase().endsWith('.pdf');
+    final path = (map['path'] as String?) ?? '';
+    final kind = MediaFormatMeta.classify(
+      kindRaw: kindRaw,
+      name: name,
+      mimeType: mime,
+    );
+    final ext = ((map['extension'] as String?) ?? '').isNotEmpty
+        ? (map['extension'] as String).toLowerCase()
+        : MediaFormatMeta.extractExtension(name);
+    final normPath = path.replaceAll('\\', '/').toLowerCase();
+    final isIbadia = (map['isInIbadiaDownloads'] as bool?) ??
+        normPath.contains('/download/ibadia/');
     return MediaLibraryItem(
       id: (map['id'] as String?) ?? name,
       name: name,
-      path: (map['path'] as String?) ?? '',
+      path: path,
       contentUri: (map['contentUri'] as String?) ?? '',
       mimeType: mime.isNotEmpty
           ? mime
-          : (isPdf ? 'application/pdf' : 'video/*'),
+          : MediaFormatMeta.defaultMimeType(name, kind),
+      extension: ext,
       sizeBytes: ((map['sizeBytes'] as num?) ?? 0).toInt(),
       dateModifiedMs: ((map['dateModifiedMs'] as num?) ?? 0).toInt(),
       durationMs: ((map['durationMs'] as num?) ?? 0).toInt(),
-      kind: isPdf ? MediaKind.pdf : MediaKind.video,
+      kind: kind,
+      isInIbadiaDownloads: isIbadia,
     );
   }
 
@@ -104,12 +368,14 @@ class MediaLibraryItem {
 class MediaFolder {
   final String id;
   final String name;
+  final String? parentId; // null => top-level folder inside My Folders
   final int createdAtMs;
   final int updatedAtMs;
 
   const MediaFolder({
     required this.id,
     required this.name,
+    this.parentId,
     required this.createdAtMs,
     required this.updatedAtMs,
   });
@@ -117,24 +383,33 @@ class MediaFolder {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        if (parentId != null && parentId!.isNotEmpty) 'parentId': parentId,
         'createdAtMs': createdAtMs,
         'updatedAtMs': updatedAtMs,
       };
 
   factory MediaFolder.fromJson(Map<String, dynamic> json) {
     final now = DateTime.now().millisecondsSinceEpoch;
+    final rawParent = json['parentId'] as String?;
     return MediaFolder(
       id: (json['id'] as String?) ?? 'fld_$now',
       name: (json['name'] as String?) ?? 'Folder',
+      parentId: (rawParent != null && rawParent.isNotEmpty) ? rawParent : null,
       createdAtMs: ((json['createdAtMs'] as num?) ?? now).toInt(),
       updatedAtMs: ((json['updatedAtMs'] as num?) ?? now).toInt(),
     );
   }
 
-  MediaFolder copyWith({String? name, int? updatedAtMs}) {
+  MediaFolder copyWith({
+    String? name,
+    String? parentId,
+    bool clearParent = false,
+    int? updatedAtMs,
+  }) {
     return MediaFolder(
       id: id,
       name: name ?? this.name,
+      parentId: clearParent ? null : (parentId ?? this.parentId),
       createdAtMs: createdAtMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
     );
@@ -147,6 +422,7 @@ class MediaItemMeta {
   final List<String> folderIds;
   final int lastPdfPage;
   final int lastVideoPositionMs;
+  final int lastAudioPositionMs;
   final int updatedAtMs;
 
   const MediaItemMeta({
@@ -155,6 +431,7 @@ class MediaItemMeta {
     this.folderIds = const [],
     this.lastPdfPage = 0,
     this.lastVideoPositionMs = 0,
+    this.lastAudioPositionMs = 0,
     this.updatedAtMs = 0,
   });
 
@@ -165,6 +442,7 @@ class MediaItemMeta {
         if (folderIds.isNotEmpty) 'folderIds': folderIds,
         if (lastPdfPage > 0) 'lastPdfPage': lastPdfPage,
         if (lastVideoPositionMs > 0) 'lastVideoPositionMs': lastVideoPositionMs,
+        if (lastAudioPositionMs > 0) 'lastAudioPositionMs': lastAudioPositionMs,
         'updatedAtMs': updatedAtMs,
       };
 
@@ -176,6 +454,7 @@ class MediaItemMeta {
       folderIds: rawFolders.whereType<String>().toList(),
       lastPdfPage: ((json['lastPdfPage'] as num?) ?? 0).toInt(),
       lastVideoPositionMs: ((json['lastVideoPositionMs'] as num?) ?? 0).toInt(),
+      lastAudioPositionMs: ((json['lastAudioPositionMs'] as num?) ?? 0).toInt(),
       updatedAtMs: ((json['updatedAtMs'] as num?) ?? 0).toInt(),
     );
   }
@@ -187,6 +466,7 @@ class MediaItemMeta {
     List<String>? folderIds,
     int? lastPdfPage,
     int? lastVideoPositionMs,
+    int? lastAudioPositionMs,
     int? updatedAtMs,
   }) {
     return MediaItemMeta(
@@ -196,6 +476,7 @@ class MediaItemMeta {
       folderIds: folderIds ?? this.folderIds,
       lastPdfPage: lastPdfPage ?? this.lastPdfPage,
       lastVideoPositionMs: lastVideoPositionMs ?? this.lastVideoPositionMs,
+      lastAudioPositionMs: lastAudioPositionMs ?? this.lastAudioPositionMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
     );
   }
@@ -221,6 +502,13 @@ class PdfPageStroke {
         'colorValue': colorValue,
         'widthNorm': widthNorm,
         'points': points,
+      };
+
+  Map<String, dynamic> toNativeJson() => {
+        'hl': tool == PdfInkTool.highlighter,
+        'color': colorValue,
+        'w': widthNorm,
+        'pts': points,
       };
 
   factory PdfPageStroke.fromJson(Map<String, dynamic> json) {

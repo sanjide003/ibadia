@@ -51,7 +51,49 @@ class MediaLibraryService {
     await HiveDb.instance.appPrefsBox.flush();
   }
 
-  Future<List<MediaFolder>> createFolder(String name) async {
+  List<MediaFolder> childrenOf(List<MediaFolder> all, String? parentId) {
+    final kids = all
+        .where((f) => (f.parentId ?? '') == (parentId ?? ''))
+        .toList();
+    kids.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return kids;
+  }
+
+  List<MediaFolder> breadcrumbsFor(List<MediaFolder> all, String? folderId) {
+    if (folderId == null || folderId.isEmpty) return const [];
+    final byId = {for (final f in all) f.id: f};
+    final chain = <MediaFolder>[];
+    final seen = <String>{};
+    String? cur = folderId;
+    while (cur != null && cur.isNotEmpty && seen.add(cur)) {
+      final f = byId[cur];
+      if (f == null) break;
+      chain.insert(0, f);
+      cur = f.parentId;
+    }
+    return chain;
+  }
+
+  Set<String> descendantIds(List<MediaFolder> all, String rootId) {
+    final result = <String>{rootId};
+    bool added = true;
+    while (added) {
+      added = false;
+      for (final f in all) {
+        if (f.parentId != null &&
+            result.contains(f.parentId) &&
+            result.add(f.id)) {
+          added = true;
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<List<MediaFolder>> createFolder(
+    String name, {
+    String? parentId,
+  }) async {
     final clean = name.trim();
     final folders = List<MediaFolder>.from(await loadFolders());
     if (clean.isEmpty) return folders;
@@ -60,6 +102,7 @@ class MediaLibraryService {
       MediaFolder(
         id: 'fld_${now}_${folders.length + 1}',
         name: clean,
+        parentId: (parentId != null && parentId.isNotEmpty) ? parentId : null,
         createdAtMs: now,
         updatedAtMs: now,
       ),
@@ -85,18 +128,49 @@ class MediaLibraryService {
     return folders;
   }
 
-  /// Removes only the virtual folder from Ibadia (never deletes actual device files).
+  /// Moves a folder under [newParentId] (or top level if null), preventing cycles.
+  Future<List<MediaFolder>> moveFolder(
+    String folderId,
+    String? newParentId,
+  ) async {
+    final folders = List<MediaFolder>.from(await loadFolders());
+    final blocked = descendantIds(folders, folderId);
+    if (newParentId != null && blocked.contains(newParentId)) {
+      return folders;
+    }
+    final idx = folders.indexWhere((f) => f.id == folderId);
+    if (idx >= 0) {
+      folders[idx] = (newParentId == null || newParentId.isEmpty)
+          ? folders[idx].copyWith(
+              clearParent: true,
+              updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+            )
+          : folders[idx].copyWith(
+              parentId: newParentId,
+              updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+            );
+      await _saveFolders(folders);
+    }
+    return folders;
+  }
+
+  /// Removes the virtual folder and its nested virtual subfolders from Ibadia
+  /// (never deletes actual device files).
   Future<List<MediaFolder>> deleteFolder(String folderId) async {
     final folders = List<MediaFolder>.from(await loadFolders());
-    folders.removeWhere((f) => f.id == folderId);
+    final toRemove = descendantIds(folders, folderId);
+    folders.removeWhere((f) => toRemove.contains(f.id));
     await _saveFolders(folders);
 
     final metaMap = Map<String, MediaItemMeta>.from(await loadAllMeta());
     bool changed = false;
     for (final entry in metaMap.entries.toList()) {
-      if (entry.value.folderIds.contains(folderId)) {
+      final hasAny = entry.value.folderIds.any(toRemove.contains);
+      if (hasAny) {
         metaMap[entry.key] = entry.value.copyWith(
-          folderIds: entry.value.folderIds.where((id) => id != folderId).toList(),
+          folderIds: entry.value.folderIds
+              .where((id) => !toRemove.contains(id))
+              .toList(),
           updatedAtMs: DateTime.now().millisecondsSinceEpoch,
         );
         changed = true;
@@ -194,6 +268,13 @@ class MediaLibraryService {
     await updateMeta(
       itemKey,
       (m) => m.copyWith(lastVideoPositionMs: positionMs < 0 ? 0 : positionMs),
+    );
+  }
+
+  Future<void> saveLastAudioPosition(String itemKey, int positionMs) async {
+    await updateMeta(
+      itemKey,
+      (m) => m.copyWith(lastAudioPositionMs: positionMs < 0 ? 0 : positionMs),
     );
   }
 

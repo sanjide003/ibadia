@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
+import 'image_filter_utils.dart';
 
 /// Runtime image placed on the Whiteboard canvas underneath text and ink strokes.
 class WhiteboardImageItem {
@@ -25,6 +25,9 @@ class WhiteboardImageItem {
   final double cropTop;
   final double cropRight;
   final double cropBottom;
+  final double rotationDeg;
+  final bool flipX;
+  final WhiteboardImageFilter filter;
 
   const WhiteboardImageItem({
     required this.id,
@@ -40,6 +43,9 @@ class WhiteboardImageItem {
     this.cropTop = 0.0,
     this.cropRight = 1.0,
     this.cropBottom = 1.0,
+    this.rotationDeg = 0.0,
+    this.flipX = false,
+    this.filter = WhiteboardImageFilter.original,
   });
 
   Rect get rect => Rect.fromLTWH(x, y, width, height);
@@ -64,6 +70,9 @@ class WhiteboardImageItem {
     double? cropTop,
     double? cropRight,
     double? cropBottom,
+    double? rotationDeg,
+    bool? flipX,
+    WhiteboardImageFilter? filter,
   }) {
     return WhiteboardImageItem(
       id: id ?? this.id,
@@ -79,6 +88,9 @@ class WhiteboardImageItem {
       cropTop: cropTop ?? this.cropTop,
       cropRight: cropRight ?? this.cropRight,
       cropBottom: cropBottom ?? this.cropBottom,
+      rotationDeg: rotationDeg ?? this.rotationDeg,
+      flipX: flipX ?? this.flipX,
+      filter: filter ?? this.filter,
     );
   }
 }
@@ -95,8 +107,9 @@ Future<ui.Image?> decodeUiImageBytes(Uint8List bytes) async {
   }
 }
 
-/// Draws a single [WhiteboardImageItem] with non-destructive crop & independent
-/// width/height stretch onto [canvas]. Used identically on live canvas and PNG export.
+/// Draws a single [WhiteboardImageItem] with non-destructive crop, rotation,
+/// horizontal flip, photo filter matrix, and independent width/height stretch.
+/// Used identically on the live canvas and PNG export.
 void drawWhiteboardImageItem(Canvas canvas, WhiteboardImageItem item) {
   final double iw = item.uiImage.width.toDouble();
   final double ih = item.uiImage.height.toDouble();
@@ -105,11 +118,34 @@ void drawWhiteboardImageItem(Canvas canvas, WhiteboardImageItem item) {
   final double cr = item.cropRight.clamp(cl + 0.02, 1.0);
   final double cb = item.cropBottom.clamp(ct + 0.02, 1.0);
   final Rect src = Rect.fromLTRB(cl * iw, ct * ih, cr * iw, cb * ih);
-  final Rect dst = Rect.fromLTWH(item.x, item.y, item.width, item.height);
   final Paint paint = Paint()
     ..isAntiAlias = true
-    ..filterQuality = FilterQuality.high;
-  canvas.drawImageRect(item.uiImage, src, dst, paint);
+    ..filterQuality = FilterQuality.high
+    ..colorFilter = item.filter.toColorFilter();
+
+  final double cx = item.x + item.width / 2;
+  final double cy = item.y + item.height / 2;
+  final bool hasTransform = item.rotationDeg.abs() > 0.01 || item.flipX;
+  if (hasTransform) {
+    canvas.save();
+    canvas.translate(cx, cy);
+    if (item.rotationDeg.abs() > 0.01) {
+      canvas.rotate(item.rotationDeg * math.pi / 180.0);
+    }
+    if (item.flipX) {
+      canvas.scale(-1.0, 1.0);
+    }
+    final Rect centeredDst = Rect.fromCenter(
+      center: Offset.zero,
+      width: item.width,
+      height: item.height,
+    );
+    canvas.drawImageRect(item.uiImage, src, centeredDst, paint);
+    canvas.restore();
+  } else {
+    final Rect dst = Rect.fromLTWH(item.x, item.y, item.width, item.height);
+    canvas.drawImageRect(item.uiImage, src, dst, paint);
+  }
 }
 
 class WhiteboardImagesPainter extends CustomPainter {
@@ -139,6 +175,9 @@ class WhiteboardImagesPainter extends CustomPainter {
           a.cropTop != b.cropTop ||
           a.cropRight != b.cropRight ||
           a.cropBottom != b.cropBottom ||
+          a.rotationDeg != b.rotationDeg ||
+          a.flipX != b.flipX ||
+          !a.filter.equals(b.filter) ||
           a.uiImage != b.uiImage) {
         return true;
       }
@@ -383,6 +422,8 @@ class WhiteboardImageTransformResult {
   final double cropBottom;
   final double width;
   final double height;
+  final double rotationDeg;
+  final bool flipX;
 
   const WhiteboardImageTransformResult({
     required this.cropLeft,
@@ -391,11 +432,13 @@ class WhiteboardImageTransformResult {
     required this.cropBottom,
     required this.width,
     required this.height,
+    this.rotationDeg = 0.0,
+    this.flipX = false,
   });
 }
 
-/// Interactive Crop + Stretch (X/Y) + Uniform Size editor modal.
-/// Used both immediately after picking an image and when re-editing an existing layer.
+/// Interactive Crop + Rotate (+ Stretch/Size when editing an existing board image).
+/// Set [cropAndRotateOnly] to `true` on initial upload so only Crop & Rotate are shown.
 Future<WhiteboardImageTransformResult?> showWhiteboardImageEditorDialog(
   BuildContext context, {
   required AppStrings strings,
@@ -406,6 +449,9 @@ Future<WhiteboardImageTransformResult?> showWhiteboardImageEditorDialog(
   double initialCropTop = 0.0,
   double initialCropRight = 1.0,
   double initialCropBottom = 1.0,
+  double initialRotationDeg = 0.0,
+  bool initialFlipX = false,
+  bool cropAndRotateOnly = false,
 }) {
   return showDialog<WhiteboardImageTransformResult>(
     context: context,
@@ -419,6 +465,9 @@ Future<WhiteboardImageTransformResult?> showWhiteboardImageEditorDialog(
       initialCropTop: initialCropTop,
       initialCropRight: initialCropRight,
       initialCropBottom: initialCropBottom,
+      initialRotationDeg: initialRotationDeg,
+      initialFlipX: initialFlipX,
+      cropAndRotateOnly: cropAndRotateOnly,
     ),
   );
 }
@@ -432,6 +481,9 @@ class _WhiteboardImageEditorDialog extends StatefulWidget {
   final double initialCropTop;
   final double initialCropRight;
   final double initialCropBottom;
+  final double initialRotationDeg;
+  final bool initialFlipX;
+  final bool cropAndRotateOnly;
 
   const _WhiteboardImageEditorDialog({
     required this.strings,
@@ -442,6 +494,9 @@ class _WhiteboardImageEditorDialog extends StatefulWidget {
     required this.initialCropTop,
     required this.initialCropRight,
     required this.initialCropBottom,
+    required this.initialRotationDeg,
+    required this.initialFlipX,
+    required this.cropAndRotateOnly,
   });
 
   @override
@@ -451,11 +506,13 @@ class _WhiteboardImageEditorDialog extends StatefulWidget {
 
 class _WhiteboardImageEditorDialogState
     extends State<_WhiteboardImageEditorDialog> {
-  int _tab = 0; // 0 = Crop, 1 = Stretch & Size
+  int _tab = 0; // 0 = Crop, 1 = Rotate, 2 = Stretch & Size (board edit only)
   late double _cropL;
   late double _cropT;
   late double _cropR;
   late double _cropB;
+  late double _rotationDeg;
+  late bool _flipX;
   late double _scale;
   late double _stretchX;
   late double _stretchY;
@@ -468,6 +525,8 @@ class _WhiteboardImageEditorDialogState
     _cropT = widget.initialCropTop.clamp(0.0, 0.92);
     _cropR = widget.initialCropRight.clamp(_cropL + 0.08, 1.0);
     _cropB = widget.initialCropBottom.clamp(_cropT + 0.08, 1.0);
+    _rotationDeg = _normalizeDeg(widget.initialRotationDeg);
+    _flipX = widget.initialFlipX;
 
     final double natAspect = _croppedAspect;
     _baseSizeRef = math.max(120.0, math.min(widget.initialWidth, 420.0));
@@ -478,6 +537,13 @@ class _WhiteboardImageEditorDialogState
     _scale = 1.0;
     _stretchX = 1.0;
     _stretchY = ratioY;
+  }
+
+  static double _normalizeDeg(double deg) {
+    double d = deg % 360.0;
+    if (d > 180.0) d -= 360.0;
+    if (d < -180.0) d += 360.0;
+    return d;
   }
 
   double get _croppedAspect {
@@ -505,6 +571,13 @@ class _WhiteboardImageEditorDialogState
     });
   }
 
+  void _resetRotate() {
+    setState(() {
+      _rotationDeg = 0.0;
+      _flipX = false;
+    });
+  }
+
   void _resetProportions() {
     setState(() {
       _scale = 1.0;
@@ -521,12 +594,31 @@ class _WhiteboardImageEditorDialogState
     final Color primary = AppBranding.headerColor(isDark: isDark);
     final Size computed = _computedBoardSize;
 
+    final segments = <ButtonSegment<int>>[
+      ButtonSegment<int>(
+        value: 0,
+        icon: const Icon(Icons.crop_rounded, size: 17),
+        label: Text(t.whiteboardCropTab),
+      ),
+      ButtonSegment<int>(
+        value: 1,
+        icon: const Icon(Icons.rotate_right_rounded, size: 17),
+        label: Text(t.wbRotateTab),
+      ),
+      if (!widget.cropAndRotateOnly)
+        ButtonSegment<int>(
+          value: 2,
+          icon: const Icon(Icons.aspect_ratio_rounded, size: 17),
+          label: Text(t.whiteboardStretchTab),
+        ),
+    ];
+
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       backgroundColor: isDark ? const Color(0xFF141A17) : Colors.white,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 740),
         child: Directionality(
           textDirection: t.textDirection,
           child: Column(
@@ -535,10 +627,10 @@ class _WhiteboardImageEditorDialogState
             children: [
               // Header
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 8),
+                padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
                 child: Row(
                   children: [
-                    Icon(Icons.crop_rounded, color: cs.primary, size: 22),
+                    Icon(Icons.crop_rotate_rounded, color: cs.primary, size: 22),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -558,22 +650,23 @@ class _WhiteboardImageEditorDialogState
                 ),
               ),
 
-              // Tabs: Crop / Stretch & Size
+              if (widget.cropAndRotateOnly)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                  child: Text(
+                    t.wbUploadCropRotateHint,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+
+              // Tabs: Crop / Rotate [/ Stretch & Size]
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: SegmentedButton<int>(
-                  segments: [
-                    ButtonSegment<int>(
-                      value: 0,
-                      icon: const Icon(Icons.crop_rounded, size: 18),
-                      label: Text(t.whiteboardCropTab),
-                    ),
-                    ButtonSegment<int>(
-                      value: 1,
-                      icon: const Icon(Icons.aspect_ratio_rounded, size: 18),
-                      label: Text(t.whiteboardStretchTab),
-                    ),
-                  ],
+                  segments: segments,
                   selected: {_tab},
                   onSelectionChanged: (s) => setState(() => _tab = s.first),
                 ),
@@ -611,43 +704,63 @@ class _WhiteboardImageEditorDialogState
                           )
                         : Center(
                             child: Padding(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(18),
                               child: LayoutBuilder(
                                 builder: (ctx, box) {
+                                  final double targetW = _tab == 2
+                                      ? computed.width
+                                      : math.max(1.0, _croppedAspect * 300.0);
+                                  final double targetH =
+                                      _tab == 2 ? computed.height : 300.0;
                                   final double fit = math.min(
-                                    box.maxWidth / math.max(1.0, computed.width),
-                                    box.maxHeight / math.max(1.0, computed.height),
+                                    box.maxWidth / math.max(1.0, targetW),
+                                    box.maxHeight / math.max(1.0, targetH),
                                   ).clamp(0.05, 1.35);
-                                  final double pw = computed.width * fit;
-                                  final double ph = computed.height * fit;
+                                  final double pw = targetW * fit;
+                                  final double ph = targetH * fit;
                                   return Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Container(
-                                        width: pw,
-                                        height: ph,
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: cs.primary,
-                                            width: 1.5,
+                                      Transform(
+                                        alignment: Alignment.center,
+                                        transform: Matrix4.identity()
+                                          ..rotateZ(
+                                            _rotationDeg * math.pi / 180.0,
+                                          )
+                                          ..scaleByDouble(
+                                            _flipX ? -1.0 : 1.0,
+                                            1.0,
+                                            1.0,
+                                            1.0,
                                           ),
-                                        ),
-                                        child: CustomPaint(
-                                          painter: _CroppedPreviewPainter(
-                                            image: widget.image,
-                                            cropL: _cropL,
-                                            cropT: _cropT,
-                                            cropR: _cropR,
-                                            cropB: _cropB,
+                                        child: Container(
+                                          width: pw,
+                                          height: ph,
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: cs.primary,
+                                              width: 1.5,
+                                            ),
+                                          ),
+                                          child: CustomPaint(
+                                            painter: _CroppedPreviewPainter(
+                                              image: widget.image,
+                                              cropL: _cropL,
+                                              cropT: _cropT,
+                                              cropR: _cropR,
+                                              cropB: _cropB,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: 10),
                                       Text(
-                                        '${computed.width.round()} × ${computed.height.round()} px',
+                                        _tab == 1
+                                            ? '${_rotationDeg.round()}°${_flipX ? ' • Flip' : ''}'
+                                            : '${computed.width.round()} × ${computed.height.round()} px',
                                         style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
                                           color: cs.onSurfaceVariant,
                                         ),
                                       ),
@@ -683,43 +796,110 @@ class _WhiteboardImageEditorDialogState
                           ),
                         ],
                       )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _SliderRow(
-                            label: t.whiteboardScaleLabel,
-                            valueText: '${(_scale * 100).round()}%',
-                            value: _scale,
-                            min: 0.25,
-                            max: 2.5,
-                            onChanged: (v) => setState(() => _scale = v),
+                    : _tab == 1
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: () => setState(() =>
+                                        _rotationDeg =
+                                            _normalizeDeg(_rotationDeg - 90)),
+                                    icon: const Icon(
+                                      Icons.rotate_left_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(t.wbRotateLeft90),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () => setState(() =>
+                                        _rotationDeg =
+                                            _normalizeDeg(_rotationDeg + 90)),
+                                    icon: const Icon(
+                                      Icons.rotate_right_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(t.wbRotateRight90),
+                                  ),
+                                  FilterChip(
+                                    selected: _flipX,
+                                    avatar: const Icon(
+                                      Icons.flip_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(t.wbFlipHorizontal),
+                                    onSelected: (v) =>
+                                        setState(() => _flipX = v),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              _SliderRow(
+                                label: t.wbFineAngleLabel,
+                                valueText: '${_rotationDeg.round()}°',
+                                value: _rotationDeg,
+                                min: -180.0,
+                                max: 180.0,
+                                onChanged: (v) =>
+                                    setState(() => _rotationDeg = v),
+                              ),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton.icon(
+                                  onPressed: _resetRotate,
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(t.wbResetRotate),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _SliderRow(
+                                label: t.whiteboardScaleLabel,
+                                valueText: '${(_scale * 100).round()}%',
+                                value: _scale,
+                                min: 0.25,
+                                max: 2.5,
+                                onChanged: (v) => setState(() => _scale = v),
+                              ),
+                              _SliderRow(
+                                label: t.whiteboardWidthStretchLabel,
+                                valueText: '${(_stretchX * 100).round()}%',
+                                value: _stretchX,
+                                min: 0.35,
+                                max: 2.5,
+                                onChanged: (v) => setState(() => _stretchX = v),
+                              ),
+                              _SliderRow(
+                                label: t.whiteboardHeightStretchLabel,
+                                valueText: '${(_stretchY * 100).round()}%',
+                                value: _stretchY,
+                                min: 0.35,
+                                max: 2.5,
+                                onChanged: (v) => setState(() => _stretchY = v),
+                              ),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: TextButton.icon(
+                                  onPressed: _resetProportions,
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(t.whiteboardResetProportions),
+                                ),
+                              ),
+                            ],
                           ),
-                          _SliderRow(
-                            label: t.whiteboardWidthStretchLabel,
-                            valueText: '${(_stretchX * 100).round()}%',
-                            value: _stretchX,
-                            min: 0.35,
-                            max: 2.5,
-                            onChanged: (v) => setState(() => _stretchX = v),
-                          ),
-                          _SliderRow(
-                            label: t.whiteboardHeightStretchLabel,
-                            valueText: '${(_stretchY * 100).round()}%',
-                            value: _stretchY,
-                            min: 0.35,
-                            max: 2.5,
-                            onChanged: (v) => setState(() => _stretchY = v),
-                          ),
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: TextButton.icon(
-                              onPressed: _resetProportions,
-                              icon: const Icon(Icons.refresh_rounded, size: 16),
-                              label: Text(t.whiteboardResetProportions),
-                            ),
-                          ),
-                        ],
-                      ),
               ),
 
               // Footer buttons
@@ -739,7 +919,14 @@ class _WhiteboardImageEditorDialogState
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () {
-                        final outSize = _computedBoardSize;
+                        final outSize = widget.cropAndRotateOnly
+                            ? Size(
+                                widget.initialWidth,
+                                (widget.initialWidth /
+                                        math.max(0.15, _croppedAspect))
+                                    .clamp(64.0, 620.0),
+                              )
+                            : _computedBoardSize;
                         Navigator.pop(
                           context,
                           WhiteboardImageTransformResult(
@@ -749,6 +936,8 @@ class _WhiteboardImageEditorDialogState
                             cropBottom: _cropB,
                             width: outSize.width,
                             height: outSize.height,
+                            rotationDeg: _rotationDeg,
+                            flipX: _flipX,
                           ),
                         );
                       },
@@ -1066,6 +1255,8 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
   final VoidCallback onInteractionStart;
   final ValueChanged<WhiteboardImageItem> onUpdate;
   final VoidCallback onEditCrop;
+  final VoidCallback? onRotate90;
+  final VoidCallback? onFilters;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
   final VoidCallback onDone;
@@ -1079,6 +1270,8 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
     required this.onInteractionStart,
     required this.onUpdate,
     required this.onEditCrop,
+    this.onRotate90,
+    this.onFilters,
     required this.onDuplicate,
     required this.onDelete,
     required this.onDone,
@@ -1091,7 +1284,7 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
         ? math.max(4.0, item.y - 46.0)
         : math.min(boardHeight - 48.0, item.y + item.height + 8.0);
     final double toolbarLeft =
-        item.x.clamp(4.0, math.max(4.0, boardWidth - 260.0));
+        item.x.clamp(4.0, math.max(4.0, boardWidth - 320.0));
 
     return Stack(
       clipBehavior: Clip.none,
@@ -1234,10 +1427,22 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _OverlayMiniBtn(
-                    icon: Icons.crop_rounded,
+                    icon: Icons.crop_rotate_rounded,
                     tooltip: strings.whiteboardEditImage,
                     onTap: onEditCrop,
                   ),
+                  if (onRotate90 != null)
+                    _OverlayMiniBtn(
+                      icon: Icons.rotate_right_rounded,
+                      tooltip: strings.wbRotateRight90,
+                      onTap: onRotate90!,
+                    ),
+                  if (onFilters != null)
+                    _OverlayMiniBtn(
+                      icon: Icons.auto_fix_high_rounded,
+                      tooltip: strings.wbFiltersLabel,
+                      onTap: onFilters!,
+                    ),
                   _OverlayMiniBtn(
                     icon: Icons.copy_rounded,
                     tooltip: strings.whiteboardDuplicateImage,
