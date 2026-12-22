@@ -74,8 +74,8 @@ class OfficeZipCodec {
   }
 
   static Uint8List _encodeArchive(Archive archive) {
-    final List<int>? encoded = ZipEncoder().encode(archive);
-    if (encoded != null) {
+    final dynamic encoded = ZipEncoder().encode(archive);
+    if (encoded is List<int>) {
       return Uint8List.fromList(encoded);
     }
     return Uint8List(0);

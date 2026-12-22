@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
-import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
@@ -175,7 +174,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final accent = MediaFormatMeta.accent(MediaKind.audio);

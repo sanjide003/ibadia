@@ -287,7 +287,7 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final headerBg = AppBranding.headerColor(isDark: isDark);
 

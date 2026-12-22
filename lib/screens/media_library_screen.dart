@@ -463,7 +463,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cs = Theme.of(context).colorScheme;
     final headerBg = AppBranding.headerColor(isDark: isDark);

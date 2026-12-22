@@ -255,7 +255,7 @@ class _ExcelEditorScreenState extends ConsumerState<ExcelEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final headerBg = AppBranding.headerColor(isDark: isDark);
     final accent = MediaFormatMeta.accent(MediaKind.excel);
@@ -611,7 +611,7 @@ class _WordTextEditorScreenState extends ConsumerState<WordTextEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final headerBg = AppBranding.headerColor(isDark: isDark);
     final accent = MediaFormatMeta.accent(MediaKind.word);
@@ -936,7 +936,7 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppStrings(ref.watch(languageProvider));
+    final t = ref.watch(stringsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final headerBg = AppBranding.headerColor(isDark: isDark);
     final accent = MediaFormatMeta.accent(MediaKind.ppt);
