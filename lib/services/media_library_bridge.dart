@@ -159,4 +159,14 @@ class MediaLibraryBridge {
       fileName: fileName,
     );
   }
+
+  Future<double?> getScreenBrightness() => impl.getScreenBrightnessImpl();
+
+  Future<void> setScreenBrightness(double? brightness) =>
+      impl.setScreenBrightnessImpl(brightness);
+
+  Future<double?> getSystemVolume() => impl.getSystemVolumeImpl();
+
+  Future<void> setSystemVolume(double volume) =>
+      impl.setSystemVolumeImpl(volume);
 }

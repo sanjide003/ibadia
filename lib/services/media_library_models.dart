@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/l10n/app_strings.dart';
 
-/// All 7 classroom formats supported by the AnyFile Hub.
-enum MediaKind { pdf, video, audio, image, excel, word, ppt }
+/// All 7 classroom formats + saved Whiteboard notes supported by the AnyFile Hub.
+enum MediaKind { pdf, video, audio, image, excel, word, ppt, whiteboard }
 
 enum SaveTargetMode { overwriteOriginal, saveDuplicate, cancel }
 
@@ -49,6 +49,7 @@ class MediaFormatMeta {
     MediaKind.excel,
     MediaKind.word,
     MediaKind.ppt,
+    MediaKind.whiteboard,
   ];
 
   static const Set<String> pdfExts = {'pdf'};
@@ -86,6 +87,7 @@ class MediaFormatMeta {
     if (k == 'excel') return MediaKind.excel;
     if (k == 'word') return MediaKind.word;
     if (k == 'ppt') return MediaKind.ppt;
+    if (k == 'whiteboard') return MediaKind.whiteboard;
 
     final ext = extractExtension(name);
     final m = mimeType.toLowerCase();
@@ -176,6 +178,8 @@ class MediaFormatMeta {
             return 'text/plain';
           case MediaKind.ppt:
             return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+          case MediaKind.whiteboard:
+            return 'application/pdf';
         }
     }
   }
@@ -196,6 +200,8 @@ class MediaFormatMeta {
         return Icons.description_rounded;
       case MediaKind.ppt:
         return Icons.slideshow_rounded;
+      case MediaKind.whiteboard:
+        return Icons.draw_rounded;
     }
   }
 
@@ -215,6 +221,8 @@ class MediaFormatMeta {
         return const Color(0xFF1D4ED8);
       case MediaKind.ppt:
         return const Color(0xFFEA580C);
+      case MediaKind.whiteboard:
+        return const Color(0xFF0F766E);
     }
   }
 
@@ -234,6 +242,8 @@ class MediaFormatMeta {
         return t.anyFileKindWord;
       case MediaKind.ppt:
         return t.anyFileKindPpt;
+      case MediaKind.whiteboard:
+        return t.anyFileKindWhiteboard;
     }
   }
 
@@ -273,6 +283,7 @@ class MediaLibraryItem {
   final int durationMs;
   final MediaKind kind;
   final bool isInIbadiaDownloads;
+  final String? whiteboardNoteId; // Populated for MediaKind.whiteboard entries
   final List<int>? webBytes; // Populated only for manually imported files on Web
 
   const MediaLibraryItem({
@@ -287,6 +298,7 @@ class MediaLibraryItem {
     required this.durationMs,
     required this.kind,
     this.isInIbadiaDownloads = false,
+    this.whiteboardNoteId,
     this.webBytes,
   });
 
@@ -300,8 +312,12 @@ class MediaLibraryItem {
   bool get isExcel => kind == MediaKind.excel;
   bool get isWord => kind == MediaKind.word;
   bool get isPpt => kind == MediaKind.ppt;
+  bool get isWhiteboard => kind == MediaKind.whiteboard;
 
   String get stableKey {
+    if (whiteboardNoteId != null && whiteboardNoteId!.isNotEmpty) {
+      return 'wb:$whiteboardNoteId';
+    }
     if (path.isNotEmpty) return path;
     if (contentUri.isNotEmpty) return contentUri;
     return id;

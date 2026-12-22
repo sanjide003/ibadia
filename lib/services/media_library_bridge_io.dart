@@ -301,3 +301,41 @@ Future<MediaSaveResult> saveFlattenedPdfImpl({
   } catch (_) {}
   return MediaSaveResult.failed;
 }
+
+Future<double?> getScreenBrightnessImpl() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<double>('getScreenBrightness');
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> setScreenBrightnessImpl(double? brightness) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<bool>(
+      'setScreenBrightness',
+      {'brightness': brightness},
+    );
+  } catch (_) {}
+}
+
+Future<double?> getSystemVolumeImpl() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<double>('getSystemVolume');
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> setSystemVolumeImpl(double volume) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<bool>(
+      'setSystemVolume',
+      {'volume': volume.clamp(0.0, 1.0)},
+    );
+  } catch (_) {}
+}

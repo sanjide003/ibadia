@@ -244,3 +244,11 @@ Future<MediaSaveResult> saveFlattenedPdfImpl({
   required String fileName,
 }) async =>
     MediaSaveResult.failed;
+
+Future<double?> getScreenBrightnessImpl() async => null;
+
+Future<void> setScreenBrightnessImpl(double? brightness) async {}
+
+Future<double?> getSystemVolumeImpl() async => null;
+
+Future<void> setSystemVolumeImpl(double volume) async {}

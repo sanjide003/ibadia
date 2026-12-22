@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -13,163 +14,303 @@ import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
 
-/// Full-featured in-app Audio Player for AnyFile (MP3, M4A, WAV, OGG, FLAC, AAC, OPUS).
+enum _AudioRepeatMode { off, one, all }
+
+/// Poweramp / VLC-inspired Pro Audio Player:
+/// Animated EQ visualizer, Queue / Next–Prev, Shuffle, Repeat (Off/One/All),
+/// A–B Loop, Sleep Timer (10/15/30/60m), Speed (0.5×–2.5×), Bookmarks,
+/// auto-resume, Star, Folders, and Share.
 class AudioPlayerScreen extends ConsumerStatefulWidget {
   final MediaLibraryItem item;
   final MediaItemMeta initialMeta;
+  final List<MediaLibraryItem>? playlist;
 
   const AudioPlayerScreen({
     super.key,
     required this.item,
-    this.initialMeta = const MediaItemMeta(),
+    required this.initialMeta,
+    this.playlist,
   });
 
   @override
   ConsumerState<AudioPlayerScreen> createState() => _AudioPlayerScreenState();
 }
 
-class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
+class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen>
+    with SingleTickerProviderStateMixin {
+  static const List<double> _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5];
+
+  late MediaLibraryItem _currentItem;
+  late List<MediaLibraryItem> _queue;
+  int _queueIndex = 0;
+
   final AudioPlayer _player = AudioPlayer();
+  late final AnimationController _eqCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
   StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<void>? _completeSub;
+  Timer? _saveTimer;
+  Timer? _sleepTimer;
+  int _sleepRemainingSec = 0;
 
-  late MediaItemMeta _meta;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
-  bool _isPlaying = false;
+  Duration? _loopA;
+  Duration? _loopB;
+  final List<Duration> _bookmarks = [];
+
+  bool _playing = false;
+  bool _shuffle = false;
+  _AudioRepeatMode _repeat = _AudioRepeatMode.off;
   bool _loading = true;
-  bool _error = false;
-  bool _looping = false;
+  bool _isStarred = false;
   double _speed = 1.0;
   String? _webBlobUrl;
-  int _lastPersistSec = -1;
-
-  static const List<double> _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
   void initState() {
     super.initState();
-    _meta = widget.initialMeta;
-    _initPlayer();
-  }
-
-  Future<void> _initPlayer() async {
-    try {
-      _posSub = _player.onPositionChanged.listen((d) {
-        if (!mounted) return;
-        setState(() => _position = d);
-        if (d.inSeconds > 0 &&
-            d.inSeconds % 5 == 0 &&
-            d.inSeconds != _lastPersistSec) {
-          _lastPersistSec = d.inSeconds;
-          unawaited(
-            MediaLibraryService.instance.saveLastAudioPosition(
-              widget.item.stableKey,
-              d.inMilliseconds,
-            ),
-          );
-        }
-      });
-      _durSub = _player.onDurationChanged.listen((d) {
-        if (!mounted) return;
-        setState(() => _duration = d);
-      });
-      _stateSub = _player.onPlayerStateChanged.listen((s) {
-        if (!mounted) return;
-        setState(() => _isPlaying = s == PlayerState.playing);
-      });
-
-      Source src;
-      if (kIsWeb) {
-        if (widget.item.webBytes == null || widget.item.webBytes!.isEmpty) {
-          throw StateError('Missing audio bytes on Web');
-        }
-        _webBlobUrl = MediaLibraryBridge.instance.createWebVideoObjectUrl(
-          Uint8List.fromList(widget.item.webBytes!),
-          widget.item.mimeType.isNotEmpty ? widget.item.mimeType : 'audio/mpeg',
-        );
-        if (_webBlobUrl == null) {
-          src = BytesSource(Uint8List.fromList(widget.item.webBytes!));
-        } else {
-          src = UrlSource(_webBlobUrl!);
-        }
-      } else if (widget.item.path.isNotEmpty &&
-          MediaLibraryBridge.instance.localFileExists(widget.item.path)) {
-        src = DeviceFileSource(widget.item.path);
-      } else if (widget.item.contentUri.isNotEmpty) {
-        src = UrlSource(widget.item.contentUri);
-      } else {
-        throw StateError('Audio file not found');
-      }
-
-      await _player.setSource(src);
-      final resumeMs = _meta.lastAudioPositionMs;
-      if (resumeMs > 1500) {
-        await _player.seek(Duration(milliseconds: resumeMs));
-      }
-      await _player.resume();
-      if (mounted) setState(() => _loading = false);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = true;
-        });
-      }
-    }
+    _currentItem = widget.item;
+    final incoming = widget.playlist ?? const [];
+    _queue = incoming.isNotEmpty
+        ? List<MediaLibraryItem>.from(incoming)
+        : [widget.item];
+    _queueIndex = _queue.indexWhere((e) => e.stableKey == _currentItem.stableKey);
+    if (_queueIndex < 0) _queueIndex = 0;
+    _isStarred = widget.initialMeta.isStarred;
+    unawaited(_initAudio());
   }
 
   @override
   void dispose() {
-    unawaited(
-      MediaLibraryService.instance.saveLastAudioPosition(
-        widget.item.stableKey,
-        _position.inMilliseconds,
-      ),
-    );
+    _saveTimer?.cancel();
+    _sleepTimer?.cancel();
     _posSub?.cancel();
     _durSub?.cancel();
     _stateSub?.cancel();
-    _player.dispose();
+    _completeSub?.cancel();
+    _eqCtrl.dispose();
+    unawaited(
+      MediaLibraryService.instance.saveLastAudioPosition(
+        _currentItem.stableKey,
+        _position.inMilliseconds,
+      ),
+    );
+    unawaited(_player.dispose());
     if (_webBlobUrl != null) {
       MediaLibraryBridge.instance.revokeWebVideoObjectUrl(_webBlobUrl);
     }
     super.dispose();
   }
 
-  String _fmt(Duration d) {
-    final total = d.inSeconds;
-    final h = total ~/ 3600;
-    final m = (total % 3600) ~/ 60;
-    final s = total % 60;
-    if (h > 0) {
-      return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  Future<void> _initAudio() async {
+    _posSub ??= _player.onPositionChanged.listen((p) {
+      if (!mounted) return;
+      if (_loopA != null && _loopB != null && _loopB! > _loopA! && p >= _loopB!) {
+        unawaited(_player.seek(_loopA!));
+      }
+      setState(() => _position = p);
+    });
+    _durSub ??= _player.onDurationChanged.listen((d) {
+      if (mounted) setState(() => _duration = d);
+    });
+    _stateSub ??= _player.onPlayerStateChanged.listen((st) {
+      final isPl = st == PlayerState.playing;
+      if (isPl) {
+        _eqCtrl.repeat(reverse: true);
+      } else {
+        _eqCtrl.stop();
+      }
+      if (mounted) setState(() => _playing = isPl);
+    });
+    _completeSub ??= _player.onPlayerComplete.listen((_) {
+      if (_repeat == _AudioRepeatMode.one) {
+        unawaited(_player.seek(Duration.zero));
+        unawaited(_player.resume());
+      } else if (_queue.length > 1) {
+        unawaited(_nextTrack(auto: true));
+      }
+    });
+
+    await _loadCurrentTrack(resumeMs: widget.initialMeta.lastAudioPositionMs);
+    _saveTimer?.cancel();
+    _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_playing) {
+        unawaited(
+          MediaLibraryService.instance.saveLastAudioPosition(
+            _currentItem.stableKey,
+            _position.inMilliseconds,
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _loadCurrentTrack({int resumeMs = 0}) async {
+    setState(() => _loading = true);
+    try {
+      await _player.stop();
+      if (_webBlobUrl != null) {
+        MediaLibraryBridge.instance.revokeWebVideoObjectUrl(_webBlobUrl);
+        _webBlobUrl = null;
+      }
+      Source? src;
+      if (kIsWeb &&
+          _currentItem.webBytes != null &&
+          _currentItem.webBytes!.isNotEmpty) {
+        src = BytesSource(Uint8List.fromList(_currentItem.webBytes!));
+      } else if (kIsWeb) {
+        final bytes = await readMediaItemBytes(_currentItem);
+        if (bytes != null) {
+          _webBlobUrl = MediaLibraryBridge.instance
+              .createWebVideoObjectUrl(bytes, _currentItem.mimeType);
+          if (_webBlobUrl != null) src = UrlSource(_webBlobUrl!);
+        }
+      } else if (_currentItem.path.isNotEmpty) {
+        src = DeviceFileSource(_currentItem.path);
+      } else if (_currentItem.contentUri.isNotEmpty) {
+        src = UrlSource(_currentItem.contentUri);
+      }
+      if (src != null) {
+        await _player.setSource(src);
+        await _player.setPlaybackRate(_speed);
+        if (resumeMs > 1500) {
+          await _player.seek(Duration(milliseconds: resumeMs));
+        }
+        await _player.resume();
+      }
+    } catch (_) {
+      // Handled gracefully with Open External App action
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  String get _displayTitle =>
-      _meta.customTitle?.trim().isNotEmpty == true
-          ? _meta.customTitle!.trim()
-          : widget.item.name;
-
-  Future<void> _seekBy(int deltaSeconds) async {
-    final maxMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 0;
-    final targetMs =
-        (_position.inMilliseconds + deltaSeconds * 1000).clamp(0, maxMs);
-    await _player.seek(Duration(milliseconds: targetMs));
+  Future<void> _playIndex(int idx) async {
+    if (idx < 0 || idx >= _queue.length) return;
+    final meta = await MediaLibraryService.instance.getMeta(_queue[idx].stableKey);
+    if (!mounted) return;
+    setState(() {
+      _queueIndex = idx;
+      _currentItem = _queue[idx];
+      _isStarred = meta.isStarred;
+      _position = Duration.zero;
+      _loopA = null;
+      _loopB = null;
+      _bookmarks.clear();
+    });
+    await _loadCurrentTrack(resumeMs: meta.lastAudioPositionMs);
   }
 
-  Future<void> _toggleLoop() async {
-    final next = !_looping;
-    await _player.setReleaseMode(next ? ReleaseMode.loop : ReleaseMode.stop);
-    if (mounted) setState(() => _looping = next);
+  Future<void> _nextTrack({bool auto = false}) async {
+    if (_queue.length <= 1) return;
+    if (_shuffle) {
+      final next = math.Random().nextInt(_queue.length);
+      await _playIndex(next);
+      return;
+    }
+    if (_queueIndex + 1 < _queue.length) {
+      await _playIndex(_queueIndex + 1);
+    } else if (_repeat == _AudioRepeatMode.all || !auto) {
+      await _playIndex(0);
+    }
   }
 
-  Future<void> _setSpeed(double s) async {
-    await _player.setPlaybackRate(s);
-    if (mounted) setState(() => _speed = s);
+  Future<void> _prevTrack() async {
+    if (_position.inSeconds > 4) {
+      await _player.seek(Duration.zero);
+      return;
+    }
+    if (_queueIndex > 0) {
+      await _playIndex(_queueIndex - 1);
+    } else if (_queue.length > 1) {
+      await _playIndex(_queue.length - 1);
+    }
+  }
+
+  void _startSleepTimer(int minutes) {
+    _sleepTimer?.cancel();
+    if (minutes <= 0) {
+      setState(() => _sleepRemainingSec = 0);
+      return;
+    }
+    setState(() => _sleepRemainingSec = minutes * 60);
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (tm) {
+      if (!mounted) {
+        tm.cancel();
+        return;
+      }
+      if (_sleepRemainingSec <= 1) {
+        tm.cancel();
+        unawaited(_player.pause());
+        setState(() => _sleepRemainingSec = 0);
+      } else {
+        setState(() => _sleepRemainingSec--);
+      }
+    });
+  }
+
+  String _fmt(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:$m:$s' : '$m:$s';
+  }
+
+  void _openQueueSheet() {
+    final t = ref.read(stringsProvider);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                '${t.proQueue} (${_queue.length})',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _queue.length,
+                itemBuilder: (_, i) {
+                  final it = _queue[i];
+                  final active = i == _queueIndex;
+                  return ListTile(
+                    leading: Icon(
+                      active
+                          ? Icons.graphic_eq_rounded
+                          : Icons.audiotrack_rounded,
+                      color: active ? const Color(0xFF7C3AED) : null,
+                    ),
+                    title: Text(
+                      it.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      unawaited(_playIndex(i));
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -180,286 +321,380 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
     final accent = MediaFormatMeta.accent(MediaKind.audio);
     final headerBg = AppBranding.headerColor(isDark: isDark);
 
-    final maxMs = _duration.inMilliseconds.toDouble();
-    final curMs =
-        _position.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
-
-    return Directionality(
-      textDirection: t.textDirection,
-      child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: headerBg,
-          foregroundColor: Colors.white,
-          title: Text(
-            _displayTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-          ),
-          actions: [
-            IconButton(
-              icon: Icon(
-                _meta.isStarred
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                color: _meta.isStarred ? const Color(0xFFFACC15) : Colors.white,
-              ),
-              tooltip: _meta.isStarred ? t.mediaUnstarLabel : t.mediaStarLabel,
-              onPressed: () async {
-                final updated = await MediaLibraryService.instance
-                    .toggleStar(widget.item.stableKey);
-                if (mounted) setState(() => _meta = updated);
-              },
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: headerBg,
+        foregroundColor: Colors.white,
+        title: Text(
+          _currentItem.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          IconButton(
+            tooltip: t.mediaTabStarred,
+            icon: Icon(
+              _isStarred ? Icons.star_rounded : Icons.star_outline_rounded,
+              color: _isStarred ? const Color(0xFFFACC15) : Colors.white,
             ),
+            onPressed: () async {
+              final updated = await MediaLibraryService.instance
+                  .toggleStar(_currentItem.stableKey);
+              if (mounted) setState(() => _isStarred = updated.isStarred);
+            },
+          ),
+          if (_queue.length > 1)
             IconButton(
-              icon: const Icon(Icons.folder_outlined),
-              tooltip: t.mediaAddToFolder,
-              onPressed: () async {
-                final updated = await showAssignMediaFoldersDialog(
+              tooltip: t.proQueue,
+              icon: const Icon(Icons.queue_music_rounded),
+              onPressed: _openQueueSheet,
+            ),
+          PopupMenuButton<String>(
+            onSelected: (act) async {
+              if (act == 'folder') {
+                final m =
+                    await MediaLibraryService.instance.getMeta(_currentItem.stableKey);
+                if (!mounted) return;
+                await showAssignMediaFoldersDialog(
                   context,
                   strings: t,
-                  itemKey: widget.item.stableKey,
-                  initialFolderIds: _meta.folderIds,
+                  itemKey: _currentItem.stableKey,
+                  initialFolderIds: m.folderIds,
                 );
-                if (updated != null && mounted) {
-                  setState(() => _meta = _meta.copyWith(folderIds: updated));
+              } else if (act == 'share') {
+                await shareMediaItem(_currentItem);
+              } else if (act == 'external') {
+                final ok = await MediaLibraryBridge.instance.openExternalApp(
+                  filePath: _currentItem.path,
+                  contentUri: _currentItem.contentUri,
+                  mimeType: _currentItem.mimeType,
+                );
+                if (!ok && mounted) {
+                  showTopForegroundNotice(
+                    context,
+                    message: t.mediaOpenError,
+                    textDirection: t.textDirection,
+                  );
                 }
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.share_rounded),
-              tooltip: t.share,
-              onPressed: () =>
-                  shareMediaItem(widget.item, displayTitle: _displayTitle),
-            ),
-          ],
-        ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.audio_file_rounded,
-                              size: 56, color: accent.withValues(alpha: 0.7)),
-                          const SizedBox(height: 12),
-                          Text(
-                            t.mediaOpenError,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (!kIsWeb) ...[
-                            const SizedBox(height: 14),
-                            FilledButton.icon(
-                              onPressed: () async {
-                                final ok = await MediaLibraryBridge.instance
-                                    .openExternalApp(
-                                  filePath: widget.item.path,
-                                  contentUri: widget.item.contentUri,
-                                  mimeType: widget.item.mimeType,
-                                );
-                                if (!ok && context.mounted) {
-                                  showTopForegroundNotice(
-                                    context,
-                                    message: t.mediaOpenError,
-                                    textDirection: t.textDirection,
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.open_in_new_rounded),
-                              label: Text(t.anyFileOpenExternal),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  )
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 20,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'folder', child: Text(t.anyFileAddToFolders)),
+              PopupMenuItem(value: 'share', child: Text(t.share)),
+              if (!kIsWeb)
+                PopupMenuItem(
+                  value: 'external',
+                  child: Text(t.anyFileOpenExternal),
+                ),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+          child: Column(
+            children: [
+              const Spacer(),
+              // Animated Poweramp-style EQ visualizer card
+              Container(
+                width: 196,
+                height: 196,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      accent.withValues(alpha: isDark ? 0.36 : 0.2),
+                      const Color(0xFF047857)
+                          .withValues(alpha: isDark ? 0.28 : 0.12),
+                    ],
+                  ),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: accent.withValues(alpha: 0.4), width: 2),
+                ),
+                child: AnimatedBuilder(
+                  animation: _eqCtrl,
+                  builder: (_, __) {
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (int i = 0; i < 9; i++)
                           Container(
-                            width: 176,
-                            height: 176,
+                            width: 8,
+                            height: _playing
+                                ? (24 +
+                                    66 *
+                                        (0.35 +
+                                            0.65 *
+                                                math
+                                                    .sin(_eqCtrl.value *
+                                                            math.pi +
+                                                        i * 0.7)
+                                                    .abs()))
+                                : 18,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  accent,
-                                  accent.withValues(alpha: 0.65),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(36),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(alpha: 0.35),
-                                  blurRadius: 28,
-                                  offset: const Offset(0, 12),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 84,
-                              color: Colors.white,
+                              color: i.isEven ? accent : const Color(0xFF10B981),
+                              borderRadius: BorderRadius.circular(5),
                             ),
                           ),
-                          const SizedBox(height: 28),
-                          Text(
-                            _displayTitle,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${widget.item.effectiveExtension.toUpperCase()} • ${widget.item.formattedSize}',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                          Slider(
-                            value: curMs,
-                            min: 0.0,
-                            max: maxMs > 0 ? maxMs : 1.0,
-                            activeColor: accent,
-                            onChanged: (v) async {
-                              await _player
-                                  .seek(Duration(milliseconds: v.round()));
-                            },
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  _fmt(_position),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                Text(
-                                  _fmt(_duration),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              IconButton(
-                                iconSize: 28,
-                                color: _looping ? accent : cs.onSurfaceVariant,
-                                tooltip: t.anyFileLoopLabel,
-                                icon: Icon(
-                                  _looping
-                                      ? Icons.repeat_one_rounded
-                                      : Icons.repeat_rounded,
-                                ),
-                                onPressed: _toggleLoop,
-                              ),
-                              const SizedBox(width: 8),
-                              IconButton(
-                                iconSize: 38,
-                                icon: const Icon(Icons.replay_10_rounded),
-                                onPressed: () => _seekBy(-10),
-                              ),
-                              const SizedBox(width: 10),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  shape: const CircleBorder(),
-                                  padding: const EdgeInsets.all(20),
-                                  backgroundColor: accent,
-                                  foregroundColor: Colors.white,
-                                ),
-                                onPressed: () async {
-                                  if (_isPlaying) {
-                                    await _player.pause();
-                                  } else {
-                                    await _player.resume();
-                                  }
-                                },
-                                child: Icon(
-                                  _isPlaying
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  size: 40,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              IconButton(
-                                iconSize: 38,
-                                icon: const Icon(Icons.forward_10_rounded),
-                                onPressed: () => _seekBy(10),
-                              ),
-                              const SizedBox(width: 8),
-                              PopupMenuButton<double>(
-                                tooltip: t.mediaSpeedLabel,
-                                initialValue: _speed,
-                                onSelected: _setSpeed,
-                                itemBuilder: (_) => _speeds
-                                    .map(
-                                      (s) => PopupMenuItem<double>(
-                                        value: s,
-                                        child: Text('$s×'),
-                                      ),
-                                    )
-                                    .toList(),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: cs.outlineVariant,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '$_speed×',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: cs.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                _currentItem.name,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  _currentItem.effectiveExtension.toUpperCase(),
+                  _currentItem.formattedSize,
+                  if (_sleepRemainingSec > 0)
+                    '💤 ${(_sleepRemainingSec / 60).ceil()}${t.proMinutes}',
+                ].join(' • '),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+              const Spacer(),
+
+              // Seekbar
+              Slider(
+                value: _duration.inMilliseconds > 0
+                    ? _position.inMilliseconds
+                        .clamp(0, _duration.inMilliseconds)
+                        .toDouble()
+                    : 0.0,
+                min: 0.0,
+                max: _duration.inMilliseconds > 0
+                    ? _duration.inMilliseconds.toDouble()
+                    : 1.0,
+                activeColor: accent,
+                onChanged: (v) {
+                  unawaited(_player.seek(Duration(milliseconds: v.round())));
+                },
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_fmt(_position), style: const TextStyle(fontSize: 12)),
+                  Text(_fmt(_duration), style: const TextStyle(fontSize: 12)),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // Main Transport Controls
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    iconSize: 28,
+                    icon: const Icon(Icons.skip_previous_rounded),
+                    onPressed: () => unawaited(_prevTrack()),
+                  ),
+                  IconButton(
+                    iconSize: 30,
+                    icon: const Icon(Icons.replay_10_rounded),
+                    onPressed: () => unawaited(
+                      _player.seek(
+                        _position - const Duration(seconds: 10) < Duration.zero
+                            ? Duration.zero
+                            : _position - const Duration(seconds: 10),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: Colors.white,
+                      shape: const CircleBorder(),
+                      minimumSize: const Size(68, 68),
+                    ),
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            if (_playing) {
+                              unawaited(_player.pause());
+                            } else {
+                              unawaited(_player.resume());
+                            }
+                          },
+                    child: _loading
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            _playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 36,
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    iconSize: 30,
+                    icon: const Icon(Icons.forward_10_rounded),
+                    onPressed: () => unawaited(
+                      _player.seek(_position + const Duration(seconds: 10)),
+                    ),
+                  ),
+                  IconButton(
+                    iconSize: 28,
+                    icon: const Icon(Icons.skip_next_rounded),
+                    onPressed: _queue.length > 1
+                        ? () => unawaited(_nextTrack())
+                        : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Pro utility bar: Speed, Shuffle, Repeat, A-B Loop, Sleep Timer, Bookmark
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  PopupMenuButton<double>(
+                    onSelected: (sp) {
+                      setState(() => _speed = sp);
+                      unawaited(_player.setPlaybackRate(sp));
+                    },
+                    itemBuilder: (_) => [
+                      for (final sp in _speeds)
+                        PopupMenuItem(value: sp, child: Text('$sp×')),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.speed_rounded, size: 16),
+                      label: Text('$_speed×'),
+                    ),
+                  ),
+                  FilterChip(
+                    selected: _shuffle,
+                    avatar: const Icon(Icons.shuffle_rounded, size: 16),
+                    label: Text(t.proShuffle),
+                    onSelected: (v) => setState(() => _shuffle = v),
+                  ),
+                  ActionChip(
+                    avatar: Icon(
+                      _repeat == _AudioRepeatMode.one
+                          ? Icons.repeat_one_rounded
+                          : Icons.repeat_rounded,
+                      size: 16,
+                      color: _repeat != _AudioRepeatMode.off ? accent : null,
+                    ),
+                    label: Text(
+                      _repeat == _AudioRepeatMode.off
+                          ? t.proRepeat
+                          : (_repeat == _AudioRepeatMode.one ? '1' : 'All'),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _repeat = _AudioRepeatMode.values[
+                            (_repeat.index + 1) % _AudioRepeatMode.values.length];
+                      });
+                    },
+                  ),
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.repeat_rounded,
+                      size: 16,
+                      color: _loopA != null ? accent : null,
+                    ),
+                    label: Text(
+                      _loopA == null
+                          ? t.proABLoop
+                          : (_loopB == null ? 'A*' : 'A–B'),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        if (_loopA == null) {
+                          _loopA = _position;
+                        } else if (_loopB == null) {
+                          _loopB = _position > _loopA! ? _position : null;
+                        } else {
+                          _loopA = null;
+                          _loopB = null;
+                        }
+                      });
+                    },
+                  ),
+                  PopupMenuButton<int>(
+                    onSelected: _startSleepTimer,
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 0, child: Text(t.proNoTimer)),
+                      for (final m in [10, 15, 30, 60])
+                        PopupMenuItem(value: m, child: Text('$m ${t.proMinutes}')),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.bedtime_outlined, size: 16),
+                      label: Text(
+                        _sleepRemainingSec > 0
+                            ? '${(_sleepRemainingSec / 60).ceil()}m'
+                            : t.proSleepTimer,
+                      ),
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.bookmark_add_outlined, size: 16),
+                    label: Text(
+                      _bookmarks.isEmpty
+                          ? t.proBookmark
+                          : '${_bookmarks.length}',
+                    ),
+                    onPressed: () {
+                      setState(() => _bookmarks.add(_position));
+                      showTopForegroundNotice(
+                        context,
+                        message: '${t.proBookmark}: ${_fmt(_position)}',
+                        textDirection: t.textDirection,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              if (_bookmarks.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 36,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final bm in _bookmarks)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            label: Text(_fmt(bm),
+                                style: const TextStyle(fontSize: 11.5)),
+                            onPressed: () => unawaited(_player.seek(bm)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const Spacer(),
+            ],
+          ),
+        ),
       ),
     );
   }

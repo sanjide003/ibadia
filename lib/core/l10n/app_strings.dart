@@ -2148,4 +2148,90 @@ class AppStrings {
         'ബ്രൗസർ വഴി ഡൗൺലോഡ് ചെയ്തു.',
         'تم التنزيل عبر المتصفح.',
       );
+
+  // AnyFile Whiteboard Section & Pro Studio Strings
+  String get anyFileKindWhiteboard => _p('Whiteboard', 'വൈറ്റ്ബോർഡ്', 'السبورة');
+  String get anyFileOpenWhiteboard => _p('Open in Whiteboard', 'വൈറ്റ്ബോർഡിൽ തുറക്കുക', 'فتح في السبورة');
+  String get anyFileExportPdf => _p('Export PDF', 'PDF എക്സ്പോർട്ട്', 'تصدير PDF');
+  String get anyFileRenameLabel => _p('Rename', 'പേര് മാറ്റുക', 'إعادة التسمية');
+  String get anyFileNewNote => _p('New Note', 'പുതിയ നോട്ട്', 'ملاحظة جديدة');
+  String get anyFileNoWhiteboardNotes => _p(
+        'No saved Whiteboard notes yet.',
+        'വൈറ്റ്ബോർഡിൽ സേവ് ചെയ്ത നോട്ടുകൾ ഒന്നുമില്ല.',
+        'لا توجد ملاحظات سبورة محفوظة بعد.',
+      );
+  String get wbMobileSizeSlider => _p('Size', 'വലിപ്പം', 'الحجم');
+  String get wbMobileStretchX => _p('Width', 'വീതി', 'العرض');
+  String get wbMobileStretchY => _p('Height', 'ഉയരം', 'الارتفاع');
+  String get wbMobileAngle => _p('Angle', 'കോൺ', 'الزاوية');
+  String get wbResetRatio => _p('Reset Ratio', 'റേഷ്യോ റീസെറ്റ്', 'إعادة النسبة');
+  String get wbPinchHint => _p(
+        'Pinch with 2 fingers to resize & rotate',
+        'രണ്ട് വിരലുകൊണ്ട് വലിപ്പം/തിരിക്കൽ മാറ്റാം',
+        'استخدم إصبعين لتغيير الحجم والتدوير',
+      );
+  String get proUndo => _p('Undo', 'അൺഡു', 'تراجع');
+  String get proRedo => _p('Redo', 'റീഡു', 'إعادة');
+  String get proFindReplace => _p('Find & Replace', 'തിരയുക / മാറ്റുക', 'بحث واستبدال');
+  String get proFindHint => _p('Find...', 'തിരയുക...', 'بحث...');
+  String get proReplaceHint => _p('Replace with...', 'മാറ്റി വെക്കേണ്ടത്...', 'استبدال بـ...');
+  String get proReplaceAll => _p('Replace All', 'എല്ലാം മാറ്റുക', 'استبدال الكل');
+  String get proReadMode => _p('Read Mode', 'വായനാ മോഡ്', 'وضع القراءة');
+  String get proEditMode => _p('Edit Mode', 'എഡിറ്റ് മോഡ്', 'وضع التعديل');
+  String get proFormulaHint => _p('Value or =SUM(A1:A5)', 'മൂല്യം / =SUM(A1:A5)', 'قيمة أو =SUM(A1:A5)');
+  String get proAddColumn => _p('Add Col', 'കോളം ചേർക്കുക', 'إضافة عمود');
+  String get proDeleteColumn => _p('Del Col', 'കോളം നീക്കുക', 'حذف عمود');
+  String get proAddSheet => _p('New Sheet', 'പുതിയ ഷീറ്റ്', 'ورقة جديدة');
+  String get proSortAsc => _p('Sort A–Z', 'A–Z അടുക്കുക', 'ترتيب أ-ي');
+  String get proSortDesc => _p('Sort Z–A', 'Z–A അടുക്കുക', 'ترتيب ي-أ');
+  String get proColumnWidth => _p('Col Width', 'കോളം വീതി', 'عرض العمود');
+  String get proInsertDivider => _p('Divider', 'വര', 'فاصل');
+  String get proInsertDate => _p('Date', 'തീയതി', 'تاريخ');
+  String get proBold => _p('Bold', 'ബോൾഡ്', 'غامق');
+  String get proItalic => _p('Italic', 'ഇറ്റാലിക്', 'مائل');
+  String get proUnderline => _p('Underline', 'അടിവര', 'تسطير');
+  String get proStrike => _p('Strike', 'വെട്ടുക', 'يتوسطه خط');
+  String get proAlignLeft => _p('Left', 'ഇടത്', 'يسار');
+  String get proAlignCenter => _p('Center', 'മധ്യം', 'وسط');
+  String get proAlignRight => _p('Right', 'വലത്', 'يمين');
+  String get proBullets => _p('Bullets', 'ബുള്ളറ്റ്', 'نقاط');
+  String get proNumbered => _p('Numbered', 'നമ്പർ', 'مرقم');
+  String get proAddSlide => _p('Add Slide', 'സ്ലൈഡ് ചേർക്കുക', 'إضافة شريحة');
+  String get proDuplicateSlide => _p('Duplicate', 'പകർപ്പ്', 'تكرار');
+  String get proDeleteSlide => _p('Delete Slide', 'സ്ലൈഡ് നീക്കുക', 'حذف الشريحة');
+  String get proSpeakerNotes => _p('Speaker Notes', 'സ്പീക്കർ നോട്ടുകൾ', 'ملاحظات المتحدث');
+  String get proTheme => _p('Theme', 'തീം', 'سمة');
+  String get proLaserPointer => _p('Laser', 'ലേസർ', 'ليزر');
+  String get proMoveLeft => _p('Move Left', 'ഇടത്തോട്ട്', 'تحريك لليسار');
+  String get proMoveRight => _p('Move Right', 'വലത്തോട്ട്', 'تحريك لليمين');
+  String get proLockScreen => _p('Lock Screen', 'സ്ക്രീൻ ലോക്ക്', 'قفل الشاشة');
+  String get proUnlockScreen => _p('Tap to unlock', 'തുറക്കാൻ തൊടുക', 'اضغط لفتح القفل');
+  String get proAspectRatio => _p('Aspect', 'അനുപാതം', 'الأبعاد');
+  String get proBrightness => _p('Brightness', 'തെളിച്ചം', 'السطوع');
+  String get proVolume => _p('Volume', 'ശബ്ദം', 'الصوت');
+  String get proSubtitle => _p('Subtitles', 'സബ്ടൈറ്റിൽ', 'الترجمة');
+  String get proABLoop => _p('A–B Loop', 'A–B ലൂപ്പ്', 'تكرار A-B');
+  String get proBookmark => _p('Bookmark', 'ബുക്ക്മാർക്ക്', 'إشارة');
+  String get proBookmarks => _p('Bookmarks', 'ബുക്ക്മാർക്കുകൾ', 'الإشارات');
+  String get proSleepTimer => _p('Sleep Timer', 'സ്ലീപ് ടൈമർ', 'مؤقت النوم');
+  String get proShuffle => _p('Shuffle', 'ഷഫിൾ', 'عشوائي');
+  String get proRepeat => _p('Repeat', 'റിപ്പീറ്റ്', 'تكرار');
+  String get proQueue => _p('Queue', 'ക്യൂ', 'قائمة التشغيل');
+  String get proCompareOriginal => _p('Compare', 'ഒറിജിനൽ', 'مقارنة');
+  String get proShapes => _p('Shapes', 'ആകൃതികൾ', 'أشكال');
+  String get proHighlighter => _p('Highlight', 'ഹൈലൈറ്റ്', 'تظليل');
+  String get proTextStamp => _p('Text', 'ടെക്സ്റ്റ്', 'نص');
+  String get proThumbnails => _p('Pages', 'പേജുകൾ', 'الصفحات');
+  String get proClearPage => _p('Clear Page', 'പേജ് മായ്ക്കുക', 'مسح الصفحة');
+  String get proThemeLight => _p('Light', 'ലൈറ്റ്', 'فاتح');
+  String get proThemeSepia => _p('Sepia', 'സെപിയ', 'بني داكن');
+  String get proThemeNight => _p('Night', 'നൈറ്റ്', 'ليلي');
+  String get proContinuousScroll => _p('Scroll', 'സ്ക്രോൾ', 'تمرير');
+  String get proSinglePage => _p('Single', 'സിംഗിൾ', 'صفحة');
+  String get proFlipV => _p('Flip V', 'കുത്തനെ മറിക്കുക', 'قلب رأسي');
+  String get proFlipH => _p('Flip H', 'തിരശ്ചീനമായി മറിക്കുക', 'قلب أفقي');
+  String get proSlideTitleHint => _p('Slide title', 'സ്ലൈഡ് തലക്കെട്ട്', 'عنوان الشريحة');
+  String get proSlideBodyHint => _p('Slide content (one bullet per line)', 'ഉള്ളടക്കം (ഓരോ വരിയും ഓരോ പോയിന്റ്)', 'محتوى الشريحة');
+  String get proNoTimer => _p('Off', 'ഓഫ്', 'إيقاف');
+  String get proMinutes => _p('min', 'മിനിറ്റ്', 'دقيقة');
 }

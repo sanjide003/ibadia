@@ -406,6 +406,49 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "getScreenBrightness" -> {
+                    val lp = window.attributes
+                    val cur = if (lp.screenBrightness >= 0f) {
+                        lp.screenBrightness.toDouble()
+                    } else {
+                        try {
+                            android.provider.Settings.System.getInt(
+                                contentResolver,
+                                android.provider.Settings.System.SCREEN_BRIGHTNESS
+                            ) / 255.0
+                        } catch (_: Exception) {
+                            0.5
+                        }
+                    }
+                    result.success(cur.coerceIn(0.0, 1.0))
+                }
+
+                "setScreenBrightness" -> {
+                    val b = call.argument<Double>("brightness")
+                    mainHandler.post {
+                        val lp = window.attributes
+                        lp.screenBrightness = if (b == null) -1f else b.toFloat().coerceIn(0.02f, 1.0f)
+                        window.attributes = lp
+                        result.success(true)
+                    }
+                }
+
+                "getSystemVolume" -> {
+                    val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    result.success(cur.toDouble() / max.toDouble())
+                }
+
+                "setSystemVolume" -> {
+                    val v = (call.argument<Double>("volume") ?: 0.5).coerceIn(0.0, 1.0)
+                    val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val target = (v * max).toInt().coerceIn(0, max)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                    result.success(true)
+                }
+
                 else -> result.notImplemented()
             }
         }

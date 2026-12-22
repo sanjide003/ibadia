@@ -518,6 +518,9 @@ class _WhiteboardImageEditorDialogState
   late double _stretchY;
   late double _baseSizeRef;
 
+  late double _anchorWidth;
+  late double _anchorHeight;
+
   @override
   void initState() {
     super.initState();
@@ -529,11 +532,13 @@ class _WhiteboardImageEditorDialogState
     _flipX = widget.initialFlipX;
 
     final double natAspect = _croppedAspect;
-    _baseSizeRef = math.max(120.0, math.min(widget.initialWidth, 420.0));
+    _anchorWidth = math.max(48.0, widget.initialWidth);
+    _anchorHeight = math.max(48.0, widget.initialHeight);
+    _baseSizeRef = _anchorWidth;
     final double expectedH =
-        natAspect > 0 ? widget.initialWidth / natAspect : widget.initialHeight;
+        natAspect > 0 ? _anchorWidth / natAspect : _anchorHeight;
     final double ratioY =
-        expectedH > 1 ? (widget.initialHeight / expectedH).clamp(0.35, 2.5) : 1.0;
+        expectedH > 1 ? (_anchorHeight / expectedH).clamp(0.2, 4.0) : 1.0;
     _scale = 1.0;
     _stretchX = 1.0;
     _stretchY = ratioY;
@@ -553,13 +558,23 @@ class _WhiteboardImageEditorDialogState
   }
 
   Size get _computedBoardSize {
-    final double aspect = _croppedAspect;
-    final double baseW = _baseSizeRef * _scale;
-    final double baseH = baseW / (aspect > 0.05 ? aspect : 1.0);
-    return Size(
-      (baseW * _stretchX).clamp(48.0, 1400.0),
-      (baseH * _stretchY).clamp(48.0, 1400.0),
-    );
+    final double aspect = math.max(0.08, _croppedAspect);
+    double w = _baseSizeRef * _scale * _stretchX;
+    double h = (_baseSizeRef * _scale / aspect) * _stretchY;
+    // Scale uniformly if exceeding max bounds so the aspect ratio stays exact!
+    final double maxDim = math.max(w, h);
+    if (maxDim > 1600.0) {
+      final f = 1600.0 / maxDim;
+      w *= f;
+      h *= f;
+    }
+    final double minDim = math.min(w, h);
+    if (minDim < 36.0 && minDim > 0.01) {
+      final f = 36.0 / minDim;
+      w = (w * f).clamp(36.0, 1600.0);
+      h = (h * f).clamp(36.0, 1600.0);
+    }
+    return Size(w, h);
   }
 
   void _resetCrop() {
@@ -695,6 +710,8 @@ class _WhiteboardImageEditorDialogState
                             cropT: _cropT,
                             cropR: _cropR,
                             cropB: _cropB,
+                            rotationDeg: _rotationDeg,
+                            flipX: _flipX,
                             onChanged: (l, tp, r, b) => setState(() {
                               _cropL = l;
                               _cropT = tp;
@@ -919,14 +936,21 @@ class _WhiteboardImageEditorDialogState
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () {
-                        final outSize = widget.cropAndRotateOnly
-                            ? Size(
-                                widget.initialWidth,
-                                (widget.initialWidth /
-                                        math.max(0.15, _croppedAspect))
-                                    .clamp(64.0, 620.0),
-                              )
-                            : _computedBoardSize;
+                        final Size outSize;
+                        if (widget.cropAndRotateOnly) {
+                          final double aspect = math.max(0.08, _croppedAspect);
+                          double w = _anchorWidth;
+                          double h = w / aspect;
+                          final double maxSide = math.max(w, h);
+                          if (maxSide > 520.0) {
+                            final f = 520.0 / maxSide;
+                            w *= f;
+                            h *= f;
+                          }
+                          outSize = Size(w.clamp(48.0, 1600.0), h.clamp(48.0, 1600.0));
+                        } else {
+                          outSize = _computedBoardSize;
+                        }
                         Navigator.pop(
                           context,
                           WhiteboardImageTransformResult(
@@ -1062,6 +1086,8 @@ class _InteractiveCropCanvas extends StatelessWidget {
   final double cropT;
   final double cropR;
   final double cropB;
+  final double rotationDeg;
+  final bool flipX;
   final void Function(double l, double t, double r, double b) onChanged;
 
   const _InteractiveCropCanvas({
@@ -1070,6 +1096,8 @@ class _InteractiveCropCanvas extends StatelessWidget {
     required this.cropT,
     required this.cropR,
     required this.cropB,
+    this.rotationDeg = 0.0,
+    this.flipX = false,
     required this.onChanged,
   });
 
@@ -1077,26 +1105,44 @@ class _InteractiveCropCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (ctx, box) {
-        const double pad = 18.0;
-        final double maxW = math.max(40.0, box.maxWidth - pad * 2);
-        final double maxH = math.max(40.0, box.maxHeight - pad * 2);
-        final double aspect = image.width / math.max(1.0, image.height.toDouble());
+        const double pad = 26.0;
+        final double maxW = math.max(60.0, box.maxWidth - pad * 2);
+        final double maxH = math.max(60.0, box.maxHeight - pad * 2);
+        final double rad = rotationDeg * math.pi / 180.0;
+        final double cosA = math.cos(rad).abs();
+        final double sinA = math.sin(rad).abs();
+        final double aspect =
+            image.width / math.max(1.0, image.height.toDouble());
+        // Fit rotated bounding box cleanly inside available space.
         double drawW = maxW;
         double drawH = drawW / aspect;
-        if (drawH > maxH) {
-          drawH = maxH;
-          drawW = drawH * aspect;
-        }
-        final double leftOff = (box.maxWidth - drawW) / 2;
-        final double topOff = (box.maxHeight - drawH) / 2;
-        final double rectL = leftOff + cropL * drawW;
-        final double rectT = topOff + cropT * drawH;
-        final double rectR = leftOff + cropR * drawW;
-        final double rectB = topOff + cropB * drawH;
+        double rotW = drawW * cosA + drawH * sinA;
+        double rotH = drawW * sinA + drawH * cosA;
+        final double fitScale = math.min(
+          maxW / math.max(1.0, rotW),
+          maxH / math.max(1.0, rotH),
+        ).clamp(0.05, 1.0);
+        drawW *= fitScale;
+        drawH *= fitScale;
 
-        void updateCorner(String id, Offset delta) {
-          final double dx = delta.dx / drawW;
-          final double dy = delta.dy / drawH;
+        final double rectL = cropL * drawW;
+        final double rectT = cropT * drawH;
+        final double rectR = cropR * drawW;
+        final double rectB = cropB * drawH;
+
+        Offset toLocalDelta(Offset screenDelta) {
+          final double c = math.cos(-rad);
+          final double s = math.sin(-rad);
+          double lx = screenDelta.dx * c - screenDelta.dy * s;
+          final double ly = screenDelta.dx * s + screenDelta.dy * c;
+          if (flipX) lx = -lx;
+          return Offset(lx, ly);
+        }
+
+        void updateCorner(String id, Offset screenDelta) {
+          final local = toLocalDelta(screenDelta);
+          final double dx = local.dx / math.max(1.0, drawW);
+          final double dy = local.dy / math.max(1.0, drawH);
           double nl = cropL, nt = cropT, nr = cropR, nb = cropB;
           const double minSpan = 0.08;
           if (id.contains('L')) nl = (nl + dx).clamp(0.0, nr - minSpan);
@@ -1107,29 +1153,30 @@ class _InteractiveCropCanvas extends StatelessWidget {
         }
 
         Widget handle(String id, double hx, double hy) {
+          final bool isCorner = id.length == 2;
           return Positioned(
-            left: hx - 16,
-            top: hy - 16,
-            width: 32,
-            height: 32,
+            left: hx - 24,
+            top: hy - 24,
+            width: 48,
+            height: 48,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanUpdate: (d) => updateCorner(id, d.delta),
               child: Center(
                 child: Container(
-                  width: 18,
-                  height: 18,
+                  width: isCorner ? 20 : 16,
+                  height: isCorner ? 20 : 16,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: const Color(0xFF047857),
-                      width: 2.5,
+                      width: 2.8,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 4,
+                        color: Colors.black.withValues(alpha: 0.32),
+                        blurRadius: 5,
                       ),
                     ],
                   ),
@@ -1139,62 +1186,69 @@ class _InteractiveCropCanvas extends StatelessWidget {
           );
         }
 
-        return Stack(
-          children: [
-            Positioned(
-              left: leftOff,
-              top: topOff,
+        return Center(
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..rotateZ(rad)
+              ..scaleByDouble(flipX ? -1.0 : 1.0, 1.0, 1.0, 1.0),
+            child: SizedBox(
               width: drawW,
               height: drawH,
-              child: CustomPaint(
-                painter: _CroppedPreviewPainter(
-                  image: image,
-                  cropL: 0,
-                  cropT: 0,
-                  cropR: 1,
-                  cropB: 1,
-                ),
-              ),
-            ),
-            // Dimmed overlay outside crop rect
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _CropDimOverlayPainter(
-                    cropRect: Rect.fromLTRB(rectL, rectT, rectR, rectB),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _CroppedPreviewPainter(
+                        image: image,
+                        cropL: 0,
+                        cropT: 0,
+                        cropR: 1,
+                        cropB: 1,
+                      ),
+                    ),
                   ),
-                ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _CropDimOverlayPainter(
+                          cropRect: Rect.fromLTRB(rectL, rectT, rectR, rectB),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: rectL,
+                    top: rectT,
+                    width: math.max(1.0, rectR - rectL),
+                    height: math.max(1.0, rectB - rectT),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onPanUpdate: (d) {
+                        final local = toLocalDelta(d.delta);
+                        final double dx = local.dx / math.max(1.0, drawW);
+                        final double dy = local.dy / math.max(1.0, drawH);
+                        final double spanX = cropR - cropL;
+                        final double spanY = cropB - cropT;
+                        final double nl = (cropL + dx).clamp(0.0, 1.0 - spanX);
+                        final double nt = (cropT + dy).clamp(0.0, 1.0 - spanY);
+                        onChanged(nl, nt, nl + spanX, nt + spanY);
+                      },
+                    ),
+                  ),
+                  handle('TL', rectL, rectT),
+                  handle('TR', rectR, rectT),
+                  handle('BL', rectL, rectB),
+                  handle('BR', rectR, rectB),
+                  handle('T', (rectL + rectR) / 2, rectT),
+                  handle('B', (rectL + rectR) / 2, rectB),
+                  handle('L', rectL, (rectT + rectB) / 2),
+                  handle('R', rectR, (rectT + rectB) / 2),
+                ],
               ),
             ),
-            // Drag whole crop window
-            Positioned(
-              left: rectL,
-              top: rectT,
-              width: math.max(1.0, rectR - rectL),
-              height: math.max(1.0, rectB - rectT),
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onPanUpdate: (d) {
-                  final double dx = d.delta.dx / drawW;
-                  final double dy = d.delta.dy / drawH;
-                  final double spanX = cropR - cropL;
-                  final double spanY = cropB - cropT;
-                  final double nl = (cropL + dx).clamp(0.0, 1.0 - spanX);
-                  final double nt = (cropT + dy).clamp(0.0, 1.0 - spanY);
-                  onChanged(nl, nt, nl + spanX, nt + spanY);
-                },
-              ),
-            ),
-            // 4 corner handles + 4 edge handles
-            handle('TL', rectL, rectT),
-            handle('TR', rectR, rectT),
-            handle('BL', rectL, rectB),
-            handle('BR', rectR, rectB),
-            handle('T', (rectL + rectR) / 2, rectT),
-            handle('B', (rectL + rectR) / 2, rectB),
-            handle('L', rectL, (rectT + rectB) / 2),
-            handle('R', rectR, (rectT + rectB) / 2),
-          ],
+          ),
         );
       },
     );
@@ -1244,10 +1298,10 @@ class _CropDimOverlayPainter extends CustomPainter {
       old.cropRect != cropRect;
 }
 
-/// Interactive on-canvas selection frame for an existing Whiteboard image.
-/// Supports dragging to move, corner handle for uniform resize, side/bottom
-/// edge handles for independent X/Y stretch, and quick action pills.
-class WhiteboardImageSelectionOverlay extends StatelessWidget {
+/// Interactive rotated on-canvas selection frame with 8 large 48×48dp touch
+/// handles (4 corners uniform resize, 4 edges independent X/Y stretch),
+/// two-finger pinch-to-resize & twist-to-rotate, and floating quick actions.
+class WhiteboardImageSelectionOverlay extends StatefulWidget {
   final WhiteboardImageItem item;
   final AppStrings strings;
   final double boardWidth;
@@ -1278,140 +1332,275 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final bool toolbarAbove = item.y > 54.0;
-    final double toolbarTop = toolbarAbove
-        ? math.max(4.0, item.y - 46.0)
-        : math.min(boardHeight - 48.0, item.y + item.height + 8.0);
-    final double toolbarLeft =
-        item.x.clamp(4.0, math.max(4.0, boardWidth - 320.0));
+  State<WhiteboardImageSelectionOverlay> createState() =>
+      _WhiteboardImageSelectionOverlayState();
+}
 
+class _WhiteboardImageSelectionOverlayState
+    extends State<WhiteboardImageSelectionOverlay> {
+  double _startW = 0;
+  double _startH = 0;
+  double _startCx = 0;
+  double _startCy = 0;
+  double _startRotDeg = 0;
+  bool _isDragging = false;
+
+  Offset _rotateVec(Offset v, double rad) {
+    final c = math.cos(rad);
+    final s = math.sin(rad);
+    return Offset(v.dx * c - v.dy * s, v.dx * s + v.dy * c);
+  }
+
+  void _resizeFromHandle(String id, Offset screenDelta) {
+    final item = widget.item;
+    final double rad = item.rotationDeg * math.pi / 180.0;
+    final Offset local = _rotateVec(screenDelta, -rad);
+    final double w = item.width;
+    final double h = item.height;
+    final double cx = item.x + w / 2;
+    final double cy = item.y + h / 2;
+    final double ratio = h > 0.01 ? w / h : 1.0;
+
+    double nw = w;
+    double nh = h;
+    double shiftLocalX = 0;
+    double shiftLocalY = 0;
+
+    if (id.length == 2) {
+      // Corner handle: proportional uniform resize, opposite corner pinned
+      final double signX = id.contains('R') ? 1.0 : -1.0;
+      final double signY = id.contains('B') ? 1.0 : -1.0;
+      final double proj = (local.dx * signX + local.dy * signY * ratio) * 0.5;
+      nw = (w + proj).clamp(44.0, 1600.0);
+      nh = (nw / math.max(0.08, ratio)).clamp(44.0, 1600.0);
+      if (nh == 44.0) nw = (nh * ratio).clamp(44.0, 1600.0);
+      shiftLocalX = signX * (nw - w) / 2;
+      shiftLocalY = signY * (nh - h) / 2;
+    } else {
+      // Edge handle: independent stretch X or Y, opposite edge pinned
+      if (id == 'R') {
+        nw = (w + local.dx).clamp(36.0, 1600.0);
+        shiftLocalX = (nw - w) / 2;
+      } else if (id == 'L') {
+        nw = (w - local.dx).clamp(36.0, 1600.0);
+        shiftLocalX = -(nw - w) / 2;
+      } else if (id == 'B') {
+        nh = (h + local.dy).clamp(36.0, 1600.0);
+        shiftLocalY = (nh - h) / 2;
+      } else if (id == 'T') {
+        nh = (h - local.dy).clamp(36.0, 1600.0);
+        shiftLocalY = -(nh - h) / 2;
+      }
+    }
+
+    final Offset shiftWorld = _rotateVec(Offset(shiftLocalX, shiftLocalY), rad);
+    final double ncx = cx + shiftWorld.dx;
+    final double ncy = cy + shiftWorld.dy;
+    widget.onUpdate(
+      item.copyWith(
+        x: ncx - nw / 2,
+        y: ncy - nh / 2,
+        width: nw,
+        height: nh,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final strings = widget.strings;
+    final double rad = item.rotationDeg * math.pi / 180.0;
+    final double cx = item.x + item.width / 2;
+    final double cy = item.y + item.height / 2;
+    final double halfRotH =
+        (item.width * math.sin(rad).abs() + item.height * math.cos(rad).abs()) /
+            2;
+    final double visualTop = cy - halfRotH;
+    final double visualBottom = cy + halfRotH;
+
+    final bool toolbarAbove = visualTop > 58.0;
+    final double toolbarTop = toolbarAbove
+        ? math.max(4.0, visualTop - 48.0)
+        : math.min(widget.boardHeight - 52.0, visualBottom + 10.0);
+    final double toolbarLeft = (cx - 140.0)
+        .clamp(6.0, math.max(6.0, widget.boardWidth - 290.0));
+
+    Widget handle(String id, double lx, double ly) {
+      final bool isCorner = id.length == 2;
+      final bool isHoriz = id == 'T' || id == 'B';
+      return Positioned(
+        left: lx - 24,
+        top: ly - 24,
+        width: 48,
+        height: 48,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (_) {
+            setState(() => _isDragging = true);
+            widget.onInteractionStart();
+          },
+          onPanUpdate: (d) => _resizeFromHandle(id, d.delta),
+          onPanEnd: (_) => setState(() => _isDragging = false),
+          onPanCancel: () => setState(() => _isDragging = false),
+          child: Center(
+            child: Container(
+              width: isCorner ? 22 : (isHoriz ? 26 : 10),
+              height: isCorner ? 22 : (isHoriz ? 10 : 26),
+              decoration: BoxDecoration(
+                color: isCorner ? const Color(0xFF047857) : Colors.white,
+                shape: isCorner ? BoxShape.circle : BoxShape.rectangle,
+                borderRadius: isCorner ? null : BorderRadius.circular(5),
+                border: Border.all(
+                  color: isCorner ? Colors.white : const Color(0xFF047857),
+                  width: 2.4,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: isCorner && id == 'BR'
+                  ? const Icon(
+                      Icons.open_in_full_rounded,
+                      size: 11,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      );
+    }
+
+    const double pad = 24.0;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Draggable selection rectangle
+        // Rotated selection box + 8 handles (exact same center & angle as drawn image)
         Positioned(
-          left: item.x,
-          top: item.y,
-          width: item.width,
-          height: item.height,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => onInteractionStart(),
-            onPanUpdate: (d) {
-              final double nx = (item.x + d.delta.dx)
-                  .clamp(-item.width * 0.4, math.max(20.0, boardWidth - 40.0));
-              final double ny = (item.y + d.delta.dy)
-                  .clamp(0.0, math.max(40.0, boardHeight - 40.0));
-              onUpdate(item.copyWith(x: nx, y: ny));
-            },
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: const Color(0xFF047857),
-                  width: 2.2,
-                ),
-                color: const Color(0xFF047857).withValues(alpha: 0.04),
-              ),
-            ),
-          ),
-        ),
-
-        // Right edge stretch handle (Width X)
-        Positioned(
-          left: item.x + item.width - 14,
-          top: item.y + item.height / 2 - 18,
-          width: 28,
-          height: 36,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => onInteractionStart(),
-            onPanUpdate: (d) {
-              final double nw = (item.width + d.delta.dx).clamp(40.0, 1800.0);
-              onUpdate(item.copyWith(width: nw));
-            },
-            child: Center(
-              child: Container(
-                width: 8,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF047857),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: Colors.white, width: 1.5),
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Bottom edge stretch handle (Height Y)
-        Positioned(
-          left: item.x + item.width / 2 - 18,
-          top: item.y + item.height - 14,
-          width: 36,
-          height: 28,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => onInteractionStart(),
-            onPanUpdate: (d) {
-              final double nh = (item.height + d.delta.dy).clamp(40.0, 1800.0);
-              onUpdate(item.copyWith(height: nh));
-            },
-            child: Center(
-              child: Container(
-                width: 24,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF047857),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: Colors.white, width: 1.5),
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Bottom-right corner uniform resize handle
-        Positioned(
-          left: item.x + item.width - 16,
-          top: item.y + item.height - 16,
-          width: 32,
-          height: 32,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => onInteractionStart(),
-            onPanUpdate: (d) {
-              final double ratio =
-                  item.height > 0 ? item.width / item.height : 1.0;
-              final double delta = math.max(d.delta.dx, d.delta.dy * ratio);
-              final double nw = (item.width + delta).clamp(48.0, 1800.0);
-              final double nh = (nw / math.max(0.1, ratio)).clamp(48.0, 1800.0);
-              onUpdate(item.copyWith(width: nw, height: nh));
-            },
-            child: Center(
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF047857),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 4,
+          left: item.x - pad,
+          top: item.y - pad,
+          width: item.width + pad * 2,
+          height: item.height + pad * 2,
+          child: Transform.rotate(
+            angle: rad,
+            alignment: Alignment.center,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Body: drag to move, 2-finger pinch to resize & twist to rotate
+                Positioned(
+                  left: pad,
+                  top: pad,
+                  width: item.width,
+                  height: item.height,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onScaleStart: (_) {
+                      _startW = item.width;
+                      _startH = item.height;
+                      _startCx = item.x + item.width / 2;
+                      _startCy = item.y + item.height / 2;
+                      _startRotDeg = item.rotationDeg;
+                      setState(() => _isDragging = true);
+                      widget.onInteractionStart();
+                    },
+                    onScaleUpdate: (d) {
+                      if (d.pointerCount >= 2) {
+                        final double scale = d.scale.clamp(0.25, 4.0);
+                        double nw = _startW * scale;
+                        double nh = _startH * scale;
+                        final double maxSide = math.max(nw, nh);
+                        if (maxSide > 1600.0) {
+                          final f = 1600.0 / maxSide;
+                          nw *= f;
+                          nh *= f;
+                        }
+                        if (math.min(nw, nh) < 40.0) {
+                          final f = 40.0 / math.max(1.0, math.min(nw, nh));
+                          nw = (nw * f).clamp(40.0, 1600.0);
+                          nh = (nh * f).clamp(40.0, 1600.0);
+                        }
+                        double rot =
+                            (_startRotDeg + d.rotation * 180.0 / math.pi) %
+                                360.0;
+                        if (rot > 180.0) rot -= 360.0;
+                        if (rot < -180.0) rot += 360.0;
+                        widget.onUpdate(
+                          item.copyWith(
+                            x: _startCx - nw / 2,
+                            y: _startCy - nh / 2,
+                            width: nw,
+                            height: nh,
+                            rotationDeg: rot,
+                          ),
+                        );
+                      } else {
+                        final double nx = (item.x + d.focalPointDelta.dx).clamp(
+                          -item.width * 0.45,
+                          math.max(20.0, widget.boardWidth - 40.0),
+                        );
+                        final double ny = (item.y + d.focalPointDelta.dy).clamp(
+                          0.0,
+                          math.max(40.0, widget.boardHeight - 40.0),
+                        );
+                        widget.onUpdate(item.copyWith(x: nx, y: ny));
+                      }
+                    },
+                    onScaleEnd: (_) => setState(() => _isDragging = false),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: const Color(0xFF047857),
+                          width: 2.2,
+                        ),
+                        color: const Color(0xFF047857).withValues(alpha: 0.04),
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-                child: const Icon(
-                  Icons.open_in_full_rounded,
-                  size: 12,
-                  color: Colors.white,
+
+                // 4 Corner uniform resize handles (48dp hit target)
+                handle('TL', pad, pad),
+                handle('TR', pad + item.width, pad),
+                handle('BL', pad, pad + item.height),
+                handle('BR', pad + item.width, pad + item.height),
+                // 4 Edge stretch handles (48dp hit target)
+                handle('T', pad + item.width / 2, pad),
+                handle('B', pad + item.width / 2, pad + item.height),
+                handle('L', pad, pad + item.height / 2),
+                handle('R', pad + item.width, pad + item.height / 2),
+              ],
+            ),
+          ),
+        ),
+
+        // Live size & angle badge while dragging
+        if (_isDragging)
+          Positioned(
+            left: (cx - 64).clamp(6.0, math.max(6.0, widget.boardWidth - 134)),
+            top: (visualTop - 30).clamp(4.0, widget.boardHeight - 34),
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xEE0F172A),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${item.width.round()}×${item.height.round()} • ${item.rotationDeg.round()}°',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
 
         // Floating quick action toolbar
         Positioned(
@@ -1429,30 +1618,30 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
                   _OverlayMiniBtn(
                     icon: Icons.crop_rotate_rounded,
                     tooltip: strings.whiteboardEditImage,
-                    onTap: onEditCrop,
+                    onTap: widget.onEditCrop,
                   ),
-                  if (onRotate90 != null)
+                  if (widget.onRotate90 != null)
                     _OverlayMiniBtn(
                       icon: Icons.rotate_right_rounded,
                       tooltip: strings.wbRotateRight90,
-                      onTap: onRotate90!,
+                      onTap: widget.onRotate90!,
                     ),
-                  if (onFilters != null)
+                  if (widget.onFilters != null)
                     _OverlayMiniBtn(
                       icon: Icons.auto_fix_high_rounded,
                       tooltip: strings.wbFiltersLabel,
-                      onTap: onFilters!,
+                      onTap: widget.onFilters!,
                     ),
                   _OverlayMiniBtn(
                     icon: Icons.copy_rounded,
                     tooltip: strings.whiteboardDuplicateImage,
-                    onTap: onDuplicate,
+                    onTap: widget.onDuplicate,
                   ),
                   _OverlayMiniBtn(
                     icon: Icons.delete_rounded,
                     color: const Color(0xFFF87171),
                     tooltip: strings.whiteboardDeleteLabel,
-                    onTap: onDelete,
+                    onTap: widget.onDelete,
                   ),
                   Container(
                     width: 1,
@@ -1466,7 +1655,7 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       minimumSize: const Size(0, 30),
                     ),
-                    onPressed: onDone,
+                    onPressed: widget.onDone,
                     child: Text(
                       strings.whiteboardDoneLabel,
                       style: const TextStyle(
@@ -1481,6 +1670,193 @@ class WhiteboardImageSelectionOverlay extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Mobile-friendly bottom precision slider dock shown when a Whiteboard image
+/// is selected. Lets teachers adjust exact size, width/height stretch, or
+/// angle with one thumb instead of fighting tiny corner handles.
+class WhiteboardImageMobileDock extends StatefulWidget {
+  final WhiteboardImageItem item;
+  final AppStrings strings;
+  final VoidCallback onInteractionStart;
+  final ValueChanged<WhiteboardImageItem> onUpdate;
+  final VoidCallback onResetRatio;
+  final VoidCallback onDone;
+
+  const WhiteboardImageMobileDock({
+    super.key,
+    required this.item,
+    required this.strings,
+    required this.onInteractionStart,
+    required this.onUpdate,
+    required this.onResetRatio,
+    required this.onDone,
+  });
+
+  @override
+  State<WhiteboardImageMobileDock> createState() =>
+      _WhiteboardImageMobileDockState();
+}
+
+class _WhiteboardImageMobileDockState extends State<WhiteboardImageMobileDock> {
+  int _tab = 0; // 0=Size, 1=Width, 2=Height, 3=Angle
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.strings;
+    final item = widget.item;
+    final double cx = item.x + item.width / 2;
+    final double cy = item.y + item.height / 2;
+    final double ratio = item.height > 0.01 ? item.width / item.height : 1.0;
+
+    final (double val, double min, double max, String label, ValueChanged<double> onChanged) =
+        switch (_tab) {
+      1 => (
+          item.width.clamp(44.0, 1200.0),
+          44.0,
+          1200.0,
+          '${item.width.round()} px',
+          (v) => widget.onUpdate(item.copyWith(x: cx - v / 2, width: v)),
+        ),
+      2 => (
+          item.height.clamp(44.0, 1200.0),
+          44.0,
+          1200.0,
+          '${item.height.round()} px',
+          (v) => widget.onUpdate(item.copyWith(y: cy - v / 2, height: v)),
+        ),
+      3 => (
+          item.rotationDeg.clamp(-180.0, 180.0),
+          -180.0,
+          180.0,
+          '${item.rotationDeg.round()}°',
+          (v) => widget.onUpdate(item.copyWith(rotationDeg: v)),
+        ),
+      _ => (
+          item.width.clamp(44.0, 1200.0),
+          44.0,
+          1200.0,
+          '${item.width.round()}×${item.height.round()}',
+          (v) {
+            final nh = (v / math.max(0.08, ratio)).clamp(44.0, 1400.0);
+            widget.onUpdate(
+              item.copyWith(
+                x: cx - v / 2,
+                y: cy - nh / 2,
+                width: v,
+                height: nh,
+              ),
+            );
+          },
+        ),
+    };
+
+    Widget chip(int idx, IconData icon, String text) {
+      final active = _tab == idx;
+      return InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _tab = idx),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: active
+                ? const Color(0xFF059669)
+                : Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: Colors.white),
+              const SizedBox(width: 4),
+              Text(
+                text,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: const Color(0xF0101915),
+      elevation: 10,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  chip(0, Icons.open_in_full_rounded, t.wbMobileSizeSlider),
+                  const SizedBox(width: 6),
+                  chip(1, Icons.swap_horiz_rounded, t.wbMobileStretchX),
+                  const SizedBox(width: 6),
+                  chip(2, Icons.swap_vert_rounded, t.wbMobileStretchY),
+                  const SizedBox(width: 6),
+                  chip(3, Icons.rotate_right_rounded, t.wbMobileAngle),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFFCD34D),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: widget.onResetRatio,
+                    child: Text(
+                      t.wbResetRatio,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: const Color(0xFF34D399),
+                      thumbColor: Colors.white,
+                      inactiveTrackColor: Colors.white24,
+                      trackHeight: 3,
+                    ),
+                    child: Slider(
+                      value: val,
+                      min: min,
+                      max: max,
+                      onChangeStart: (_) => widget.onInteractionStart(),
+                      onChanged: onChanged,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 66,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1502,7 +1878,7 @@ class _OverlayMiniBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
       padding: EdgeInsets.zero,
       tooltip: tooltip,
       icon: Icon(icon, size: 17, color: color),

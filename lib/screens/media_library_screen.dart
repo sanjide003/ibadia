@@ -11,6 +11,8 @@ import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
+import '../services/studio_pdf_export.dart';
+import '../services/whiteboard_storage_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'audio_player_screen.dart';
@@ -18,12 +20,14 @@ import 'image_editor_screen.dart';
 import 'office_editor_screens.dart';
 import 'pdf_reader_screen.dart';
 import 'video_player_screen.dart';
+import 'whiteboard_screen.dart';
 
 /// Shared dispatcher opening any [MediaLibraryItem] in its dedicated viewer/editor.
 Future<void> openAnyMediaItem(
   BuildContext context,
   MediaLibraryItem item, {
   MediaItemMeta? meta,
+  List<MediaLibraryItem>? queue,
 }) async {
   final effectiveMeta =
       meta ?? await MediaLibraryService.instance.getMeta(item.stableKey);
@@ -34,10 +38,17 @@ Future<void> openAnyMediaItem(
       screen = PdfReaderScreen(item: item);
       break;
     case MediaKind.video:
-      screen = VideoPlayerScreen(item: item);
+      screen = VideoPlayerScreen(
+        item: item,
+        playlist: queue?.where((e) => e.isVideo).toList(),
+      );
       break;
     case MediaKind.audio:
-      screen = AudioPlayerScreen(item: item, initialMeta: effectiveMeta);
+      screen = AudioPlayerScreen(
+        item: item,
+        initialMeta: effectiveMeta,
+        playlist: queue?.where((e) => e.isAudio).toList(),
+      );
       break;
     case MediaKind.image:
       screen = ImageEditorScreen(item: item, initialMeta: effectiveMeta);
@@ -50,6 +61,9 @@ Future<void> openAnyMediaItem(
       break;
     case MediaKind.ppt:
       screen = PptViewerEditorScreen(item: item, initialMeta: effectiveMeta);
+      break;
+    case MediaKind.whiteboard:
+      screen = WhiteboardScreen(initialNoteId: item.whiteboardNoteId);
       break;
   }
   await Navigator.of(context).push(
@@ -76,6 +90,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   final Map<String, Uint8List?> _videoThumbs = {};
 
   List<MediaLibraryItem> _allItems = [];
+  List<SavedWhiteboardNote> _wbNotes = [];
   List<MediaFolder> _folders = [];
   Map<String, MediaItemMeta> _metaMap = {};
   StoragePermissionInfo _perm = StoragePermissionInfo.unsupported;
@@ -112,18 +127,55 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     }
   }
 
+  MediaLibraryItem _wbNoteToItem(SavedWhiteboardNote note) {
+    final approxBytes = note.lines.length * 120 +
+        note.strokes.length * 80 +
+        note.images.length * 25000;
+    return MediaLibraryItem(
+      id: 'wb:${note.id}',
+      name: note.title,
+      path: '',
+      contentUri: '',
+      mimeType: 'application/pdf',
+      extension: 'wb',
+      sizeBytes: approxBytes,
+      dateModifiedMs: note.updatedAtMs,
+      durationMs: 0,
+      kind: MediaKind.whiteboard,
+      whiteboardNoteId: note.id,
+    );
+  }
+
+  List<MediaLibraryItem> _mergeAll({
+    List<MediaLibraryItem> scanned = const [],
+    List<SavedWhiteboardNote>? wbNotes,
+  }) {
+    final byKey = <String, MediaLibraryItem>{};
+    for (final item in MediaLibraryService.instance.importedItems) {
+      byKey[item.stableKey] = item;
+    }
+    for (final item in scanned) {
+      byKey.putIfAbsent(item.stableKey, () => item);
+    }
+    for (final note in (wbNotes ?? _wbNotes)) {
+      final wbItem = _wbNoteToItem(note);
+      byKey[wbItem.stableKey] = wbItem;
+    }
+    return byKey.values.toList();
+  }
+
   Future<void> _bootstrap() async {
     final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
+    final wbNotes = await WhiteboardStorageService.loadNotes();
     final perm = await MediaLibraryBridge.instance.getStoragePermissionStatus();
     if (!mounted) return;
     setState(() {
       _folders = folders;
       _metaMap = meta;
+      _wbNotes = wbNotes;
       _perm = perm;
-      _allItems = List<MediaLibraryItem>.from(
-        MediaLibraryService.instance.importedItems,
-      );
+      _allItems = _mergeAll(wbNotes: wbNotes);
       _initialLoaded = true;
     });
     if (MediaLibraryBridge.instance.isNativeAutoScanSupported) {
@@ -143,16 +195,12 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     setState(() => _scanning = true);
     try {
       final scanned = await MediaLibraryBridge.instance.scanAllDeviceMedia();
-      final imported = MediaLibraryService.instance.importedItems;
-      final byKey = <String, MediaLibraryItem>{};
-      for (final item in imported) {
-        byKey[item.stableKey] = item;
-      }
-      for (final item in scanned) {
-        byKey.putIfAbsent(item.stableKey, () => item);
-      }
+      final wbNotes = await WhiteboardStorageService.loadNotes();
       if (!mounted) return;
-      setState(() => _allItems = byKey.values.toList());
+      setState(() {
+        _wbNotes = wbNotes;
+        _allItems = _mergeAll(scanned: scanned, wbNotes: wbNotes);
+      });
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -161,10 +209,22 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   Future<void> _reloadMetaAndFolders() async {
     final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
+    final wbNotes = await WhiteboardStorageService.loadNotes();
     if (!mounted) return;
     setState(() {
       _folders = folders;
       _metaMap = meta;
+      _wbNotes = wbNotes;
+      final nonWb = _allItems.where((it) => !it.isWhiteboard).toList();
+      final byKey = <String, MediaLibraryItem>{};
+      for (final it in nonWb) {
+        byKey[it.stableKey] = it;
+      }
+      for (final n in wbNotes) {
+        final wi = _wbNoteToItem(n);
+        byKey[wi.stableKey] = wi;
+      }
+      _allItems = byKey.values.toList();
     });
   }
 
@@ -649,14 +709,15 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.sizeOf(context).width;
-    final int cols = width >= 900 ? 4 : (width >= 560 ? 3 : 2);
+    // Compact 3-column tiles on phones, 4 on tablet, 5 on desktop.
+    final int cols = width >= 900 ? 5 : (width >= 600 ? 4 : 3);
 
     return RefreshIndicator(
       onRefresh: _scanStorage,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 20),
         children: [
-          // Priority Hero Tiles: Starred & My Folders
+          // Slim Priority Row: Starred & My Folders
           Row(
             children: [
               Expanded(
@@ -668,7 +729,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                   onTap: () => setState(() => _view = _HubView.starred),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
                 child: _HeroTile(
                   icon: Icons.folder_copy_rounded,
@@ -683,78 +744,77 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
 
-          // Ibadia Downloads Shortcut Card
+          // Slim Ibadia Downloads Bar
           Material(
             color: isDark ? const Color(0xFF15201D) : const Color(0xFFECFDF5),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() => _view = _HubView.downloads),
               child: Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: const Color(0xFF047857).withValues(alpha: 0.35),
+                    color: const Color(0xFF047857).withValues(alpha: 0.32),
                   ),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      width: 42,
-                      height: 42,
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
                         color: const Color(0xFF047857).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: const Icon(
                         Icons.download_for_offline_rounded,
                         color: Color(0xFF047857),
+                        size: 18,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.anyFileDownloads,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          Text(
-                            '${t.anyFileDownloadsSubtitle} • $_downloadsCount ${t.mediaAllItemsCount}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        '${t.anyFileDownloads}  •  $_downloadsCount',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurface,
+                        ),
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded),
+                    Text(
+                      t.anyFileDownloadsSubtitle,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded, size: 18),
                   ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
 
-          // 7 Classroom Format Tiles
+          // Compact 3-column Format Grid (7 formats + Whiteboard = 8 tiles)
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: cols,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.32,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: width >= 600 ? 1.15 : 1.06,
             ),
             itemCount: MediaFormatMeta.allKinds.length,
             itemBuilder: (_, i) {
@@ -764,7 +824,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
               return _FormatTile(
                 icon: MediaFormatMeta.icon(kind),
                 title: MediaFormatMeta.label(kind, t),
-                countText: '$count ${t.mediaAllItemsCount}',
+                countText: '$count',
                 accent: accent,
                 onTap: () => setState(() {
                   _view = _HubView.kind;
@@ -773,27 +833,57 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
               );
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
-          // Quick Utility Row: Import & Rescan
+          // Compact Utility Row: Import, New Whiteboard Note, Rescan
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  ),
                   onPressed: () => unawaited(_importFiles(t)),
-                  icon: const Icon(Icons.upload_file_rounded, size: 19),
-                  label: Text(t.mediaImportFiles),
+                  icon: const Icon(Icons.upload_file_rounded, size: 17),
+                  label: Text(
+                    t.mediaImportFiles,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  ),
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WhiteboardScreen(),
+                      ),
+                    );
+                    await _reloadMetaAndFolders();
+                  },
+                  icon: const Icon(Icons.draw_rounded, size: 17),
+                  label: Text(
+                    t.anyFileNewNote,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
                 ),
               ),
               if (MediaLibraryBridge.instance.isNativeAutoScanSupported) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed:
-                        _scanning ? null : () => unawaited(_scanStorage()),
-                    icon: const Icon(Icons.sync_rounded, size: 19),
-                    label: Text(t.mediaRescan),
-                  ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: t.mediaRescan,
+                  onPressed: _scanning ? null : () => unawaited(_scanStorage()),
+                  icon: const Icon(Icons.sync_rounded, size: 18),
                 ),
               ],
             ],
@@ -1093,7 +1183,12 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           style: const TextStyle(fontSize: 11.5),
         ),
         onTap: () async {
-          await openAnyMediaItem(context, item, meta: meta);
+          await openAnyMediaItem(
+            context,
+            item,
+            meta: meta,
+            queue: _currentItems(),
+          );
           await _reloadMetaAndFolders();
         },
         trailing: Row(
@@ -1119,7 +1214,10 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
             PopupMenuButton<String>(
               padding: EdgeInsets.zero,
               onSelected: (act) async {
-                if (act == 'folder') {
+                if (act == 'open_wb') {
+                  await openAnyMediaItem(context, item, meta: meta);
+                  await _reloadMetaAndFolders();
+                } else if (act == 'folder') {
                   final updated = await showAssignMediaFoldersDialog(
                     context,
                     strings: t,
@@ -1129,6 +1227,29 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                   if (updated != null && mounted) {
                     await _reloadMetaAndFolders();
                   }
+                } else if (act == 'export_wb_pdf') {
+                  SavedWhiteboardNote? note;
+                  for (final n in _wbNotes) {
+                    if (n.id == item.whiteboardNoteId) {
+                      note = n;
+                      break;
+                    }
+                  }
+                  if (note != null) {
+                    final ok = await StudioPdfExport.exportWhiteboardNote(note);
+                    if (mounted) {
+                      showTopForegroundNotice(
+                        context,
+                        message: ok
+                            ? t.anyFileExportedToDownloads
+                            : t.anyFileSaveFailed,
+                        textDirection: t.textDirection,
+                        icon: ok
+                            ? Icons.download_done_rounded
+                            : Icons.error_outline_rounded,
+                      );
+                    }
+                  }
                 } else if (act == 'rename') {
                   final next = await showMediaRenameDialog(
                     context,
@@ -1137,9 +1258,29 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     currentName: title,
                   );
                   if (next != null) {
-                    await MediaLibraryService.instance
-                        .setCustomTitle(item.stableKey, next);
+                    if (item.isWhiteboard && item.whiteboardNoteId != null) {
+                      await WhiteboardStorageService.renameNote(
+                        id: item.whiteboardNoteId!,
+                        newTitle: next,
+                      );
+                    } else {
+                      await MediaLibraryService.instance
+                          .setCustomTitle(item.stableKey, next);
+                    }
                     await _reloadMetaAndFolders();
+                  }
+                } else if (act == 'delete_wb') {
+                  if (item.whiteboardNoteId != null) {
+                    final ok = await confirmDiscardUnsavedChanges(
+                      context,
+                      strings: t,
+                    );
+                    if (ok) {
+                      await WhiteboardStorageService.deleteNote(
+                        item.whiteboardNoteId!,
+                      );
+                      await _reloadMetaAndFolders();
+                    }
                   }
                 } else if (act == 'share') {
                   await shareMediaItem(item, displayTitle: title);
@@ -1152,22 +1293,41 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 }
               },
               itemBuilder: (_) => [
+                if (item.isWhiteboard)
+                  PopupMenuItem(
+                    value: 'open_wb',
+                    child: Text(t.anyFileOpenWhiteboard),
+                  ),
                 PopupMenuItem(
                   value: 'folder',
                   child: Text(t.anyFileAddToFolders),
                 ),
+                if (item.isWhiteboard)
+                  PopupMenuItem(
+                    value: 'export_wb_pdf',
+                    child: Text(t.anyFileExportPdf),
+                  ),
                 PopupMenuItem(
                   value: 'rename',
                   child: Text(t.mediaRenameFile),
                 ),
-                PopupMenuItem(
-                  value: 'share',
-                  child: Text(t.share),
-                ),
-                if (!kIsWeb)
+                if (!item.isWhiteboard)
+                  PopupMenuItem(
+                    value: 'share',
+                    child: Text(t.share),
+                  ),
+                if (!item.isWhiteboard && !kIsWeb)
                   PopupMenuItem(
                     value: 'external',
                     child: Text(t.anyFileOpenExternal),
+                  ),
+                if (item.isWhiteboard)
+                  PopupMenuItem(
+                    value: 'delete_wb',
+                    child: Text(
+                      t.whiteboardDeleteLabel,
+                      style: const TextStyle(color: Color(0xFFDC2626)),
+                    ),
                   ),
               ],
             ),
@@ -1197,38 +1357,54 @@ class _HeroTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-      borderRadius: BorderRadius.circular(18),
+      color: accent.withValues(alpha: isDark ? 0.2 : 0.11),
+      borderRadius: BorderRadius.circular(13),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(13),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: accent.withValues(alpha: 0.32)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Icon(icon, color: accent, size: 30),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(9),
                 ),
+                child: Icon(icon, color: accent, size: 20),
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1260,56 +1436,53 @@ class _FormatTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: isDark ? const Color(0xFF171E1B) : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      elevation: isDark ? 0 : 1,
+      borderRadius: BorderRadius.circular(13),
+      elevation: isDark ? 0 : 0.8,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(13),
             border: Border.all(
-              color: accent.withValues(alpha: isDark ? 0.35 : 0.2),
+              color: accent.withValues(alpha: isDark ? 0.34 : 0.2),
             ),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: accent, size: 22),
+                child: Icon(icon, color: accent, size: 19),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  Text(
-                    countText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 7),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.w800,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                countText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.2,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
               ),
             ],
           ),

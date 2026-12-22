@@ -27,6 +27,8 @@ class PdfReaderScreen extends ConsumerStatefulWidget {
   ConsumerState<PdfReaderScreen> createState() => _PdfReaderScreenState();
 }
 
+enum _PdfReadingTheme { light, sepia, night }
+
 class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   static const List<Color> _penPalette = [
     Color(0xFFEF4444), // Crimson
@@ -40,6 +42,20 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     Color(0xFF34D399), // Mint
     Color(0xFFFB7185), // Coral
     Color(0xFF38BDF8), // Sky
+  ];
+
+  // Warm sepia & inverted night ColorFilter matrices for comfortable reading
+  static const List<double> _sepiaMatrix = [
+    0.393, 0.769, 0.189, 0, 0,
+    0.349, 0.686, 0.168, 0, 0,
+    0.272, 0.534, 0.131, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+  static const List<double> _nightMatrix = [
+    -0.88, 0, 0, 0, 232,
+    0, -0.88, 0, 0, 235,
+    0, 0, -0.88, 0, 232,
+    0, 0, 0, 1, 0,
   ];
 
   final TransformationController _transformCtrl = TransformationController();
@@ -56,6 +72,11 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   MediaItemMeta _meta = const MediaItemMeta();
 
+  // Studio reader state: theme, rotation, bookmarks
+  _PdfReadingTheme _readingTheme = _PdfReadingTheme.light;
+  int _quarterTurns = 0;
+  final Set<int> _bookmarkedPages = {};
+
   // Annotation state (normalized coordinates 0..1 per page)
   bool _annotateMode = false;
   bool _eraserMode = false;
@@ -65,6 +86,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
   double _penWidthNorm = 0.006;
   double _highlighterWidthNorm = 0.032;
   final Map<int, List<PdfPageStroke>> _allStrokes = {};
+  final Map<int, List<PdfPageStroke>> _redoStacks = {};
   PdfPageStroke? _activeStroke;
   int _renderToken = 0;
 
@@ -169,7 +191,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
 
   void _cachePageBytes(int pageIndex, Uint8List bytes) {
     _pageCache[pageIndex] = bytes;
-    if (_pageCache.length > 8) {
+    if (_pageCache.length > 12) {
       int farthestKey = _pageCache.keys.first;
       int maxDist = -1;
       for (final k in _pageCache.keys) {
@@ -448,6 +470,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     );
     setState(() {
       _allStrokes[_currentPage] = [..._currentPageStrokes, finalized];
+      _redoStacks.remove(_currentPage);
       _activeStroke = null;
     });
     _persistCurrentPageStrokes();
@@ -478,16 +501,33 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (removed) {
       setState(() {
         _allStrokes[_currentPage] = kept;
+        _redoStacks.remove(_currentPage);
       });
       _persistCurrentPageStrokes();
     }
   }
 
+  List<PdfPageStroke> get _currentRedoStack =>
+      _redoStacks[_currentPage] ?? const [];
+
   void _undoStroke() {
     final current = _currentPageStrokes;
     if (current.isEmpty) return;
+    final popped = current.last;
     setState(() {
       _allStrokes[_currentPage] = current.sublist(0, current.length - 1);
+      _redoStacks[_currentPage] = [..._currentRedoStack, popped];
+    });
+    _persistCurrentPageStrokes();
+  }
+
+  void _redoStroke() {
+    final stack = _currentRedoStack;
+    if (stack.isEmpty) return;
+    final restored = stack.last;
+    setState(() {
+      _redoStacks[_currentPage] = stack.sublist(0, stack.length - 1);
+      _allStrokes[_currentPage] = [..._currentPageStrokes, restored];
     });
     _persistCurrentPageStrokes();
   }
@@ -496,8 +536,254 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     if (_currentPageStrokes.isEmpty) return;
     setState(() {
       _allStrokes[_currentPage] = const [];
+      _redoStacks.remove(_currentPage);
     });
     _persistCurrentPageStrokes();
+  }
+
+  void _cycleReadingTheme() {
+    setState(() {
+      switch (_readingTheme) {
+        case _PdfReadingTheme.light:
+          _readingTheme = _PdfReadingTheme.sepia;
+        case _PdfReadingTheme.sepia:
+          _readingTheme = _PdfReadingTheme.night;
+        case _PdfReadingTheme.night:
+          _readingTheme = _PdfReadingTheme.light;
+      }
+    });
+  }
+
+  void _rotateView() {
+    _transformCtrl.value = Matrix4.identity();
+    setState(() {
+      _quarterTurns = (_quarterTurns + 1) % 4;
+    });
+  }
+
+  void _togglePageBookmark() {
+    setState(() {
+      if (_bookmarkedPages.contains(_currentPage)) {
+        _bookmarkedPages.remove(_currentPage);
+      } else {
+        _bookmarkedPages.add(_currentPage);
+      }
+    });
+  }
+
+  Future<void> _showThumbnailsSheet(AppStrings t) async {
+    if (_pageCount <= 0) return;
+    bool onlyBookmarked = false;
+    final target = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final sheetBg = isDark ? const Color(0xFF121A16) : const Color(0xFFF8FAF9);
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final indices = onlyBookmarked
+                ? (_bookmarkedPages.toList()..sort())
+                : List<int>.generate(_pageCount, (i) => i);
+            return Directionality(
+              textDirection: t.textDirection,
+              child: Container(
+                height: MediaQuery.of(ctx).size.height * 0.72,
+                decoration: BoxDecoration(
+                  color: sheetBg,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(22)),
+                ),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+                      child: Row(
+                        children: [
+                          Text(
+                            '${t.proThumbnails} ($_pageCount)',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const Spacer(),
+                          FilterChip(
+                            selected: onlyBookmarked,
+                            avatar: Icon(
+                              Icons.bookmark_rounded,
+                              size: 16,
+                              color: onlyBookmarked
+                                  ? const Color(0xFFF59E0B)
+                                  : null,
+                            ),
+                            label: Text(
+                              '${t.proBookmarks} (${_bookmarkedPages.length})',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            onSelected: (v) =>
+                                setLocal(() => onlyBookmarked = v),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: indices.isEmpty
+                          ? Center(
+                              child: Text(
+                                t.noMatchingItems,
+                                style: const TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                childAspectRatio: 0.74,
+                              ),
+                              itemCount: indices.length,
+                              itemBuilder: (_, idx) {
+                                final pageIdx = indices[idx];
+                                final isCurrent = pageIdx == _currentPage;
+                                final isBm = _bookmarkedPages.contains(pageIdx);
+                                final hasInk =
+                                    (_allStrokes[pageIdx] ?? const []).isNotEmpty;
+                                final thumb = _pageCache[pageIdx];
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => Navigator.pop(ctx, pageIdx),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF1D2823)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: isCurrent
+                                            ? const Color(0xFF047857)
+                                            : Colors.grey
+                                                .withValues(alpha: 0.28),
+                                        width: isCurrent ? 2.4 : 1,
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (thumb != null)
+                                          Image.memory(
+                                            thumb,
+                                            fit: BoxFit.cover,
+                                            gaplessPlayback: true,
+                                          )
+                                        else
+                                          Center(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.picture_as_pdf_rounded,
+                                                  size: 26,
+                                                  color: isCurrent
+                                                      ? const Color(0xFF047857)
+                                                      : Colors.grey
+                                                          .withValues(alpha: 0.6),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  '${pageIdx + 1}',
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        Positioned(
+                                          bottom: 4,
+                                          left: 4,
+                                          right: 4,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: isCurrent
+                                                      ? const Color(0xFF047857)
+                                                      : Colors.black
+                                                          .withValues(alpha: 0.62),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  '${pageIdx + 1}',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (hasInk)
+                                                Container(
+                                                  width: 8,
+                                                  height: 8,
+                                                  decoration: const BoxDecoration(
+                                                    color: Color(0xFFEF4444),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (isBm)
+                                          const Positioned(
+                                            top: 3,
+                                            right: 3,
+                                            child: Icon(
+                                              Icons.bookmark_rounded,
+                                              size: 18,
+                                              color: Color(0xFFF59E0B),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (target != null && mounted) {
+      _goToPage(target);
+    }
   }
 
   void _cycleStrokeWidth() {
@@ -561,11 +847,28 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     final headerBg = AppBranding.headerColor(isDark: isDark);
     final pageBytes = _pageCache[_currentPage];
 
+    final themeBg = switch (_readingTheme) {
+      _PdfReadingTheme.light =>
+        isDark ? const Color(0xFF0E1311) : const Color(0xFFE7ECEA),
+      _PdfReadingTheme.sepia => const Color(0xFFE6D6BA),
+      _PdfReadingTheme.night => const Color(0xFF0B0E0D),
+    };
+    final themeLabel = switch (_readingTheme) {
+      _PdfReadingTheme.light => t.proThemeLight,
+      _PdfReadingTheme.sepia => t.proThemeSepia,
+      _PdfReadingTheme.night => t.proThemeNight,
+    };
+    final themeIcon = switch (_readingTheme) {
+      _PdfReadingTheme.light => Icons.light_mode_rounded,
+      _PdfReadingTheme.sepia => Icons.auto_stories_rounded,
+      _PdfReadingTheme.night => Icons.dark_mode_rounded,
+    };
+    final isPageBookmarked = _bookmarkedPages.contains(_currentPage);
+
     return Directionality(
       textDirection: t.textDirection,
       child: Scaffold(
-        backgroundColor:
-            isDark ? const Color(0xFF0E1311) : const Color(0xFFE7ECEA),
+        backgroundColor: themeBg,
         appBar: AppBar(
           backgroundColor: headerBg,
           foregroundColor: Colors.white,
@@ -582,14 +885,19 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
           ),
           actions: [
             IconButton(
-              tooltip: _meta.isStarred ? t.mediaUnstarLabel : t.mediaStarLabel,
+              tooltip: themeLabel,
+              icon: Icon(themeIcon, color: Colors.white),
+              onPressed: _cycleReadingTheme,
+            ),
+            IconButton(
+              tooltip: t.proBookmark,
               icon: Icon(
-                _meta.isStarred
-                    ? Icons.star_rounded
-                    : Icons.star_border_rounded,
-                color: _meta.isStarred ? const Color(0xFFFACC15) : Colors.white,
+                isPageBookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                color: isPageBookmarked ? const Color(0xFFFACC15) : Colors.white,
               ),
-              onPressed: () => unawaited(_toggleStar()),
+              onPressed: _pageCount > 0 ? _togglePageBookmark : null,
             ),
             IconButton(
               tooltip: t.mediaAnnotateLabel,
@@ -602,21 +910,22 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 _activeStroke = null;
               }),
             ),
-            IconButton(
-              tooltip: t.anyFileSaveFlattenedPdf,
-              icon: const Icon(Icons.save_alt_rounded, color: Colors.white),
-              onPressed: _doc == null
-                  ? null
-                  : () => unawaited(_saveFlattenedPdf(t)),
-            ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (act) {
                 switch (act) {
+                  case 'pages':
+                    unawaited(_showThumbnailsSheet(t));
+                  case 'rotate':
+                    _rotateView();
+                  case 'theme':
+                    _cycleReadingTheme();
                   case 'flatten':
                     unawaited(_saveFlattenedPdf(t));
                   case 'jump':
                     unawaited(_showPageJumpDialog(t));
+                  case 'star':
+                    unawaited(_toggleStar());
                   case 'folder':
                     unawaited(_assignFolders(t));
                   case 'rename':
@@ -629,6 +938,18 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
               },
               itemBuilder: (_) => [
                 PopupMenuItem(
+                  value: 'pages',
+                  child: _MenuRow(Icons.grid_view_rounded, t.proThumbnails),
+                ),
+                PopupMenuItem(
+                  value: 'rotate',
+                  child: _MenuRow(Icons.rotate_right_rounded, t.wbRotateRight90),
+                ),
+                PopupMenuItem(
+                  value: 'theme',
+                  child: _MenuRow(themeIcon, themeLabel),
+                ),
+                PopupMenuItem(
                   value: 'flatten',
                   child: _MenuRow(
                     Icons.save_alt_rounded,
@@ -638,6 +959,15 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                 PopupMenuItem(
                   value: 'jump',
                   child: _MenuRow(Icons.find_in_page_rounded, t.mediaJumpToPage),
+                ),
+                PopupMenuItem(
+                  value: 'star',
+                  child: _MenuRow(
+                    _meta.isStarred
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    _meta.isStarred ? t.mediaUnstarLabel : t.mediaStarLabel,
+                  ),
                 ),
                 PopupMenuItem(
                   value: 'folder',
@@ -695,14 +1025,42 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                           builder: (ctx, box) {
                             final maxW = math.max(120.0, box.maxWidth - 20);
                             final maxH = math.max(120.0, box.maxHeight - 20);
-                            final ratio = _pageSize.aspectRatio;
-                            double renderW = maxW;
-                            double renderH = renderW / ratio;
-                            if (renderH > maxH) {
-                              renderH = maxH;
-                              renderW = renderH * ratio;
+                            final rawRatio = _pageSize.aspectRatio;
+                            final isOddRot = _quarterTurns.isOdd;
+                            final availW = isOddRot ? maxH : maxW;
+                            final availH = isOddRot ? maxW : maxH;
+                            double renderW = availW;
+                            double renderH = renderW / rawRatio;
+                            if (renderH > availH) {
+                              renderH = availH;
+                              renderW = renderH * rawRatio;
                             }
                             final pageBox = Size(renderW, renderH);
+
+                            final Widget? renderedImg = pageBytes != null
+                                ? Image.memory(
+                                    pageBytes,
+                                    fit: BoxFit.fill,
+                                    gaplessPlayback: true,
+                                  )
+                                : null;
+                            final Widget? filteredImg = renderedImg == null
+                                ? null
+                                : switch (_readingTheme) {
+                                    _PdfReadingTheme.light => renderedImg,
+                                    _PdfReadingTheme.sepia => ColorFiltered(
+                                        colorFilter: const ColorFilter.matrix(
+                                          _sepiaMatrix,
+                                        ),
+                                        child: renderedImg,
+                                      ),
+                                    _PdfReadingTheme.night => ColorFiltered(
+                                        colorFilter: const ColorFilter.matrix(
+                                          _nightMatrix,
+                                        ),
+                                        child: renderedImg,
+                                      ),
+                                  };
 
                             return GestureDetector(
                               onDoubleTap: _annotateMode
@@ -722,65 +1080,71 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                                 minScale: 1.0,
                                 maxScale: 4.5,
                                 child: Center(
-                                  child: Container(
-                                    width: renderW,
-                                    height: renderH,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.22),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        if (pageBytes != null)
-                                          Image.memory(
-                                            pageBytes,
-                                            fit: BoxFit.fill,
-                                            gaplessPlayback: true,
+                                  child: RotatedBox(
+                                    quarterTurns: _quarterTurns,
+                                    child: Container(
+                                      width: renderW,
+                                      height: renderH,
+                                      decoration: BoxDecoration(
+                                        color: _readingTheme ==
+                                                _PdfReadingTheme.night
+                                            ? const Color(0xFF181C1B)
+                                            : _readingTheme ==
+                                                    _PdfReadingTheme.sepia
+                                                ? const Color(0xFFF6EBD5)
+                                                : Colors.white,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.22),
+                                            blurRadius: 12,
+                                            offset: const Offset(0, 4),
                                           ),
-                                        if (_renderingPage && pageBytes == null)
-                                          const Center(
-                                            child: CircularProgressIndicator(),
-                                          ),
-                                        // Normalized Ink Annotation Layer (stays aligned across zoom & rotation)
-                                        IgnorePointer(
-                                          ignoring: !_annotateMode,
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTapDown: (d) {
-                                              _onDrawStart(
+                                        ],
+                                      ),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          if (filteredImg != null) filteredImg,
+                                          if (_renderingPage &&
+                                              pageBytes == null)
+                                            const Center(
+                                              child:
+                                                  CircularProgressIndicator(),
+                                            ),
+                                          // Normalized Ink Annotation Layer (stays aligned across zoom & rotation)
+                                          IgnorePointer(
+                                            ignoring: !_annotateMode,
+                                            child: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTapDown: (d) {
+                                                _onDrawStart(
+                                                  d.localPosition,
+                                                  pageBox,
+                                                );
+                                                _onDrawEnd();
+                                              },
+                                              onPanStart: (d) => _onDrawStart(
                                                 d.localPosition,
                                                 pageBox,
-                                              );
-                                              _onDrawEnd();
-                                            },
-                                            onPanStart: (d) => _onDrawStart(
-                                              d.localPosition,
-                                              pageBox,
-                                            ),
-                                            onPanUpdate: (d) => _onDrawUpdate(
-                                              d.localPosition,
-                                              pageBox,
-                                            ),
-                                            onPanEnd: (_) => _onDrawEnd(),
-                                            onPanCancel: _onDrawEnd,
-                                            child: CustomPaint(
-                                              painter: _PdfInkPainter(
-                                                strokes: _currentPageStrokes,
-                                                activeStroke: _activeStroke,
                                               ),
-                                              size: pageBox,
+                                              onPanUpdate: (d) => _onDrawUpdate(
+                                                d.localPosition,
+                                                pageBox,
+                                              ),
+                                              onPanEnd: (_) => _onDrawEnd(),
+                                              onPanCancel: _onDrawEnd,
+                                              child: CustomPaint(
+                                                painter: _PdfInkPainter(
+                                                  strokes: _currentPageStrokes,
+                                                  activeStroke: _activeStroke,
+                                                ),
+                                                size: pageBox,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -824,7 +1188,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             _ToolBtn(
               icon: Icons.border_color_rounded,
               selected: !_eraserMode && _inkTool == PdfInkTool.highlighter,
-              tooltip: 'Highlighter',
+              tooltip: t.proHighlighter,
               onTap: () => setState(() {
                 _eraserMode = false;
                 _inkTool = PdfInkTool.highlighter;
@@ -868,13 +1232,13 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             const SizedBox(width: 8),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: 'Width',
+              tooltip: t.wbMobileSizeSlider,
               onPressed: _cycleStrokeWidth,
               icon: const Icon(Icons.line_weight_rounded, color: Colors.white, size: 20),
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: t.undoLabel,
+              tooltip: t.proUndo,
               onPressed: _currentPageStrokes.isEmpty ? null : _undoStroke,
               icon: Icon(
                 Icons.undo_rounded,
@@ -884,13 +1248,33 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: t.mediaClearPageInk,
+              tooltip: t.proRedo,
+              onPressed: _currentRedoStack.isEmpty ? null : _redoStroke,
+              icon: Icon(
+                Icons.redo_rounded,
+                color: _currentRedoStack.isEmpty ? Colors.white30 : Colors.white,
+                size: 20,
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: t.proClearPage,
               onPressed: _currentPageStrokes.isEmpty ? null : _clearPageInk,
               icon: Icon(
                 Icons.delete_outline_rounded,
                 color: _currentPageStrokes.isEmpty
                     ? Colors.white30
                     : const Color(0xFFFCA5A5),
+                size: 20,
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: t.anyFileSaveFlattenedPdf,
+              onPressed: _doc == null ? null : () => unawaited(_saveFlattenedPdf(t)),
+              icon: const Icon(
+                Icons.save_alt_rounded,
+                color: Color(0xFF6EE7B7),
                 size: 20,
               ),
             ),
@@ -919,7 +1303,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: bg,
           border: Border(
@@ -928,45 +1312,84 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
             ),
           ),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              onPressed: _currentPage > 0 ? () => _goToPage(_currentPage - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded),
-            ),
-            Expanded(
-              child: Center(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => unawaited(_showPageJumpDialog(t)),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: headerBg.withValues(alpha: 0.1),
+            if (_pageCount > 1)
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 2.5,
+                  thumbShape:
+                      const RoundSliderThumbShape(enabledThumbRadius: 6),
+                  overlayShape:
+                      const RoundSliderOverlayShape(overlayRadius: 12),
+                ),
+                child: Slider(
+                  value: _currentPage.toDouble().clamp(0, (_pageCount - 1).toDouble()),
+                  min: 0,
+                  max: (_pageCount - 1).toDouble(),
+                  activeColor: headerBg,
+                  onChanged: (v) => _goToPage(v.round()),
+                ),
+              ),
+            Row(
+              children: [
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: t.proThumbnails,
+                  onPressed: _pageCount > 0
+                      ? () => unawaited(_showThumbnailsSheet(t))
+                      : null,
+                  icon: const Icon(Icons.grid_view_rounded, size: 20),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed:
+                      _currentPage > 0 ? () => _goToPage(_currentPage - 1) : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Expanded(
+                  child: Center(
+                    child: InkWell(
                       borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      _pageCount > 0
-                          ? '${_currentPage + 1} / $_pageCount'
-                          : '0 / 0',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.white : headerBg,
+                      onTap: () => unawaited(_showPageJumpDialog(t)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: headerBg.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _pageCount > 0
+                              ? '${_currentPage + 1} / $_pageCount'
+                              : '0 / 0',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : headerBg,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            IconButton(
-              onPressed: _currentPage + 1 < _pageCount
-                  ? () => _goToPage(_currentPage + 1)
-                  : null,
-              icon: const Icon(Icons.chevron_right_rounded),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _currentPage + 1 < _pageCount
+                      ? () => _goToPage(_currentPage + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: t.wbRotateRight90,
+                  onPressed: _pageCount > 0 ? _rotateView : null,
+                  icon: const Icon(Icons.rotate_right_rounded, size: 20),
+                ),
+              ],
             ),
           ],
         ),

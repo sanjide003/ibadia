@@ -217,11 +217,13 @@ class _PendingStroke {
 class WhiteboardScreen extends ConsumerStatefulWidget {
   final String? initialText;
   final WhiteboardLanguage? initialLanguage;
+  final String? initialNoteId;
 
   const WhiteboardScreen({
     super.key,
     this.initialText,
     this.initialLanguage,
+    this.initialNoteId,
   });
 
   @override
@@ -317,8 +319,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         ? _WhiteboardMode.handwriteToText
         : _WhiteboardMode.freehandDraw;
     final initialSeed = (widget.initialText ?? '').trim();
-    _showGallery = initialSeed.isEmpty;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    final initialId = (widget.initialNoteId ?? '').trim();
+    _showGallery = initialSeed.isEmpty && initialId.isEmpty;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final initialBoardLang =
           widget.initialLanguage ?? WhiteboardLanguage.arabiMalayalam;
@@ -327,14 +330,33 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         _language = initialBoardLang;
         _showHarakatPad = false;
       });
-      if (seedText.isNotEmpty) {
+      if (initialId.isNotEmpty) {
+        final notes = await WhiteboardStorageService.loadNotes();
+        SavedWhiteboardNote? target;
+        for (final n in notes) {
+          if (n.id == initialId) {
+            target = n;
+            break;
+          }
+        }
+        if (mounted && target != null) {
+          _hydrateFromSavedNote(target, ref.read(stringsProvider));
+          _bumpState(() {
+            _currentSavedNoteId = target!.id;
+            _currentSavedNoteTitle = target.title;
+            _showGallery = false;
+          });
+        }
+      } else if (seedText.isNotEmpty) {
         _appendTextToNotebook(
           seedText,
           initialBoardLang,
           joinWithSpace: false,
         );
       }
-      unawaited(_refreshGalleryNotes());
+      if (mounted) {
+        unawaited(_refreshGalleryNotes());
+      }
     });
   }
 
@@ -5008,29 +5030,36 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
                                   // Interactive Image Selection / Move / Resize / Stretch / Crop Layer
                                   if (_imageEditMode) ...[
-                                    for (final im in _images)
-                                      if (im.id != _selectedImageId)
-                                        Positioned(
-                                          left: im.x,
-                                          top: im.y,
-                                          width: im.width,
-                                          height: im.height,
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () => _bumpState(
-                                              () => _selectedImageId = im.id,
-                                            ),
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                border: Border.all(
-                                                  color: cs.primary
-                                                      .withValues(alpha: 0.45),
-                                                  width: 1.2,
+                                      for (final im in _images)
+                                        if (im.id != _selectedImageId)
+                                          Positioned(
+                                            left: im.x,
+                                            top: im.y,
+                                            width: im.width,
+                                            height: im.height,
+                                            child: Transform.rotate(
+                                              angle: im.rotationDeg *
+                                                  math.pi /
+                                                  180.0,
+                                              alignment: Alignment.center,
+                                              child: GestureDetector(
+                                                behavior: HitTestBehavior.opaque,
+                                                onTap: () => _bumpState(
+                                                  () => _selectedImageId = im.id,
+                                                ),
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    border: Border.all(
+                                                      color: cs.primary
+                                                          .withValues(
+                                                              alpha: 0.45),
+                                                      width: 1.2,
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
                                     if (_selectedImage != null)
                                       WhiteboardImageSelectionOverlay(
                                         item: _selectedImage!,
@@ -5168,6 +5197,65 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                               ),
                             ),
                           ),
+
+                          // 2b. Mobile precision image slider dock
+                          if (_imageEditMode && _selectedImage != null)
+                            Positioned(
+                              bottom: 10,
+                              left: 10,
+                              right: 10,
+                              child: WhiteboardImageMobileDock(
+                                item: _selectedImage!,
+                                strings: t,
+                                onInteractionStart: _pushUndoSnapshot,
+                                onUpdate: (updated) {
+                                  _bumpState(() {
+                                    _images = _images
+                                        .map(
+                                          (im) => im.id == updated.id
+                                              ? updated
+                                              : im,
+                                        )
+                                        .toList();
+                                  });
+                                },
+                                onResetRatio: () {
+                                  final cur = _selectedImage;
+                                  if (cur == null) return;
+                                  final cw = (cur.cropRight - cur.cropLeft)
+                                          .clamp(0.05, 1.0) *
+                                      cur.uiImage.width;
+                                  final ch = (cur.cropBottom - cur.cropTop)
+                                          .clamp(0.05, 1.0) *
+                                      cur.uiImage.height;
+                                  final aspect =
+                                      ch > 0 ? cw / ch : 1.0;
+                                  final cx = cur.x + cur.width / 2;
+                                  final cy = cur.y + cur.height / 2;
+                                  final nh = (cur.width /
+                                          math.max(0.08, aspect))
+                                      .clamp(44.0, 1400.0);
+                                  _pushUndoSnapshot();
+                                  _bumpState(() {
+                                    _images = _images
+                                        .map(
+                                          (im) => im.id == cur.id
+                                              ? im.copyWith(
+                                                  y: cy - nh / 2,
+                                                  x: cx - cur.width / 2,
+                                                  height: nh,
+                                                )
+                                              : im,
+                                        )
+                                        .toList();
+                                  });
+                                },
+                                onDone: () => _bumpState(() {
+                                  _imageEditMode = false;
+                                  _selectedImageId = null;
+                                }),
+                              ),
+                            ),
 
                           // 3. Manual Convert Pill
                           if (supportsRecognition &&

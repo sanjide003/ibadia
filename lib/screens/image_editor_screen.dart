@@ -13,21 +13,53 @@ import '../widgets/image_filter_utils.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/whiteboard_image_editor.dart';
 
+enum _MarkupTool { pen, highlighter, rect, circle, line, text }
+
 class _MarkupStroke {
+  final _MarkupTool tool;
   final Color color;
   final double widthNorm;
-  final List<Offset> points; // normalized 0..1 relative to image
+  final List<Offset> points; // normalized 0..1 relative to cropped image
+  final String? text;
 
   const _MarkupStroke({
+    this.tool = _MarkupTool.pen,
     required this.color,
     required this.widthNorm,
     required this.points,
+    this.text,
   });
 }
 
-/// Full-screen Image Viewer & Editor for AnyFile:
-/// Pinch-Zoom, Crop, Rotate (-90°/+90°/Flip/Fine Angle), Stretch X/Y,
-/// Default & Manual Filters (incl. Black & White), Pen Markup,
+class _ImageEditSnapshot {
+  final double cropL, cropT, cropR, cropB;
+  final double rotationDeg;
+  final bool flipX;
+  final bool flipY;
+  final double stretchX;
+  final double stretchY;
+  final WhiteboardImageFilter filter;
+  final List<_MarkupStroke> strokes;
+
+  const _ImageEditSnapshot({
+    required this.cropL,
+    required this.cropT,
+    required this.cropR,
+    required this.cropB,
+    required this.rotationDeg,
+    required this.flipX,
+    required this.flipY,
+    required this.stretchX,
+    required this.stretchY,
+    required this.filter,
+    required this.strokes,
+  });
+}
+
+/// Full-screen Snapseed-style Image Viewer & Editor for AnyFile:
+/// Undo/Redo history, Hold-to-Compare Original, Crop Aspect Presets,
+/// Rotate (-90°/+90°/Fine Angle), Flip H/V, Stretch X/Y, Default & Manual Filters,
+/// Pen / Highlighter / Rect / Circle / Line / Text Stamp markup,
 /// and mandatory Original vs Duplicate save into `Download/Ibadia`.
 class ImageEditorScreen extends ConsumerStatefulWidget {
   final MediaLibraryItem item;
@@ -50,6 +82,8 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   bool _saving = false;
   bool _error = false;
   bool _drawMode = false;
+  bool _aspectBarOpen = false;
+  bool _compareOriginal = false;
 
   double _cropL = 0.0;
   double _cropT = 0.0;
@@ -57,13 +91,19 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   double _cropB = 1.0;
   double _rotationDeg = 0.0;
   bool _flipX = false;
+  bool _flipY = false;
   double _stretchX = 1.0;
   double _stretchY = 1.0;
   WhiteboardImageFilter _filter = WhiteboardImageFilter.original;
 
   final List<_MarkupStroke> _strokes = [];
   _MarkupStroke? _activeStroke;
+  _MarkupTool _tool = _MarkupTool.pen;
   Color _penColor = const Color(0xFFEF4444);
+  double _widthNorm = 0.008;
+
+  final List<_ImageEditSnapshot> _undoStack = [];
+  final List<_ImageEditSnapshot> _redoStack = [];
 
   static const List<Color> _penColors = [
     Color(0xFFEF4444),
@@ -74,11 +114,75 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     Color(0xFFFFFFFF),
   ];
 
+  static const List<(String, double?)> _aspectPresets = [
+    ('Free', null),
+    ('1:1', 1.0),
+    ('4:3', 4.0 / 3.0),
+    ('16:9', 16.0 / 9.0),
+    ('3:4', 3.0 / 4.0),
+    ('A4', 1.0 / 1.414),
+  ];
+
   @override
   void initState() {
     super.initState();
     _meta = widget.initialMeta;
     _loadImage();
+  }
+
+  _ImageEditSnapshot _captureSnapshot() => _ImageEditSnapshot(
+        cropL: _cropL,
+        cropT: _cropT,
+        cropR: _cropR,
+        cropB: _cropB,
+        rotationDeg: _rotationDeg,
+        flipX: _flipX,
+        flipY: _flipY,
+        stretchX: _stretchX,
+        stretchY: _stretchY,
+        filter: _filter,
+        strokes: List<_MarkupStroke>.from(_strokes),
+      );
+
+  void _pushHistory() {
+    _undoStack.add(_captureSnapshot());
+    if (_undoStack.length > 30) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  void _restoreSnapshot(_ImageEditSnapshot s) {
+    setState(() {
+      _cropL = s.cropL;
+      _cropT = s.cropT;
+      _cropR = s.cropR;
+      _cropB = s.cropB;
+      _rotationDeg = s.rotationDeg;
+      _flipX = s.flipX;
+      _flipY = s.flipY;
+      _stretchX = s.stretchX;
+      _stretchY = s.stretchY;
+      _filter = s.filter;
+      _strokes
+        ..clear()
+        ..addAll(s.strokes);
+      _activeStroke = null;
+    });
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    _redoStack.add(_captureSnapshot());
+    final prev = _undoStack.removeLast();
+    _restoreSnapshot(prev);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    _undoStack.add(_captureSnapshot());
+    final next = _redoStack.removeLast();
+    _restoreSnapshot(next);
   }
 
   Future<void> _loadImage() async {
@@ -123,6 +227,7 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       _cropB < 0.999 ||
       _rotationDeg.abs() > 0.1 ||
       _flipX ||
+      _flipY ||
       (_stretchX - 1.0).abs() > 0.01 ||
       (_stretchY - 1.0).abs() > 0.01 ||
       !_filter.isIdentity ||
@@ -132,6 +237,40 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       _meta.customTitle?.trim().isNotEmpty == true
           ? _meta.customTitle!.trim()
           : widget.item.name;
+
+  void _applyAspectPreset(double? targetRatio) {
+    final img = _image;
+    if (img == null) return;
+    _pushHistory();
+    if (targetRatio == null) {
+      setState(() {
+        _cropL = 0.0;
+        _cropT = 0.0;
+        _cropR = 1.0;
+        _cropB = 1.0;
+      });
+      return;
+    }
+    final double imgRatio = img.width / math.max(1.0, img.height.toDouble());
+    double l = 0.0, t = 0.0, r = 1.0, b = 1.0;
+    if (targetRatio > imgRatio) {
+      final fracH = (imgRatio / targetRatio).clamp(0.1, 1.0);
+      final pad = (1.0 - fracH) / 2.0;
+      t = pad;
+      b = 1.0 - pad;
+    } else {
+      final fracW = (targetRatio / imgRatio).clamp(0.1, 1.0);
+      final pad = (1.0 - fracW) / 2.0;
+      l = pad;
+      r = 1.0 - pad;
+    }
+    setState(() {
+      _cropL = l;
+      _cropT = t;
+      _cropR = r;
+      _cropB = b;
+    });
+  }
 
   Future<void> _openCropRotateStretch(AppStrings t) async {
     final img = _image;
@@ -154,8 +293,10 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       cropAndRotateOnly: false,
     );
     if (!mounted || result == null) return;
+    _pushHistory();
     final cw = (result.cropRight - result.cropLeft).clamp(0.05, 1.0) * img.width;
-    final ch = (result.cropBottom - result.cropTop).clamp(0.05, 1.0) * img.height;
+    final ch =
+        (result.cropBottom - result.cropTop).clamp(0.05, 1.0) * img.height;
     final cropAspect = ch > 0 ? cw / ch : 1.0;
     final actualAspect =
         result.height > 0 ? result.width / result.height : cropAspect;
@@ -186,8 +327,63 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       cropBottom: _cropB,
     );
     if (next != null && mounted) {
+      _pushHistory();
       setState(() => _filter = next);
     }
+  }
+
+  Future<void> _promptTextStamp(AppStrings t, Offset normPt) async {
+    final ctrl = TextEditingController();
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: AlertDialog(
+          title: Text(t.proTextStamp),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: InputDecoration(
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t.anyFileCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: Text(t.proTextStamp),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (entered == null || entered.isEmpty || !mounted) return;
+    _pushHistory();
+    setState(() {
+      _strokes.add(
+        _MarkupStroke(
+          tool: _MarkupTool.text,
+          color: _penColor,
+          widthNorm: _widthNorm,
+          points: [normPt],
+          text: entered,
+        ),
+      );
+    });
+  }
+
+  void _cycleStrokeWidth() {
+    setState(() {
+      _widthNorm =
+          _widthNorm < 0.006 ? 0.008 : (_widthNorm < 0.012 ? 0.015 : 0.004);
+    });
   }
 
   Future<void> _saveImage(AppStrings t) async {
@@ -217,7 +413,9 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       canvas.save();
       canvas.translate(outW / 2, outH / 2);
       if (_rotationDeg.abs() > 0.01) canvas.rotate(rad);
-      if (_flipX) canvas.scale(-1.0, 1.0);
+      if (_flipX || _flipY) {
+        canvas.scale(_flipX ? -1.0 : 1.0, _flipY ? -1.0 : 1.0);
+      }
       final src = Rect.fromLTRB(
         _cropL * img.width,
         _cropT * img.height,
@@ -235,27 +433,7 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
         ..colorFilter = _filter.toColorFilter();
       canvas.drawImageRect(img, src, dst, paint);
 
-      // Draw markup strokes inside the image coordinate space
-      for (final st in _strokes) {
-        if (st.points.length < 2) continue;
-        final p = Paint()
-          ..color = st.color
-          ..strokeWidth = (st.widthNorm * drawW).clamp(1.5, 42.0)
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..style = PaintingStyle.stroke;
-        final path = Path();
-        for (int i = 0; i < st.points.length; i++) {
-          final px = dst.left + st.points[i].dx * dst.width;
-          final py = dst.top + st.points[i].dy * dst.height;
-          if (i == 0) {
-            path.moveTo(px, py);
-          } else {
-            path.lineTo(px, py);
-          }
-        }
-        canvas.drawPath(path, p);
-      }
+      _paintMarkupList(canvas, dst, _strokes, maxStroke: 48.0);
       canvas.restore();
 
       final picture = recorder.endRecording();
@@ -305,31 +483,41 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
           appBar: AppBar(
             backgroundColor: headerBg,
             foregroundColor: Colors.white,
+            titleSpacing: 4,
             title: Text(
               _displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             actions: [
               IconButton(
-                icon: Icon(
-                  _meta.isStarred
-                      ? Icons.star_rounded
-                      : Icons.star_outline_rounded,
-                  color: _meta.isStarred ? const Color(0xFFFACC15) : Colors.white,
-                ),
-                onPressed: () async {
-                  final updated = await MediaLibraryService.instance
-                      .toggleStar(widget.item.stableKey);
-                  if (mounted) setState(() => _meta = updated);
-                },
+                tooltip: t.proUndo,
+                icon: const Icon(Icons.undo_rounded, size: 20),
+                onPressed: _undoStack.isEmpty ? null : _undo,
               ),
               IconButton(
-                icon: const Icon(Icons.share_rounded),
-                tooltip: t.share,
-                onPressed: () =>
-                    shareMediaItem(widget.item, displayTitle: _displayTitle),
+                tooltip: t.proRedo,
+                icon: const Icon(Icons.redo_rounded, size: 20),
+                onPressed: _redoStack.isEmpty ? null : _redo,
+              ),
+              GestureDetector(
+                onTapDown: (_) => setState(() => _compareOriginal = true),
+                onTapUp: (_) => setState(() => _compareOriginal = false),
+                onTapCancel: () => setState(() => _compareOriginal = false),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Tooltip(
+                    message: t.proCompareOriginal,
+                    child: Icon(
+                      Icons.compare_rounded,
+                      size: 21,
+                      color: _compareOriginal
+                          ? const Color(0xFF6EE7B7)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
               ),
               IconButton(
                 icon: _saving
@@ -347,6 +535,55 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                     ? null
                     : () => _saveImage(t),
               ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: (act) async {
+                  if (act == 'star') {
+                    final updated = await MediaLibraryService.instance
+                        .toggleStar(widget.item.stableKey);
+                    if (mounted) setState(() => _meta = updated);
+                  } else if (act == 'share') {
+                    await shareMediaItem(
+                      widget.item,
+                      displayTitle: _displayTitle,
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'star',
+                    child: Row(
+                      children: [
+                        Icon(
+                          _meta.isStarred
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          size: 18,
+                          color: _meta.isStarred
+                              ? const Color(0xFFF59E0B)
+                              : null,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _meta.isStarred
+                              ? t.mediaUnstarLabel
+                              : t.mediaStarLabel,
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'share',
+                    child: Row(
+                      children: [
+                        const Icon(Icons.share_rounded, size: 18),
+                        const SizedBox(width: 10),
+                        Text(t.share),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           body: _loading
@@ -361,161 +598,399 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                   : Column(
                       children: [
                         Expanded(
-                          child: _drawMode
-                              ? _ImageMarkupCanvas(
-                                  image: _image!,
-                                  cropL: _cropL,
-                                  cropT: _cropT,
-                                  cropR: _cropR,
-                                  cropB: _cropB,
-                                  rotationDeg: _rotationDeg,
-                                  flipX: _flipX,
-                                  stretchX: _stretchX,
-                                  stretchY: _stretchY,
-                                  filter: _filter,
-                                  strokes: _strokes,
-                                  activeStroke: _activeStroke,
-                                  onStart: (pt) => setState(() {
-                                    _activeStroke = _MarkupStroke(
-                                      color: _penColor,
-                                      widthNorm: 0.008,
-                                      points: [pt],
-                                    );
-                                  }),
-                                  onUpdate: (pt) => setState(() {
-                                    final a = _activeStroke;
-                                    if (a != null) {
-                                      _activeStroke = _MarkupStroke(
-                                        color: a.color,
-                                        widthNorm: a.widthNorm,
-                                        points: [...a.points, pt],
-                                      );
-                                    }
-                                  }),
-                                  onEnd: () => setState(() {
-                                    final a = _activeStroke;
-                                    if (a != null && a.points.length >= 2) {
-                                      _strokes.add(a);
-                                    }
-                                    _activeStroke = null;
-                                  }),
-                                )
-                              : InteractiveViewer(
-                                  minScale: 0.7,
-                                  maxScale: 5.0,
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: _ImagePreviewWidget(
-                                        image: _image!,
-                                        cropL: _cropL,
-                                        cropT: _cropT,
-                                        cropR: _cropR,
-                                        cropB: _cropB,
-                                        rotationDeg: _rotationDeg,
-                                        flipX: _flipX,
-                                        stretchX: _stretchX,
-                                        stretchY: _stretchY,
-                                        filter: _filter,
-                                        strokes: _strokes,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _drawMode && !_compareOriginal
+                                  ? _ImageMarkupCanvas(
+                                      image: _image!,
+                                      cropL: _cropL,
+                                      cropT: _cropT,
+                                      cropR: _cropR,
+                                      cropB: _cropB,
+                                      rotationDeg: _rotationDeg,
+                                      flipX: _flipX,
+                                      flipY: _flipY,
+                                      stretchX: _stretchX,
+                                      stretchY: _stretchY,
+                                      filter: _filter,
+                                      strokes: _strokes,
+                                      activeStroke: _activeStroke,
+                                      isTextTool: _tool == _MarkupTool.text,
+                                      onTextTap: (pt) => _promptTextStamp(t, pt),
+                                      onStart: (pt) => setState(() {
+                                        _activeStroke = _MarkupStroke(
+                                          tool: _tool,
+                                          color: _penColor,
+                                          widthNorm: _tool ==
+                                                  _MarkupTool.highlighter
+                                              ? _widthNorm * 3.0
+                                              : _widthNorm,
+                                          points: [pt],
+                                        );
+                                      }),
+                                      onUpdate: (pt) => setState(() {
+                                        final a = _activeStroke;
+                                        if (a == null) return;
+                                        if (a.tool == _MarkupTool.rect ||
+                                            a.tool == _MarkupTool.circle ||
+                                            a.tool == _MarkupTool.line) {
+                                          _activeStroke = _MarkupStroke(
+                                            tool: a.tool,
+                                            color: a.color,
+                                            widthNorm: a.widthNorm,
+                                            points: [a.points.first, pt],
+                                          );
+                                        } else {
+                                          _activeStroke = _MarkupStroke(
+                                            tool: a.tool,
+                                            color: a.color,
+                                            widthNorm: a.widthNorm,
+                                            points: [...a.points, pt],
+                                          );
+                                        }
+                                      }),
+                                      onEnd: () {
+                                        final a = _activeStroke;
+                                        if (a != null && a.points.length >= 2) {
+                                          _pushHistory();
+                                          setState(() {
+                                            _strokes.add(a);
+                                            _activeStroke = null;
+                                          });
+                                        } else {
+                                          setState(() => _activeStroke = null);
+                                        }
+                                      },
+                                    )
+                                  : InteractiveViewer(
+                                      minScale: 0.7,
+                                      maxScale: 5.0,
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(10),
+                                          child: _ImagePreviewWidget(
+                                            image: _image!,
+                                            cropL: _compareOriginal ? 0.0 : _cropL,
+                                            cropT: _compareOriginal ? 0.0 : _cropT,
+                                            cropR: _compareOriginal ? 1.0 : _cropR,
+                                            cropB: _compareOriginal ? 1.0 : _cropB,
+                                            rotationDeg: _compareOriginal
+                                                ? 0.0
+                                                : _rotationDeg,
+                                            flipX: _compareOriginal
+                                                ? false
+                                                : _flipX,
+                                            flipY: _compareOriginal
+                                                ? false
+                                                : _flipY,
+                                            stretchX: _compareOriginal
+                                                ? 1.0
+                                                : _stretchX,
+                                            stretchY: _compareOriginal
+                                                ? 1.0
+                                                : _stretchY,
+                                            filter: _compareOriginal
+                                                ? WhiteboardImageFilter.original
+                                                : _filter,
+                                            strokes: _compareOriginal
+                                                ? const []
+                                                : _strokes,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                        ),
-                        if (_drawMode)
-                          Container(
-                            color: const Color(0xFF111815),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                ..._penColors.map(
-                                  (c) => GestureDetector(
-                                    onTap: () => setState(() => _penColor = c),
+                              if (_compareOriginal)
+                                Positioned(
+                                  top: 12,
+                                  left: 0,
+                                  right: 0,
+                                  child: Center(
                                     child: Container(
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 5,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 5,
                                       ),
-                                      width: 26,
-                                      height: 26,
                                       decoration: BoxDecoration(
-                                        color: c,
-                                        shape: BoxShape.circle,
+                                        color:
+                                            Colors.black.withValues(alpha: 0.72),
+                                        borderRadius: BorderRadius.circular(14),
                                         border: Border.all(
-                                          color: _penColor == c
-                                              ? const Color(0xFF34D399)
-                                              : Colors.white30,
-                                          width: _penColor == c ? 3 : 1,
+                                          color: const Color(0xFF6EE7B7),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        t.wbFilterOriginal,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                                const Spacer(),
-                                IconButton(
-                                  color: Colors.white,
-                                  tooltip: t.undoLabel,
-                                  icon: const Icon(Icons.undo_rounded),
-                                  onPressed: _strokes.isEmpty
-                                      ? null
-                                      : () => setState(
-                                            () => _strokes.removeLast(),
-                                          ),
-                                ),
-                              ],
+                            ],
+                          ),
+                        ),
+                        if (_aspectBarOpen)
+                          Container(
+                            color: const Color(0xFF101915),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: _aspectPresets.map((preset) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        side: const BorderSide(
+                                          color: Colors.white30,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          _applyAspectPreset(preset.$2),
+                                      child: Text(
+                                        preset.$1,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
                             ),
                           ),
+                        if (_drawMode) _buildMarkupToolbar(t),
                         Container(
                           color: const Color(0xFF0A0F0D),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 8,
+                            horizontal: 4,
+                            vertical: 6,
                           ),
                           child: SafeArea(
                             top: false,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                _BottomAction(
-                                  icon: Icons.crop_rotate_rounded,
-                                  label: '${t.anyFileCropMode} / ${t.anyFileStretchMode}',
-                                  onTap: () => _openCropRotateStretch(t),
-                                ),
-                                _BottomAction(
-                                  icon: Icons.rotate_right_rounded,
-                                  label: t.wbRotateRight90,
-                                  onTap: () => setState(() {
-                                    _rotationDeg = (_rotationDeg + 90) % 360;
-                                    if (_rotationDeg > 180) {
-                                      _rotationDeg -= 360;
-                                    }
-                                  }),
-                                ),
-                                _BottomAction(
-                                  icon: Icons.auto_fix_high_rounded,
-                                  label: t.wbFiltersLabel,
-                                  onTap: () => _openFilters(t),
-                                ),
-                                _BottomAction(
-                                  icon: _drawMode
-                                      ? Icons.zoom_in_rounded
-                                      : Icons.draw_rounded,
-                                  label: _drawMode
-                                      ? t.anyFileViewMode
-                                      : t.anyFileDrawMode,
-                                  active: _drawMode,
-                                  onTap: () =>
-                                      setState(() => _drawMode = !_drawMode),
-                                ),
-                              ],
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _BottomAction(
+                                    icon: Icons.crop_rotate_rounded,
+                                    label: t.anyFileCropMode,
+                                    onTap: () => _openCropRotateStretch(t),
+                                  ),
+                                  _BottomAction(
+                                    icon: Icons.aspect_ratio_rounded,
+                                    label: t.proAspectRatio,
+                                    active: _aspectBarOpen,
+                                    onTap: () => setState(
+                                      () => _aspectBarOpen = !_aspectBarOpen,
+                                    ),
+                                  ),
+                                  _BottomAction(
+                                    icon: Icons.rotate_right_rounded,
+                                    label: t.wbRotateRight90,
+                                    onTap: () {
+                                      _pushHistory();
+                                      setState(() {
+                                        _rotationDeg =
+                                            (_rotationDeg + 90) % 360;
+                                        if (_rotationDeg > 180) {
+                                          _rotationDeg -= 360;
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  _BottomAction(
+                                    icon: Icons.flip_rounded,
+                                    label: t.proFlipH,
+                                    active: _flipX,
+                                    onTap: () {
+                                      _pushHistory();
+                                      setState(() => _flipX = !_flipX);
+                                    },
+                                  ),
+                                  _BottomAction(
+                                    icon: Icons.flip_camera_android_rounded,
+                                    label: t.proFlipV,
+                                    active: _flipY,
+                                    onTap: () {
+                                      _pushHistory();
+                                      setState(() => _flipY = !_flipY);
+                                    },
+                                  ),
+                                  _BottomAction(
+                                    icon: Icons.auto_fix_high_rounded,
+                                    label: t.wbFiltersLabel,
+                                    onTap: () => _openFilters(t),
+                                  ),
+                                  _BottomAction(
+                                    icon: _drawMode
+                                        ? Icons.zoom_in_rounded
+                                        : Icons.draw_rounded,
+                                    label: _drawMode
+                                        ? t.anyFileViewMode
+                                        : t.anyFileDrawMode,
+                                    active: _drawMode,
+                                    onTap: () =>
+                                        setState(() => _drawMode = !_drawMode),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ],
                     ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMarkupToolbar(AppStrings t) {
+    return Container(
+      color: const Color(0xFF111815),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _MarkupChip(
+                  icon: Icons.edit_rounded,
+                  tooltip: t.anyFileDrawMode,
+                  selected: _tool == _MarkupTool.pen,
+                  onTap: () => setState(() => _tool = _MarkupTool.pen),
+                ),
+                _MarkupChip(
+                  icon: Icons.border_color_rounded,
+                  tooltip: t.proHighlighter,
+                  selected: _tool == _MarkupTool.highlighter,
+                  onTap: () => setState(() => _tool = _MarkupTool.highlighter),
+                ),
+                _MarkupChip(
+                  icon: Icons.crop_square_rounded,
+                  tooltip: t.proShapes,
+                  selected: _tool == _MarkupTool.rect,
+                  onTap: () => setState(() => _tool = _MarkupTool.rect),
+                ),
+                _MarkupChip(
+                  icon: Icons.circle_outlined,
+                  tooltip: t.proShapes,
+                  selected: _tool == _MarkupTool.circle,
+                  onTap: () => setState(() => _tool = _MarkupTool.circle),
+                ),
+                _MarkupChip(
+                  icon: Icons.horizontal_rule_rounded,
+                  tooltip: t.proShapes,
+                  selected: _tool == _MarkupTool.line,
+                  onTap: () => setState(() => _tool = _MarkupTool.line),
+                ),
+                _MarkupChip(
+                  icon: Icons.text_fields_rounded,
+                  tooltip: t.proTextStamp,
+                  selected: _tool == _MarkupTool.text,
+                  onTap: () => setState(() => _tool = _MarkupTool.text),
+                ),
+                const SizedBox(width: 6),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  color: Colors.white,
+                  tooltip: t.wbMobileSizeSlider,
+                  icon: const Icon(Icons.line_weight_rounded, size: 19),
+                  onPressed: _cycleStrokeWidth,
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  color: const Color(0xFFFCA5A5),
+                  tooltip: t.proClearPage,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  onPressed: _strokes.isEmpty
+                      ? null
+                      : () {
+                          _pushHistory();
+                          setState(_strokes.clear);
+                        },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: _penColors
+                .map(
+                  (c) => GestureDetector(
+                    onTap: () => setState(() => _penColor = c),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _penColor == c
+                              ? const Color(0xFF34D399)
+                              : Colors.white30,
+                          width: _penColor == c ? 3 : 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MarkupChip extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MarkupChip({
+    required this.icon,
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 5),
+      child: Material(
+        color: selected ? const Color(0xFF047857) : Colors.white12,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Tooltip(
+            message: tooltip,
+            child: Padding(
+              padding: const EdgeInsets.all(7),
+              child: Icon(icon, color: Colors.white, size: 18),
+            ),
+          ),
         ),
       ),
     );
@@ -542,11 +1017,11 @@ class _BottomAction extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 22),
+            Icon(icon, color: color, size: 21),
             const SizedBox(height: 3),
             Text(
               label,
@@ -568,6 +1043,7 @@ class _ImagePreviewWidget extends StatelessWidget {
   final double cropL, cropT, cropR, cropB;
   final double rotationDeg;
   final bool flipX;
+  final bool flipY;
   final double stretchX, stretchY;
   final WhiteboardImageFilter filter;
   final List<_MarkupStroke> strokes;
@@ -580,6 +1056,7 @@ class _ImagePreviewWidget extends StatelessWidget {
     required this.cropB,
     required this.rotationDeg,
     required this.flipX,
+    required this.flipY,
     required this.stretchX,
     required this.stretchY,
     required this.filter,
@@ -598,6 +1075,7 @@ class _ImagePreviewWidget extends StatelessWidget {
         cropB: cropB,
         rotationDeg: rotationDeg,
         flipX: flipX,
+        flipY: flipY,
         stretchX: stretchX,
         stretchY: stretchY,
         filter: filter,
@@ -612,10 +1090,13 @@ class _ImageMarkupCanvas extends StatelessWidget {
   final double cropL, cropT, cropR, cropB;
   final double rotationDeg;
   final bool flipX;
+  final bool flipY;
   final double stretchX, stretchY;
   final WhiteboardImageFilter filter;
   final List<_MarkupStroke> strokes;
   final _MarkupStroke? activeStroke;
+  final bool isTextTool;
+  final ValueChanged<Offset> onTextTap;
   final ValueChanged<Offset> onStart;
   final ValueChanged<Offset> onUpdate;
   final VoidCallback onEnd;
@@ -628,11 +1109,14 @@ class _ImageMarkupCanvas extends StatelessWidget {
     required this.cropB,
     required this.rotationDeg,
     required this.flipX,
+    required this.flipY,
     required this.stretchX,
     required this.stretchY,
     required this.filter,
     required this.strokes,
     required this.activeStroke,
+    required this.isTextTool,
+    required this.onTextTap,
     required this.onStart,
     required this.onUpdate,
     required this.onEnd,
@@ -642,10 +1126,15 @@ class _ImageMarkupCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (_, box) {
-        final double sw = (cropR - cropL).clamp(0.05, 1.0) * image.width * stretchX;
-        final double sh = (cropB - cropT).clamp(0.05, 1.0) * image.height * stretchY;
+        final double sw =
+            (cropR - cropL).clamp(0.05, 1.0) * image.width * stretchX;
+        final double sh =
+            (cropB - cropT).clamp(0.05, 1.0) * image.height * stretchY;
         final double fit = math
-            .min(box.maxWidth / math.max(1.0, sw), box.maxHeight / math.max(1.0, sh))
+            .min(
+              box.maxWidth / math.max(1.0, sw),
+              box.maxHeight / math.max(1.0, sh),
+            )
             .clamp(0.05, 10.0);
         final double dw = sw * fit;
         final double dh = sh * fit;
@@ -663,9 +1152,14 @@ class _ImageMarkupCanvas extends StatelessWidget {
             height: dh,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onPanStart: (d) => onStart(normalize(d.localPosition)),
-              onPanUpdate: (d) => onUpdate(normalize(d.localPosition)),
-              onPanEnd: (_) => onEnd(),
+              onTapDown:
+                  isTextTool ? (d) => onTextTap(normalize(d.localPosition)) : null,
+              onPanStart:
+                  isTextTool ? null : (d) => onStart(normalize(d.localPosition)),
+              onPanUpdate: isTextTool
+                  ? null
+                  : (d) => onUpdate(normalize(d.localPosition)),
+              onPanEnd: isTextTool ? null : (_) => onEnd(),
               child: CustomPaint(
                 painter: _FullImagePainter(
                   image: image,
@@ -675,6 +1169,7 @@ class _ImageMarkupCanvas extends StatelessWidget {
                   cropB: cropB,
                   rotationDeg: rotationDeg,
                   flipX: flipX,
+                  flipY: flipY,
                   stretchX: stretchX,
                   stretchY: stretchY,
                   filter: filter,
@@ -692,11 +1187,78 @@ class _ImageMarkupCanvas extends StatelessWidget {
   }
 }
 
+void _paintMarkupList(
+  Canvas canvas,
+  Rect dst,
+  List<_MarkupStroke> strokes, {
+  double maxStroke = 26.0,
+}) {
+  for (final st in strokes) {
+    if (st.tool == _MarkupTool.text) {
+      if (st.points.isEmpty || (st.text ?? '').isEmpty) continue;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: st.text!,
+          style: TextStyle(
+            color: st.color,
+            fontSize: (dst.width * 0.065).clamp(16.0, 120.0),
+            fontWeight: FontWeight.w800,
+            shadows: const [
+              Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(1, 1)),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: dst.width * 0.9);
+      final pos = Offset(
+        dst.left + st.points.first.dx * dst.width,
+        dst.top + st.points.first.dy * dst.height,
+      );
+      tp.paint(canvas, pos);
+      continue;
+    }
+
+    if (st.points.length < 2) continue;
+    final bool isHighlighter = st.tool == _MarkupTool.highlighter;
+    final p = Paint()
+      ..color = isHighlighter ? st.color.withValues(alpha: 0.38) : st.color
+      ..strokeWidth = (st.widthNorm * dst.width).clamp(1.8, maxStroke)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    Offset mapPt(Offset n) => Offset(
+          dst.left + n.dx * dst.width,
+          dst.top + n.dy * dst.height,
+        );
+
+    if (st.tool == _MarkupTool.rect) {
+      canvas.drawRect(Rect.fromPoints(mapPt(st.points.first), mapPt(st.points.last)), p);
+    } else if (st.tool == _MarkupTool.circle) {
+      canvas.drawOval(Rect.fromPoints(mapPt(st.points.first), mapPt(st.points.last)), p);
+    } else if (st.tool == _MarkupTool.line) {
+      canvas.drawLine(mapPt(st.points.first), mapPt(st.points.last), p);
+    } else {
+      final path = Path();
+      for (int i = 0; i < st.points.length; i++) {
+        final pt = mapPt(st.points[i]);
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+      }
+      canvas.drawPath(path, p);
+    }
+  }
+}
+
 class _FullImagePainter extends CustomPainter {
   final ui.Image image;
   final double cropL, cropT, cropR, cropB;
   final double rotationDeg;
   final bool flipX;
+  final bool flipY;
   final double stretchX, stretchY;
   final WhiteboardImageFilter filter;
   final List<_MarkupStroke> strokes;
@@ -709,6 +1271,7 @@ class _FullImagePainter extends CustomPainter {
     required this.cropB,
     required this.rotationDeg,
     required this.flipX,
+    required this.flipY,
     required this.stretchX,
     required this.stretchY,
     required this.filter,
@@ -737,7 +1300,9 @@ class _FullImagePainter extends CustomPainter {
     if (rotationDeg.abs() > 0.01) {
       canvas.rotate(rotationDeg * math.pi / 180.0);
     }
-    if (flipX) canvas.scale(-1.0, 1.0);
+    if (flipX || flipY) {
+      canvas.scale(flipX ? -1.0 : 1.0, flipY ? -1.0 : 1.0);
+    }
 
     final dst = Rect.fromCenter(center: Offset.zero, width: dw, height: dh);
     canvas.drawImageRect(
@@ -750,27 +1315,7 @@ class _FullImagePainter extends CustomPainter {
         ..colorFilter = filter.toColorFilter(),
     );
 
-    for (final st in strokes) {
-      if (st.points.length < 2) continue;
-      final p = Paint()
-        ..color = st.color
-        ..strokeWidth = (st.widthNorm * dw).clamp(1.8, 22.0)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
-      final path = Path();
-      for (int i = 0; i < st.points.length; i++) {
-        final px = dst.left + st.points[i].dx * dst.width;
-        final py = dst.top + st.points[i].dy * dst.height;
-        if (i == 0) {
-          path.moveTo(px, py);
-        } else {
-          path.lineTo(px, py);
-        }
-      }
-      canvas.drawPath(path, p);
-    }
-
+    _paintMarkupList(canvas, dst, strokes);
     canvas.restore();
   }
 
