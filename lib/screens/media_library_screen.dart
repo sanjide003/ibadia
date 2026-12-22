@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -13,7 +12,7 @@ import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
-import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
 import 'pdf_reader_screen.dart';
 import 'video_player_screen.dart';
 

@@ -12,7 +12,6 @@ import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
-import '../widgets/tv_mode_widgets.dart';
 
 /// Built-in PDF Reader with smooth pinch-to-zoom, page jump scrubber/dialog,
 /// Star, Folders, Rename, Share, and per-page Pen / Highlighter / Eraser
@@ -635,7 +634,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen> {
                                           .getMaxScaleOnAxis();
                                       _transformCtrl.value = current > 1.2
                                           ? Matrix4.identity()
-                                          : (Matrix4.identity()..scale(2.0));
+                                          : (Matrix4.identity()
+                                            ..scaleByDouble(2.0, 2.0, 1.0, 1.0));
                                     },
                               child: InteractiveViewer(
                                 transformationController: _transformCtrl,

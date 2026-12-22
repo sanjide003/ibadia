@@ -523,7 +523,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                               ),
                               onPressed: _cycleSpeed,
                               child: Text(
-                                '${_speed}×',
+                                '$_speed×',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                 ),
