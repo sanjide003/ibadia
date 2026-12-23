@@ -92,6 +92,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   double _lastViewportHeight = 700;
   double _lastBaseRenderWidth = 1440;
   double _zoomScale = 1.0;
+  double _lastLayoutScale = 1.0;
   int _pointerCount = 0;
   Offset? _doubleTapLocalPos;
   Timer? _hiResDebounce;
@@ -332,7 +333,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     final curScale = currentMatrix.getMaxScaleOnAxis();
 
     int nextStep;
-    if (curScale < 1.5) {
+    if (curScale < 0.96) {
+      nextStep = 0;
+    } else if (curScale < 1.5) {
       nextStep = 1;
     } else if (curScale < 3.0) {
       nextStep = 2;
@@ -370,12 +373,36 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     _zoomAnimCtrl.forward(from: 0.0);
   }
 
+  void _resetZoomToFit() {
+    final currentMatrix = _transformCtrl.value.clone();
+    _zoomAnim = Matrix4Tween(
+      begin: currentMatrix,
+      end: Matrix4.identity(),
+    ).animate(
+      CurvedAnimation(parent: _zoomAnimCtrl, curve: Curves.easeOutCubic),
+    );
+    _zoomAnimCtrl.forward(from: 0.0);
+  }
+
   void _onTransformChanged() {
     final scale = _transformCtrl.value.getMaxScaleOnAxis();
-    final wasZoomed = _zoomScale > 1.02;
+    final prevScale = _zoomScale;
+    final wasZoomed = prevScale > 1.02;
     final isZoomed = scale > 1.02;
+    final wasBadge = (prevScale - 1.0).abs() > 0.03;
+    final isBadge = (scale - 1.0).abs() > 0.03;
+    final effLayoutScale = scale < 0.99 ? scale.clamp(0.35, 1.0) : 1.0;
+    final layoutChanged = (effLayoutScale - _lastLayoutScale).abs() > 0.02 ||
+        (effLayoutScale == 1.0 && _lastLayoutScale != 1.0);
     _zoomScale = scale;
-    if (wasZoomed != isZoomed && mounted) {
+    if (layoutChanged) {
+      _lastLayoutScale = effLayoutScale;
+    }
+    if ((wasZoomed != isZoomed ||
+            wasBadge != isBadge ||
+            layoutChanged ||
+            (isBadge && (scale - prevScale).abs() > 0.02)) &&
+        mounted) {
       setState(() {});
     }
     if (scale > 1.45) {
@@ -3593,75 +3620,160 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                         )
                                         .toDouble();
 
-                                    return Listener(
-                                      onPointerDown: (_) {
-                                        final next = _pointerCount + 1;
-                                        if (next >= 2 && _pointerCount < 2) {
-                                          setState(() => _pointerCount = next);
-                                        } else {
-                                          _pointerCount = next;
-                                        }
-                                      },
-                                      onPointerUp: (_) {
-                                        final next =
-                                            (_pointerCount - 1).clamp(0, 20);
-                                        if (next < 2 && _pointerCount >= 2) {
-                                          setState(() => _pointerCount = next);
-                                        } else {
-                                          _pointerCount = next;
-                                        }
-                                      },
-                                      onPointerCancel: (_) {
-                                        if (_pointerCount != 0) {
-                                          setState(() => _pointerCount = 0);
-                                        }
-                                      },
-                                      child: GestureDetector(
-                                        onDoubleTapDown: (d) =>
-                                            _doubleTapLocalPos =
-                                                d.localPosition,
-                                        onDoubleTap: (_annotateMode || _maskMode)
-                                            ? null
-                                            : _handleDoubleTapZoom,
-                                        child: InteractiveViewer(
-                                          transformationController:
-                                              _transformCtrl,
-                                          panEnabled: !_annotateMode &&
-                                              !_maskMode &&
-                                              !_isDraggingMaskHandle &&
-                                              (_zoomScale > 1.02 ||
-                                                  _pointerCount >= 2),
-                                          scaleEnabled: !_annotateMode &&
-                                              !_maskMode &&
-                                              !_isDraggingMaskHandle,
-                                          minScale: 1.0,
-                                          maxScale: 9.0,
-                                          boundaryMargin: EdgeInsets.zero,
-                                          child: SizedBox(
-                                            width: box.maxWidth,
-                                            height: box.maxHeight,
-                                            child: ListView.builder(
-                                              controller: _scrollCtrl,
-                                              physics: toolBlocksScroll
-                                                  ? const NeverScrollableScrollPhysics()
-                                                  : const BouncingScrollPhysics(),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: _hPadding,
-                                                vertical: _vPadding,
+                                    final effScale =
+                                        _lastLayoutScale.clamp(0.35, 1.0);
+                                    final isZoomedOut = effScale < 0.99;
+                                    final outerW = isZoomedOut
+                                        ? box.maxWidth / effScale
+                                        : box.maxWidth;
+                                    final outerH = isZoomedOut
+                                        ? box.maxHeight / effScale
+                                        : box.maxHeight;
+                                    final showZoomBadge =
+                                        (_zoomScale - 1.0).abs() > 0.03 &&
+                                            !_annotateMode &&
+                                            !_maskMode;
+
+                                    return Stack(
+                                      children: [
+                                        Listener(
+                                          onPointerDown: (_) {
+                                            final next = _pointerCount + 1;
+                                            if (next >= 2 && _pointerCount < 2) {
+                                              setState(
+                                                () => _pointerCount = next,
+                                              );
+                                            } else {
+                                              _pointerCount = next;
+                                            }
+                                          },
+                                          onPointerUp: (_) {
+                                            final next = (_pointerCount - 1)
+                                                .clamp(0, 20);
+                                            if (next < 2 && _pointerCount >= 2) {
+                                              setState(
+                                                () => _pointerCount = next,
+                                              );
+                                            } else {
+                                              _pointerCount = next;
+                                            }
+                                          },
+                                          onPointerCancel: (_) {
+                                            if (_pointerCount != 0) {
+                                              setState(() => _pointerCount = 0);
+                                            }
+                                          },
+                                          child: GestureDetector(
+                                            onDoubleTapDown: (d) =>
+                                                _doubleTapLocalPos =
+                                                    d.localPosition,
+                                            onDoubleTap:
+                                                (_annotateMode || _maskMode)
+                                                    ? null
+                                                    : _handleDoubleTapZoom,
+                                            child: InteractiveViewer(
+                                              constrained: !isZoomedOut,
+                                              transformationController:
+                                                  _transformCtrl,
+                                              panEnabled: !_annotateMode &&
+                                                  !_maskMode &&
+                                                  !_isDraggingMaskHandle &&
+                                                  (_zoomScale > 1.02 ||
+                                                      _pointerCount >= 2),
+                                              scaleEnabled: !_annotateMode &&
+                                                  !_maskMode &&
+                                                  !_isDraggingMaskHandle,
+                                              minScale: 0.35,
+                                              maxScale: 9.0,
+                                              boundaryMargin: EdgeInsets.zero,
+                                              child: SizedBox(
+                                                width: outerW,
+                                                height: outerH,
+                                                child: Center(
+                                                  child: SizedBox(
+                                                    width: box.maxWidth,
+                                                    height: outerH,
+                                                    child: ListView.builder(
+                                                      controller: _scrollCtrl,
+                                                      physics: toolBlocksScroll
+                                                          ? const NeverScrollableScrollPhysics()
+                                                          : const BouncingScrollPhysics(),
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: _hPadding,
+                                                        vertical: _vPadding,
+                                                      ),
+                                                      itemCount: _pageCount,
+                                                      itemBuilder:
+                                                          (_, pageIdx) {
+                                                        return _buildPdfPageItem(
+                                                          t,
+                                                          pageIdx,
+                                                          box.maxWidth,
+                                                        );
+                                                      },
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                              itemCount: _pageCount,
-                                              itemBuilder: (_, pageIdx) {
-                                                return _buildPdfPageItem(
-                                                  t,
-                                                  pageIdx,
-                                                  box.maxWidth,
-                                                );
-                                              },
                                             ),
                                           ),
                                         ),
-                                      ),
+                                        if (showZoomBadge)
+                                          Positioned(
+                                            top: 10,
+                                            right: 12,
+                                            child: Tooltip(
+                                              message: t.pdfZoomResetTooltip,
+                                              child: Material(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.68),
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  onTap: _resetZoomToFit,
+                                                  child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          _zoomScale < 0.99
+                                                              ? Icons
+                                                                  .zoom_out_rounded
+                                                              : Icons
+                                                                  .zoom_in_rounded,
+                                                          size: 14,
+                                                          color: const Color(
+                                                            0xFF6EE7B7,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(width: 4),
+                                                        Text(
+                                                          '${(_zoomScale * 100).round()}%',
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 11.5,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     );
                                   },
                                 ),

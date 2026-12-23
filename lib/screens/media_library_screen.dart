@@ -115,6 +115,43 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   bool _selectMode = false;
   final Set<String> _selectedKeys = {};
 
+  // Grid/List view & pinch-zoom density for Videos and Images (default: Grid)
+  final Map<MediaKind, bool> _gridModeByKind = {
+    MediaKind.video: true,
+    MediaKind.image: true,
+  };
+  final Map<MediaKind, int> _gridColsByKind = {};
+  final Map<int, Offset> _gridPointerPositions = {};
+  double _gridPinchStartDist = 0.0;
+  int _gridPinchStartCols = 3;
+  bool _gridPinching = false;
+  bool _showGridColsBadge = false;
+  Timer? _gridBadgeTimer;
+
+  bool _isGridCapableKind(MediaKind? kind) =>
+      kind == MediaKind.video || kind == MediaKind.image;
+
+  bool _isGridActiveForCurrent() =>
+      _view == _HubView.kind &&
+      _isGridCapableKind(_activeKind) &&
+      (_gridModeByKind[_activeKind!] ?? true);
+
+  int _defaultColsForWidth(double width) =>
+      width >= 900 ? 5 : (width >= 600 ? 4 : 3);
+
+  int _gridColsFor(MediaKind kind, double width) =>
+      (_gridColsByKind[kind] ?? _defaultColsForWidth(width)).clamp(1, 8);
+
+  void _flashGridColsBadge() {
+    _gridBadgeTimer?.cancel();
+    if (!_showGridColsBadge && mounted) {
+      setState(() => _showGridColsBadge = true);
+    }
+    _gridBadgeTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _showGridColsBadge = false);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -127,6 +164,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
   @override
   void dispose() {
+    _gridBadgeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     MediaLibraryBridge.instance.setOnMediaChangedHandler(null);
     _searchCtrl.dispose();
@@ -925,17 +963,29 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   }
 
   Future<void> _ensureThumb(MediaLibraryItem item) async {
-    if (kIsWeb || (!item.isVideo && !item.isPdf)) return;
+    if (!item.isVideo && !item.isPdf && !item.isImage) return;
     final key = item.stableKey;
     if (_thumbs.containsKey(key) || _thumbInFlight.contains(key)) return;
+    if (kIsWeb) {
+      if (item.isImage && item.webBytes != null && item.webBytes!.isNotEmpty) {
+        if (mounted) {
+          setState(() => _thumbs[key] = Uint8List.fromList(item.webBytes!));
+        }
+      }
+      return;
+    }
     _thumbInFlight.add(key);
     try {
       final bytes = item.isVideo
           ? await MediaLibraryBridge.instance.getVideoThumbnail(item)
-          : await MediaLibraryBridge.instance.getPdfThumbnail(item);
+          : item.isImage
+              ? await MediaLibraryBridge.instance.getImageThumbnail(item)
+              : await MediaLibraryBridge.instance.getPdfThumbnail(item);
       if (mounted) {
         setState(() => _thumbs[key] = bytes);
       }
+    } catch (_) {
+      if (mounted) _thumbs[key] = null;
     } finally {
       _thumbInFlight.remove(key);
     }
@@ -1358,6 +1408,27 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     ],
                   ),
                   actions: [
+                    if (_view == _HubView.kind &&
+                        _isGridCapableKind(_activeKind) &&
+                        !isSearching)
+                      IconButton(
+                        tooltip: _isGridActiveForCurrent()
+                            ? t.anyFileListViewTooltip
+                            : t.anyFileGridViewTooltip,
+                        icon: Icon(
+                          _isGridActiveForCurrent()
+                              ? Icons.view_list_rounded
+                              : Icons.grid_view_rounded,
+                        ),
+                        onPressed: () {
+                          final kind = _activeKind;
+                          if (kind == null) return;
+                          setState(() {
+                            _gridModeByKind[kind] =
+                                !(_gridModeByKind[kind] ?? true);
+                          });
+                        },
+                      ),
                     if (hasSelectableList)
                       IconButton(
                         tooltip: t.anyFileSelectLabel,
@@ -1392,49 +1463,33 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                       ),
                   ],
                 ),
-          floatingActionButton: (_view == _HubView.trash ||
-                  _selectMode ||
-                  isSearching)
+          floatingActionButton: (_selectMode || isSearching)
               ? null
-              : _view == _HubView.folders
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        FloatingActionButton.small(
-                          heroTag: 'anyfile_new_folder_fab',
-                          tooltip: _activeFolderId != null
-                              ? t.anyFileNewSubfolder
-                              : t.mediaCreateFolder,
-                          backgroundColor: isDark
-                              ? const Color(0xFF1F332B)
-                              : Colors.white,
-                          foregroundColor: headerBg,
-                          onPressed: () => unawaited(
-                            _createFolder(t, parentId: _activeFolderId),
-                          ),
-                          child: const Icon(Icons.create_new_folder_rounded),
-                        ),
-                        const SizedBox(height: 10),
-                        FloatingActionButton(
-                          heroTag: 'anyfile_create_launcher_fab',
-                          tooltip: t.scanMenuTitle,
-                          backgroundColor: const Color(0xFF047857),
-                          foregroundColor: Colors.white,
-                          onPressed: () =>
-                              unawaited(_showCreateLauncherSheet(t)),
-                          child: const Icon(Icons.add_rounded, size: 28),
-                        ),
-                      ],
-                    )
-                  : FloatingActionButton(
-                      heroTag: 'anyfile_create_launcher_fab',
+              : (_view == _HubView.kind && _activeKind == MediaKind.pdf)
+                  ? FloatingActionButton(
+                      heroTag: 'anyfile_pdf_create_launcher_fab',
                       tooltip: t.scanMenuTitle,
                       backgroundColor: const Color(0xFF047857),
                       foregroundColor: Colors.white,
                       onPressed: () => unawaited(_showCreateLauncherSheet(t)),
                       child: const Icon(Icons.add_rounded, size: 28),
-                    ),
+                    )
+                  : _view == _HubView.folders
+                      ? FloatingActionButton.extended(
+                          heroTag: 'anyfile_new_folder_fab',
+                          backgroundColor: headerBg,
+                          foregroundColor: Colors.white,
+                          icon: const Icon(Icons.create_new_folder_rounded),
+                          label: Text(
+                            _activeFolderId != null
+                                ? t.anyFileNewSubfolder
+                                : t.mediaCreateFolder,
+                          ),
+                          onPressed: () => unawaited(
+                            _createFolder(t, parentId: _activeFolderId),
+                          ),
+                        )
+                      : null,
           body: !_initialLoaded
               ? const Center(child: CircularProgressIndicator())
               : Column(
@@ -2164,13 +2219,235 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     ),
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 24),
-                  itemCount: items.length,
-                  itemBuilder: (_, i) => _buildFileCard(t, items[i]),
-                ),
+              : _isGridActiveForCurrent()
+                  ? _buildPinchableMediaGrid(t, items)
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 2, 14, 24),
+                      itemCount: items.length,
+                      itemBuilder: (_, i) => _buildFileCard(t, items[i]),
+                    ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPinchableMediaGrid(AppStrings t, List<MediaLibraryItem> items) {
+    final kind = _activeKind ?? MediaKind.image;
+    final width = MediaQuery.sizeOf(context).width;
+    final cols = _gridColsFor(kind, width);
+    final gap = cols >= 6 ? 3.0 : (cols >= 4 ? 4.0 : 6.0);
+    final padH = cols >= 6 ? 4.0 : 8.0;
+
+    return Stack(
+      children: [
+        Listener(
+          onPointerDown: (e) {
+            _gridPointerPositions[e.pointer] = e.position;
+            if (_gridPointerPositions.length == 2) {
+              final pts = _gridPointerPositions.values.toList();
+              _gridPinchStartDist = (pts[0] - pts[1]).distance;
+              _gridPinchStartCols = _gridColsFor(kind, width);
+              if (!_gridPinching) {
+                setState(() => _gridPinching = true);
+              }
+            }
+          },
+          onPointerMove: (e) {
+            if (!_gridPointerPositions.containsKey(e.pointer)) return;
+            _gridPointerPositions[e.pointer] = e.position;
+            if (_gridPointerPositions.length == 2 &&
+                _gridPinchStartDist > 12.0) {
+              final pts = _gridPointerPositions.values.toList();
+              final curDist = (pts[0] - pts[1]).distance;
+              if (curDist > 12.0) {
+                final ratio = curDist / _gridPinchStartDist;
+                final nextCols =
+                    (_gridPinchStartCols / ratio).round().clamp(1, 8);
+                final currentCols = _gridColsFor(kind, width);
+                if (nextCols != currentCols) {
+                  unawaited(HapticFeedback.selectionClick());
+                  setState(() {
+                    _gridColsByKind[kind] = nextCols;
+                    _showGridColsBadge = true;
+                  });
+                }
+                _flashGridColsBadge();
+              }
+            }
+          },
+          onPointerUp: (e) {
+            _gridPointerPositions.remove(e.pointer);
+            if (_gridPointerPositions.length < 2 && _gridPinching) {
+              setState(() => _gridPinching = false);
+            }
+          },
+          onPointerCancel: (e) {
+            _gridPointerPositions.remove(e.pointer);
+            if (_gridPointerPositions.length < 2 && _gridPinching) {
+              setState(() => _gridPinching = false);
+            }
+          },
+          child: GridView.builder(
+            physics: _gridPinching
+                ? const NeverScrollableScrollPhysics()
+                : const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(padH, 4, padH, 28),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: gap,
+              childAspectRatio: 1.0,
+            ),
+            itemCount: items.length,
+            itemBuilder: (_, i) => _buildMediaGridTile(t, items[i], cols),
+          ),
+        ),
+        if (_showGridColsBadge)
+          Positioned(
+            top: 12,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: const Color(0xFF6EE7B7).withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Text(
+                    t.anyFileGridColsBadge(cols),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMediaGridTile(
+    AppStrings t,
+    MediaLibraryItem item,
+    int cols,
+  ) {
+    final meta = _metaFor(item);
+    final accent = MediaFormatMeta.accent(item.kind);
+    final thumb = _thumbs[item.stableKey];
+    final isSelected = _selectedKeys.contains(item.stableKey);
+    final radius = cols >= 6 ? 4.0 : (cols >= 4 ? 8.0 : 12.0);
+    final duration = item.isVideo ? item.formattedDuration : '';
+
+    if ((item.isVideo || item.isImage) && !_thumbs.containsKey(item.stableKey)) {
+      unawaited(_ensureThumb(item));
+    }
+
+    return Material(
+      color: accent.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onLongPress: () => _toggleSelection(item.stableKey, fromLongPress: true),
+        onTap: () async {
+          if (_selectMode) {
+            _toggleSelection(item.stableKey);
+            return;
+          }
+          await openAnyMediaItem(
+            context,
+            item,
+            meta: meta,
+            queue: _currentItems(),
+          );
+          await _reloadMetaAndFolders();
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (thumb != null && thumb.isNotEmpty)
+              Image.memory(
+                thumb,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              )
+            else
+              Center(
+                child: Icon(
+                  MediaFormatMeta.icon(item.kind),
+                  color: accent.withValues(alpha: 0.72),
+                  size: cols >= 7 ? 18 : (cols >= 5 ? 24 : 32),
+                ),
+              ),
+            if (duration.isNotEmpty && cols <= 7)
+              Positioned(
+                right: cols >= 5 ? 2 : 5,
+                bottom: cols >= 5 ? 2 : 5,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: cols >= 5 ? 3 : 5,
+                    vertical: cols >= 5 ? 1 : 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.68),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    duration,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: cols >= 6 ? 7.5 : (cols >= 4 ? 9.0 : 10.5),
+                      fontWeight: FontWeight.w700,
+                      height: 1.05,
+                    ),
+                  ),
+                ),
+              ),
+            if (isSelected)
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF047857).withValues(alpha: 0.28),
+                  border: Border.all(
+                    color: const Color(0xFF047857),
+                    width: cols >= 6 ? 2.0 : 2.8,
+                  ),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+              ),
+            if (_selectMode)
+              Positioned(
+                top: cols >= 6 ? 2 : 5,
+                right: cols >= 6 ? 2 : 5,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? const Color(0xFF047857)
+                        : Colors.black.withValues(alpha: 0.45),
+                    shape: BoxShape.circle,
+                  ),
+                  padding: const EdgeInsets.all(1.5),
+                  child: Icon(
+                    isSelected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: Colors.white,
+                    size: cols >= 6 ? 13 : 19,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2184,8 +2461,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
     final isSelected = _selectedKeys.contains(item.stableKey);
 
-    if ((item.isVideo || item.isPdf) &&
-        !kIsWeb &&
+    if ((item.isVideo || item.isPdf || item.isImage) &&
         !_thumbs.containsKey(item.stableKey)) {
       unawaited(_ensureThumb(item));
     }

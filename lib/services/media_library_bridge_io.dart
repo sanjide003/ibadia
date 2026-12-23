@@ -396,6 +396,19 @@ Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async {
   }
 }
 
+Future<Uint8List?> getImageThumbnailImpl(MediaLibraryItem item) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>('getImageThumbnail', {
+      'filePath': item.path,
+      'contentUri': item.contentUri,
+      'dateModifiedMs': item.dateModifiedMs,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<Map<String, dynamic>> searchPdfTextImpl({
   String? docId,
   String? filePath,

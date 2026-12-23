@@ -44,12 +44,12 @@ class MediaFormatMeta {
   static const List<MediaKind> allKinds = [
     MediaKind.pdf,
     MediaKind.video,
-    MediaKind.audio,
     MediaKind.image,
     MediaKind.excel,
     MediaKind.word,
     MediaKind.ppt,
     MediaKind.whiteboard,
+    MediaKind.audio,
   ];
 
   static const Set<String> pdfExts = {'pdf'};

@@ -535,6 +535,25 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "getImageThumbnail" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val modMs = call.argument<Number>("dateModifiedMs")?.toLong() ?: 0L
+                    mediaExecutor.execute {
+                        try {
+                            val bytes = MediaLibraryHelper.getImageThumbnail(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                modMs
+                            )
+                            mainHandler.post { result.success(bytes) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
                 "searchPdfText" -> {
                     val docId = call.argument<String>("docId")
                     val filePath = call.argument<String>("filePath")
@@ -2614,6 +2633,130 @@ internal object MediaLibraryHelper {
         } finally {
             try { renderer?.close() } catch (_: Exception) {}
             try { pfd?.close() } catch (_: Exception) {}
+        }
+    }
+
+    // ----- Disk-Cached EXIF-Aware Image Thumbnail -----
+
+    fun getImageThumbnail(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        dateModifiedMs: Long = 0L
+    ): ByteArray? {
+        val key = filePath?.ifBlank { null } ?: contentUri ?: return null
+        val cacheFile = try {
+            thumbCacheFile(context, "img", key, dateModifiedMs)
+        } catch (_: Exception) {
+            null
+        }
+        if (cacheFile != null && cacheFile.exists() && cacheFile.length() > 0) {
+            return try {
+                cacheFile.readBytes()
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val maxSide = 360
+        var decoded: Bitmap? = null
+        var rotated: Bitmap? = null
+        var scaled: Bitmap? = null
+        return try {
+            // 1. Read bounds first to avoid allocating huge full-res bitmaps
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            if (!filePath.isNullOrBlank() && File(filePath).exists()) {
+                BitmapFactory.decodeFile(filePath, bounds)
+            } else if (!contentUri.isNullOrBlank()) {
+                context.contentResolver.openInputStream(Uri.parse(contentUri))?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+            } else {
+                return null
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sample = 1
+            while ((bounds.outWidth / sample) > maxSide * 2 &&
+                (bounds.outHeight / sample) > maxSide * 2
+            ) {
+                sample *= 2
+            }
+
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            decoded = if (!filePath.isNullOrBlank() && File(filePath).exists()) {
+                BitmapFactory.decodeFile(filePath, opts)
+            } else if (!contentUri.isNullOrBlank()) {
+                context.contentResolver.openInputStream(Uri.parse(contentUri))?.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                }
+            } else {
+                null
+            } ?: return null
+
+            // 2. Apply EXIF rotation when present
+            val orientation = try {
+                if (!filePath.isNullOrBlank() && File(filePath).exists()) {
+                    ExifInterface(filePath).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } else if (!contentUri.isNullOrBlank()) {
+                    context.contentResolver.openInputStream(Uri.parse(contentUri))?.use {
+                        ExifInterface(it).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                } else {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+            val angle = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            rotated = if (angle != 0f) {
+                val m = Matrix().apply { postRotate(angle) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+            } else {
+                decoded
+            }
+
+            // 3. Downscale cleanly to ~maxSide longest edge
+            val largest = maxOf(rotated.width, rotated.height)
+            scaled = if (largest > maxSide) {
+                val ratio = maxSide.toFloat() / largest.toFloat()
+                val tw = (rotated.width * ratio).toInt().coerceAtLeast(1)
+                val th = (rotated.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(rotated, tw, th, true)
+            } else {
+                rotated
+            }
+
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            val bytes = out.toByteArray()
+            if (cacheFile != null && bytes.isNotEmpty()) {
+                try {
+                    cacheFile.writeBytes(bytes)
+                } catch (_: Exception) {}
+            }
+            bytes
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                if (scaled != null && scaled !== rotated && scaled !== decoded) scaled?.recycle()
+                if (rotated != null && rotated !== decoded) rotated?.recycle()
+                decoded?.recycle()
+            } catch (_: Exception) {}
         }
     }
 

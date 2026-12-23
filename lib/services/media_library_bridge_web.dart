@@ -279,6 +279,13 @@ Future<List<MediaLibraryItem>> scanMediaSinceImpl(int sinceEpochMs) async =>
 
 Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async => null;
 
+Future<Uint8List?> getImageThumbnailImpl(MediaLibraryItem item) async {
+  if (item.webBytes != null && item.webBytes!.isNotEmpty) {
+    return Uint8List.fromList(item.webBytes!);
+  }
+  return null;
+}
+
 Future<Map<String, dynamic>> searchPdfTextImpl({
   String? docId,
   String? filePath,

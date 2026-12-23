@@ -183,6 +183,9 @@ class MediaLibraryBridge {
   Future<Uint8List?> getPdfThumbnail(MediaLibraryItem item) =>
       impl.getPdfThumbnailImpl(item);
 
+  Future<Uint8List?> getImageThumbnail(MediaLibraryItem item) =>
+      impl.getImageThumbnailImpl(item);
+
   Future<Map<String, dynamic>> searchPdfText({
     String? docId,
     String? filePath,

@@ -2804,5 +2804,25 @@ class AppStrings {
         'ഫിൽട്ടർ എല്ലാ പേജുകളിലും നൽകി.',
         'تم تطبيق الفلتر على جميع الصفحات.',
       );
+  String get anyFileGridViewTooltip => _p(
+        'Grid view',
+        'ഗ്രിഡ് വ്യൂ',
+        'عرض الشبكة',
+      );
+  String get anyFileListViewTooltip => _p(
+        'List view',
+        'ലിസ്റ്റ് വ്യൂ',
+        'عرض القائمة',
+      );
+  String anyFileGridColsBadge(int cols) => _p(
+        '$cols cols',
+        '$cols നിരകൾ',
+        '$cols أعمدة',
+      );
+  String get pdfZoomResetTooltip => _p(
+        'Tap to reset zoom',
+        'സൂം 100% ആക്കാൻ ടാപ്പ് ചെയ്യുക',
+        'اضغط لإعادة الضبط إلى 100%',
+      );
 }
 
