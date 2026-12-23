@@ -17,7 +17,7 @@ import '../providers/quran_providers.dart';
 import '../services/document_scanner_bridge.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
-import '../widgets/media_library_dialogs.dart';
+import '../widgets/web_pwa_widgets.dart';
 
 enum ScannerEntryMode { camera, gallery }
 
@@ -887,7 +887,7 @@ class _DocumentScannerScreenState extends ConsumerState<DocumentScannerScreen>
             pad = 12;
             break;
           case ScanPageSizePreset.fitImage:
-            final maxPt = 842.0;
+            const maxPt = 842.0;
             final scale = maxPt / math.max(w, h);
             format = PdfPageFormat(w * scale, h * scale, marginAll: 0);
             pad = 0;
@@ -974,6 +974,7 @@ class _DocumentScannerScreenState extends ConsumerState<DocumentScannerScreen>
         kind: MediaKind.pdf,
         isInIbadiaDownloads: true,
       );
+      if (!mounted) return;
       showTopForegroundNotice(
         context,
         message: t.scannerSavedNotice,
