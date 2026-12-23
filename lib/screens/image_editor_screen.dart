@@ -11,6 +11,7 @@ import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/image_filter_utils.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/whiteboard_image_editor.dart';
 
 enum _EditorTab { none, crop, filters, adjust, text, draw }
 
