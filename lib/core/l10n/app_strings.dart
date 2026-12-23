@@ -2365,4 +2365,27 @@ class AppStrings {
       );
   String get anyFileAllFoldersChip => _p('All', 'എല്ലാം', 'الكل');
   String get anyFileTrashOriginalLocation => _p('Original:', 'പഴയ സ്ഥലം:', 'الموقع الأصلي:');
+
+  // PDF Share (PDF / High-Quality PNG) & Interactive Mask / Reveal Tool
+  String get pdfShareTitle => _p('Share PDF', 'PDF ഷെയർ ചെയ്യുക', 'مشاركة PDF');
+  String get pdfShareAsPdf => _p('Share as PDF', 'PDF ആയി ഷെയർ ചെയ്യുക', 'مشاركة كملف PDF');
+  String get pdfShareAsPng => _p('Share as PNG (High Quality)', 'PNG (ഹൈ ക്വാളിറ്റി) ആയി ഷെയർ ചെയ്യുക', 'مشاركة كصور PNG عالية الجودة');
+  String get pdfShareCurrentPagePng => _p('Current page as PNG', 'ഈ പേജ് മാത്രം PNG ആയി', 'الصفحة الحالية كصورة PNG');
+  String get pdfShareAllPagesPng => _p('All pages as PNG', 'എല്ലാ പേജുകളും PNG ആയി', 'جميع الصفحات كصور PNG');
+  String get pdfShareFirstPagePng => _p('First page as PNG', 'ആദ്യ പേജ് PNG ആയി', 'الصفحة الأولى كصورة PNG');
+  String get pdfShareConverting => _p('Converting to high-quality PNG…', 'ഹൈ ക്വാളിറ്റി PNG ആക്കി മാറ്റുന്നു…', 'جارٍ التحويل إلى PNG عالي الجودة…');
+  String get pdfShareFailed => _p('Could not export PNG images.', 'PNG ഇമേജുകൾ ഉണ്ടാക്കാനായില്ല.', 'تعذر تصدير صور PNG.');
+
+  String get pdfMaskLabel => _p('Mask', 'മാസ്ക്', 'إخفاء');
+  String get pdfMaskRect => _p('Rectangle', 'ചതുരം', 'مستطيل');
+  String get pdfMaskBrush => _p('Brush', 'ബ്രഷ്', 'فرشاة');
+  String get pdfMaskSolid => _p('Solid', 'കട്ടിയായത്', 'معتم');
+  String get pdfMaskBlur => _p('Veil', 'മങ്ങൽ', 'تمويه');
+  String get pdfMaskShowAll => _p('Show All', 'എല്ലാം കാണിക്കുക', 'إظهار الكل');
+  String get pdfMaskHideAll => _p('Hide All', 'എല്ലാം മറയ്ക്കുക', 'إخفاء الكل');
+  String get pdfMaskClearPage => _p('Clear Masks', 'മാസ്കുകൾ നീക്കുക', 'مسح الإخفاء');
+  String get pdfMaskRevealOne => _p('Reveal masked area', 'മാസ്ക് കാണിക്കുക', 'إظهار المنطقة المخفية');
+  String get pdfMaskHideOne => _p('Hide area again', 'വീണ്ടും മറയ്ക്കുക', 'إعادة الإخفاء');
+  String get pdfMaskErase => _p('Erase Mask', 'മാസ്ക് മായ്ക്കുക', 'مسح جزء');
+  String get pdfMaskDone => _p('Done', 'കഴിഞ്ഞു', 'تم');
 }

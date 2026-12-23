@@ -510,6 +510,30 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "renderPdfPagesToPngFiles" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val rawIndices = call.argument<List<Any>>("pageIndices")
+                    val pageIndices = rawIndices?.mapNotNull { (it as? Number)?.toInt() }
+                    val widthPx = call.argument<Number>("widthPx")?.toInt() ?: 2200
+                    val baseName = call.argument<String>("baseName") ?: "page"
+                    mediaExecutor.execute {
+                        try {
+                            val paths = MediaLibraryHelper.renderPdfPagesToPngFiles(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                pageIndices,
+                                widthPx,
+                                baseName
+                            )
+                            mainHandler.post { result.success(paths) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(emptyList<String>()) }
+                        }
+                    }
+                }
+
                 "renameDeviceFile" -> {
                     val filePath = call.argument<String>("filePath")
                     val contentUri = call.argument<String>("contentUri")
@@ -2277,7 +2301,648 @@ internal object MediaLibraryHelper {
         return out.values.toList()
     }
 
-    // ----- Lightweight Offline PDF Text Search (FlateDecode + BT/ET + Tj/TJ) -----
+    // ----- High-Quality PDF -> PNG Export for Sharing -----
+
+    private fun openPdfPfd(
+        context: Context,
+        filePath: String?,
+        contentUri: String?
+    ): ParcelFileDescriptor? {
+        return try {
+            when {
+                !filePath.isNullOrBlank() && File(filePath).exists() ->
+                    ParcelFileDescriptor.open(File(filePath), ParcelFileDescriptor.MODE_READ_ONLY)
+                !contentUri.isNullOrBlank() ->
+                    context.contentResolver.openFileDescriptor(Uri.parse(contentUri), "r")
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun renderPdfPagesToPngFiles(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        pageIndices: List<Int>?,
+        widthPx: Int,
+        baseName: String
+    ): List<String> {
+        val pfd: ParcelFileDescriptor = openPdfPfd(context, filePath, contentUri)
+            ?: return emptyList()
+        val safeBase = baseName
+            .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
+            .trim('_')
+            .ifBlank { "page" }
+        val shareDir = File(context.cacheDir, "ibadia_share_png")
+        if (!shareDir.exists()) shareDir.mkdirs()
+        // Keep cache tidy: drop older shared PNGs older than 2 hours.
+        try {
+            val cutoff = System.currentTimeMillis() - 2L * 60L * 60L * 1000L
+            shareDir.listFiles()?.forEach { f ->
+                if (f.lastModified() < cutoff) f.delete()
+            }
+        } catch (_: Exception) {}
+
+        val outPaths = ArrayList<String>()
+        var renderer: PdfRenderer? = null
+        try {
+            renderer = PdfRenderer(pfd)
+            val total = renderer.pageCount
+            val indices = if (pageIndices.isNullOrEmpty()) {
+                (0 until total.coerceAtMost(50)).toList()
+            } else {
+                pageIndices.filter { it in 0 until total }.distinct().take(50)
+            }
+            val stamp = System.currentTimeMillis() % 100000
+            for (idx in indices) {
+                var page: PdfRenderer.Page? = null
+                try {
+                    page = renderer.openPage(idx)
+                    val srcW = page.width.coerceAtLeast(1)
+                    val srcH = page.height.coerceAtLeast(1)
+                    val clampedReq = widthPx.coerceIn(1080, 3000)
+                    val targetW = clampedReq
+                    val targetH = ((srcH.toLong() * targetW.toLong()) / srcW.toLong())
+                        .toInt()
+                        .coerceIn(1, 4200)
+                    val finalW = if (targetH == 4200) {
+                        ((srcW.toLong() * targetH.toLong()) / srcH.toLong()).toInt().coerceIn(1, 3000)
+                    } else {
+                        targetW
+                    }
+                    val bitmap = Bitmap.createBitmap(finalW, targetH, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bitmap)
+                    canvas.drawColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val outFile = File(shareDir, "${safeBase}_p${idx + 1}_$stamp.png")
+                    FileOutputStream(outFile).use { fos ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    }
+                    bitmap.recycle()
+                    if (outFile.exists() && outFile.length() > 0) {
+                        outPaths.add(outFile.absolutePath)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { page?.close() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { renderer?.close() } catch (_: Exception) {}
+            try { pfd.close() } catch (_: Exception) {}
+        }
+        return outPaths
+    }
+
+    // ----- Accurate Offline PDF Text Search (Object Table + ObjStm + ToUnicode CMap + Hex/Literal + Kerning) -----
+
+    private data class PdfObjSlice(
+        val dict: String,
+        val rawStream: ByteArray?,
+        val body: String
+    )
+
+    private fun inflatePdfBytes(data: ByteArray): ByteArray? {
+        if (data.isEmpty()) return null
+        return try {
+            val out = ByteArrayOutputStream()
+            InflaterInputStream(ByteArrayInputStream(data)).use { inf ->
+                val buf = ByteArray(4096)
+                var n: Int
+                var total = 0
+                while (inf.read(buf).also { n = it } != -1 && total < 4_000_000) {
+                    out.write(buf, 0, n)
+                    total += n
+                }
+            }
+            out.toByteArray()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun applyPngPredictor(raw: ByteArray, columns: Int): ByteArray {
+        if (columns <= 0 || raw.isEmpty()) return raw
+        val rowLen = columns + 1
+        if (raw.size < rowLen) return raw
+        val rows = raw.size / rowLen
+        val out = ByteArray(rows * columns)
+        val prev = ByteArray(columns)
+        for (r in 0 until rows) {
+            val filter = raw[r * rowLen].toInt() and 0xFF
+            val srcOff = r * rowLen + 1
+            val dstOff = r * columns
+            for (c in 0 until columns) {
+                val x = raw[srcOff + c].toInt() and 0xFF
+                val a = if (c > 0) out[dstOff + c - 1].toInt() and 0xFF else 0
+                val b = prev[c].toInt() and 0xFF
+                val v = when (filter) {
+                    1 -> (x + a) and 0xFF
+                    2 -> (x + b) and 0xFF
+                    3 -> (x + ((a + b) / 2)) and 0xFF
+                    4 -> {
+                        val p = a + b - (if (c > 0) prev[c - 1].toInt() and 0xFF else 0)
+                        val pa = kotlin.math.abs(p - a)
+                        val pb = kotlin.math.abs(p - b)
+                        val pc = kotlin.math.abs(p - (if (c > 0) prev[c - 1].toInt() and 0xFF else 0))
+                        val pr = when {
+                            pa <= pb && pa <= pc -> a
+                            pb <= pc -> b
+                            else -> if (c > 0) prev[c - 1].toInt() and 0xFF else 0
+                        }
+                        (x + pr) and 0xFF
+                    }
+                    else -> x
+                }
+                out[dstOff + c] = v.toByte()
+            }
+            System.arraycopy(out, dstOff, prev, 0, columns)
+        }
+        return out
+    }
+
+    private fun decodeStreamBytes(slice: PdfObjSlice): ByteArray? {
+        val raw = slice.rawStream ?: return null
+        val dict = slice.dict
+        val isFlate = Regex("/FlateDecode\\b|/Fl\\b").containsMatchIn(dict)
+        var data: ByteArray = if (isFlate) {
+            inflatePdfBytes(raw) ?: raw
+        } else {
+            raw
+        }
+        if (dict.contains("/Predictor")) {
+            val predM = Regex("/Predictor\\s+(\\d+)").find(dict)
+            val colsM = Regex("/Columns\\s+(\\d+)").find(dict)
+            val pred = predM?.groupValues?.get(1)?.toIntOrNull() ?: 1
+            val cols = colsM?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            if (pred >= 10 && cols > 0) {
+                data = applyPngPredictor(data, cols)
+            }
+        }
+        return data
+    }
+
+    private fun parsePdfObjects(raw: ByteArray): Map<Int, PdfObjSlice> {
+        val latin = String(raw, Charsets.ISO_8859_1)
+        val objs = HashMap<Int, PdfObjSlice>(256)
+        val objHeader = Regex("(?m)(?:^|[\\r\\n])(\\d+)\\s+\\d+\\s+obj\\b")
+        val matches = objHeader.findAll(latin).toList()
+        for (idx in matches.indices) {
+            val m = matches[idx]
+            val num = m.groupValues[1].toIntOrNull() ?: continue
+            val contentStart = m.range.last + 1
+            val nextStart = if (idx + 1 < matches.size) matches[idx + 1].range.first else latin.length
+            val endObjIdx = latin.indexOf("endobj", contentStart)
+            val contentEnd = if (endObjIdx in contentStart..nextStart) endObjIdx else nextStart
+            val streamMarker = Regex("\\bstream[ \\t]*\\r?\\n").find(latin, contentStart)
+            if (streamMarker != null && streamMarker.range.first < contentEnd) {
+                val dataStart = streamMarker.range.last + 1
+                val endStreamIdx = latin.indexOf("endstream", dataStart)
+                if (endStreamIdx in dataStart..contentEnd) {
+                    var dataEnd = endStreamIdx
+                    while (dataEnd > dataStart && (latin[dataEnd - 1] == '\n' || latin[dataEnd - 1] == '\r')) {
+                        dataEnd--
+                    }
+                    val dict = latin.substring(contentStart, streamMarker.range.first)
+                    val streamBytes = raw.copyOfRange(dataStart, dataEnd.coerceAtLeast(dataStart))
+                    objs[num] = PdfObjSlice(dict = dict, rawStream = streamBytes, body = dict)
+                    continue
+                }
+            }
+            val body = latin.substring(contentStart, contentEnd)
+            objs[num] = PdfObjSlice(dict = body, rawStream = null, body = body)
+        }
+
+        // Expand PDF 1.5+ compressed object streams (/Type /ObjStm)
+        val objStmEntries = objs.values.filter { it.dict.contains("/ObjStm") && it.rawStream != null }
+        for (stm in objStmEntries) {
+            try {
+                val firstM = Regex("/First\\s+(\\d+)").find(stm.dict) ?: continue
+                val nM = Regex("/N\\s+(\\d+)").find(stm.dict) ?: continue
+                val firstOff = firstM.groupValues[1].toIntOrNull() ?: continue
+                val count = nM.groupValues[1].toIntOrNull() ?: continue
+                val decoded = decodeStreamBytes(stm) ?: continue
+                if (firstOff <= 0 || firstOff > decoded.size) continue
+                val header = String(decoded, 0, firstOff, Charsets.ISO_8859_1)
+                val nums = header.trim().split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
+                val pairs = ArrayList<Pair<Int, Int>>()
+                var p = 0
+                while (p + 1 < nums.size && pairs.size < count) {
+                    pairs.add(Pair(nums[p], nums[p + 1]))
+                    p += 2
+                }
+                for (i in pairs.indices) {
+                    val objNum = pairs[i].first
+                    if (objs.containsKey(objNum)) continue
+                    val start = firstOff + pairs[i].second
+                    val end = if (i + 1 < pairs.size) firstOff + pairs[i + 1].second else decoded.size
+                    if (start in 0..end && end <= decoded.size) {
+                        val b = String(decoded, start, end - start, Charsets.ISO_8859_1)
+                        objs[objNum] = PdfObjSlice(dict = b, rawStream = null, body = b)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        return objs
+    }
+
+    private fun extractRefList(dict: String, key: String): List<Int> {
+        val arrMatch = Regex("/$key\\s*\\[([^\\]]*)\\]").find(dict)
+        if (arrMatch != null) {
+            return Regex("(\\d+)\\s+\\d+\\s+R").findAll(arrMatch.groupValues[1])
+                .mapNotNull { it.groupValues[1].toIntOrNull() }
+                .toList()
+        }
+        val singleMatch = Regex("/$key\\s+(\\d+)\\s+\\d+\\s+R").find(dict)
+        if (singleMatch != null) {
+            val n = singleMatch.groupValues[1].toIntOrNull()
+            if (n != null) return listOf(n)
+        }
+        return emptyList()
+    }
+
+    private fun findOrderedPageObjs(objs: Map<Int, PdfObjSlice>): List<PdfObjSlice> {
+        val visited = HashSet<Int>()
+        val ordered = ArrayList<PdfObjSlice>()
+
+        fun walkPages(objId: Int) {
+            if (!visited.add(objId) || ordered.size >= 1500) return
+            val obj = objs[objId] ?: return
+            val d = obj.body
+            if (Regex("/Type\\s*/Pages\\b").containsMatchIn(d) || d.contains("/Kids")) {
+                val kids = extractRefList(d, "Kids")
+                for (kid in kids) walkPages(kid)
+            } else if (Regex("/Type\\s*/Page\\b").containsMatchIn(d) || d.contains("/Contents")) {
+                ordered.add(obj)
+            }
+        }
+
+        val catalog = objs.values.firstOrNull { Regex("/Type\\s*/Catalog\\b").containsMatchIn(it.body) }
+        if (catalog != null) {
+            val pagesRef = Regex("/Pages\\s+(\\d+)\\s+\\d+\\s+R").find(catalog.body)?.groupValues?.get(1)?.toIntOrNull()
+            if (pagesRef != null) walkPages(pagesRef)
+        }
+        if (ordered.isEmpty()) {
+            for ((_, v) in objs.entries.sortedBy { it.key }) {
+                if (Regex("/Type\\s*/Page\\b").containsMatchIn(v.body) &&
+                    !Regex("/Type\\s*/Pages\\b").containsMatchIn(v.body)
+                ) {
+                    ordered.add(v)
+                    if (ordered.size >= 1500) break
+                }
+            }
+        }
+        return ordered
+    }
+
+    private fun decodeHexToString(hexRaw: String): String {
+        val hex = hexRaw.replace(Regex("\\s+"), "")
+        if (hex.isEmpty()) return ""
+        val padded = if (hex.length % 2 == 1) "${hex}0" else hex
+        val bytes = ByteArray(padded.length / 2)
+        for (i in bytes.indices) {
+            bytes[i] = (padded.substring(i * 2, i * 2 + 2).toIntOrNull(16) ?: 0).toByte()
+        }
+        // UTF-16BE when even length and BOM or typical 2-byte BMP codes
+        return if (bytes.size >= 2 && bytes.size % 2 == 0) {
+            String(bytes, Charsets.UTF_16BE)
+        } else {
+            String(bytes, Charsets.ISO_8859_1)
+        }
+    }
+
+    private fun parseToUnicodeCMap(cmapText: String): Pair<Int, Map<Int, String>> {
+        val map = HashMap<Int, String>(128)
+        var codeLen = 2
+        val spaceMatch = Regex("begincodespacerange([\\s\\S]*?)endcodespacerange").find(cmapText)
+        if (spaceMatch != null) {
+            val firstHex = Regex("<([0-9A-Fa-f]+)>").find(spaceMatch.groupValues[1])?.groupValues?.get(1)
+            if (firstHex != null) codeLen = (firstHex.length / 2).coerceIn(1, 4)
+        }
+
+        // beginbfchar ... endbfchar
+        val bfCharRegex = Regex("beginbfchar([\\s\\S]*?)endbfchar")
+        for (blk in bfCharRegex.findAll(cmapText)) {
+            val pairRegex = Regex("<([0-9A-Fa-f\\s]+)>\\s*<([0-9A-Fa-f\\s]+)>")
+            for (pm in pairRegex.findAll(blk.groupValues[1])) {
+                val srcHex = pm.groupValues[1].replace(Regex("\\s+"), "")
+                val dstHex = pm.groupValues[2]
+                val code = srcHex.toIntOrNull(16) ?: continue
+                map[code] = decodeHexToString(dstHex)
+                if (srcHex.length == 2) codeLen = 1
+            }
+        }
+
+        // beginbfrange ... endbfrange
+        val bfRangeRegex = Regex("beginbfrange([\\s\\S]*?)endbfrange")
+        for (blk in bfRangeRegex.findAll(cmapText)) {
+            val content = blk.groupValues[1]
+            // Form 1: <start> <end> <dstStart>
+            val simpleRange = Regex("<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>")
+            for (rm in simpleRange.findAll(content)) {
+                val startHex = rm.groupValues[1]
+                val endHex = rm.groupValues[2]
+                val dstHex = rm.groupValues[3]
+                val s = startHex.toIntOrNull(16) ?: continue
+                val e = endHex.toIntOrNull(16) ?: continue
+                val dstStart = dstHex.toIntOrNull(16) ?: continue
+                if (startHex.length == 2) codeLen = 1
+                if (e >= s && e - s <= 4096) {
+                    for (offset in 0..(e - s)) {
+                        val cp = dstStart + offset
+                        if (cp in 0..0x10FFFF) {
+                            map[s + offset] = String(Character.toChars(cp))
+                        }
+                    }
+                }
+            }
+            // Form 2: <start> <end> [ <d1> <d2> ... ]
+            val arrayRange = Regex("<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*\\[([^\\]]*)\\]")
+            for (rm in arrayRange.findAll(content)) {
+                val s = rm.groupValues[1].toIntOrNull(16) ?: continue
+                val e = rm.groupValues[2].toIntOrNull(16) ?: continue
+                val items = Regex("<([0-9A-Fa-f\\s]+)>").findAll(rm.groupValues[3]).toList()
+                for (i in items.indices) {
+                    if (s + i > e) break
+                    map[s + i] = decodeHexToString(items[i].groupValues[1])
+                }
+            }
+        }
+        return Pair(codeLen, map)
+    }
+
+    private fun normalizePdfSearchText(s: String): String {
+        return s
+            .replace("\uFB00", "ff")
+            .replace("\uFB01", "fi")
+            .replace("\uFB02", "fl")
+            .replace("\uFB03", "ffi")
+            .replace("\uFB04", "ffl")
+            .replace("\u00A0", " ")
+            .replace("\u200B", "")
+            .replace("\u200C", "")
+            .replace("\u200D", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun resolveFontsForDict(
+        dict: String,
+        objs: Map<Int, PdfObjSlice>,
+        cmapCache: MutableMap<Int, Pair<Int, Map<Int, String>>>
+    ): Map<String, Pair<Int, Map<Int, String>>> {
+        val fontMap = HashMap<String, Pair<Int, Map<Int, String>>>()
+        var fontDictStr: String? = null
+        val inlineFont = Regex("/Font\\s*<<([\\s\\S]*?)>>").find(dict)
+        if (inlineFont != null) {
+            fontDictStr = inlineFont.groupValues[1]
+        } else {
+            val fontRef = Regex("/Font\\s+(\\d+)\\s+\\d+\\s+R").find(dict)?.groupValues?.get(1)?.toIntOrNull()
+            if (fontRef != null) {
+                fontDictStr = objs[fontRef]?.body
+            }
+        }
+        if (fontDictStr == null) {
+            val resRef = Regex("/Resources\\s+(\\d+)\\s+\\d+\\s+R").find(dict)?.groupValues?.get(1)?.toIntOrNull()
+            if (resRef != null) {
+                val resBody = objs[resRef]?.body ?: ""
+                val innerFont = Regex("/Font\\s*<<([\\s\\S]*?)>>").find(resBody)
+                if (innerFont != null) {
+                    fontDictStr = innerFont.groupValues[1]
+                } else {
+                    val fRef2 = Regex("/Font\\s+(\\d+)\\s+\\d+\\s+R").find(resBody)?.groupValues?.get(1)?.toIntOrNull()
+                    if (fRef2 != null) fontDictStr = objs[fRef2]?.body
+                }
+            }
+        }
+        if (fontDictStr == null) return fontMap
+
+        val entryRegex = Regex("/([^\\s/<>\\[\\]()]+)\\s+(\\d+)\\s+\\d+\\s+R")
+        for (m in entryRegex.findAll(fontDictStr)) {
+            val fontName = m.groupValues[1]
+            val fObjId = m.groupValues[2].toIntOrNull() ?: continue
+            val fObj = objs[fObjId] ?: continue
+            val tuRef = Regex("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R").find(fObj.body)?.groupValues?.get(1)?.toIntOrNull()
+                ?: continue
+            val cached = cmapCache[tuRef]
+            if (cached != null) {
+                fontMap[fontName] = cached
+            } else {
+                val tuObj = objs[tuRef] ?: continue
+                val tuBytes = decodeStreamBytes(tuObj) ?: continue
+                val parsed = parseToUnicodeCMap(String(tuBytes, Charsets.ISO_8859_1))
+                if (parsed.second.isNotEmpty()) {
+                    cmapCache[tuRef] = parsed
+                    fontMap[fontName] = parsed
+                }
+            }
+        }
+        return fontMap
+    }
+
+    private fun decodePdfTokenHex(
+        hexRaw: String,
+        activeFont: Pair<Int, Map<Int, String>>?
+    ): String {
+        val hex = hexRaw.replace(Regex("\\s+"), "")
+        if (hex.isEmpty()) return ""
+        val padded = if (hex.length % 2 == 1) "${hex}0" else hex
+        if (activeFont != null && activeFont.second.isNotEmpty()) {
+            val codeLen = activeFont.first.coerceIn(1, 2)
+            val step = codeLen * 2
+            val map = activeFont.second
+            val sb = StringBuilder()
+            var i = 0
+            while (i + step <= padded.length) {
+                val code = padded.substring(i, i + step).toIntOrNull(16)
+                val mapped = if (code != null) map[code] else null
+                if (mapped != null) {
+                    sb.append(mapped)
+                } else if (code != null && code in 32..126) {
+                    sb.append(code.toChar())
+                }
+                i += step
+            }
+            if (sb.isNotEmpty()) return sb.toString()
+        }
+        // Fallback: interpret ASCII or UTF-16BE
+        val bytes = ByteArray(padded.length / 2)
+        for (i in bytes.indices) {
+            bytes[i] = (padded.substring(i * 2, i * 2 + 2).toIntOrNull(16) ?: 32).toByte()
+        }
+        val sb = StringBuilder()
+        var idx = 0
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        }
+        while (idx < bytes.size) {
+            val b = bytes[idx].toInt() and 0xFF
+            if (b == 0 && idx + 1 < bytes.size) {
+                val low = bytes[idx + 1].toInt() and 0xFF
+                if (low in 32..126 || low >= 160) sb.append(low.toChar())
+                idx += 2
+            } else {
+                if (b in 32..126 || b >= 160) sb.append(b.toChar())
+                idx++
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun readPdfLiteral(block: String, startPos: Int): Pair<String, Int> {
+        val sb = StringBuilder()
+        var j = startPos + 1
+        var depth = 1
+        while (j < block.length && depth > 0) {
+            val c = block[j]
+            if (c == '\\' && j + 1 < block.length) {
+                val next = block[j + 1]
+                when (next) {
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r')
+                    't' -> sb.append('\t')
+                    'b', 'f' -> {}
+                    '\n', '\r' -> {}
+                    '(', ')', '\\' -> sb.append(next)
+                    in '0'..'7' -> {
+                        var oct = ""
+                        var k = 1
+                        while (k <= 3 && j + k < block.length && block[j + k] in '0'..'7') {
+                            oct += block[j + k]
+                            k++
+                        }
+                        val code = oct.toIntOrNull(8) ?: 32
+                        if (code in 32..126 || code >= 160) sb.append(code.toChar())
+                        j += k - 1
+                    }
+                    else -> sb.append(next)
+                }
+                j += 2
+                continue
+            } else if (c == '(') {
+                depth++
+            } else if (c == ')') {
+                depth--
+                if (depth == 0) {
+                    j++
+                    break
+                }
+            }
+            if (c.code in 32..126 || c.code >= 160) {
+                sb.append(c)
+            } else if (c == '\n' || c == '\r' || c == '\t') {
+                sb.append(' ')
+            }
+            j++
+        }
+        return Pair(sb.toString(), j)
+    }
+
+    private fun extractTextFromPdfStream(
+        stream: String,
+        fonts: Map<String, Pair<Int, Map<Int, String>>> = emptyMap()
+    ): String {
+        val sb = StringBuilder()
+        var activeFont: Pair<Int, Map<Int, String>>? = null
+        val btRegex = Regex("\\bBT\\b")
+        val etRegex = Regex("\\bET\\b")
+        val tfRegex = Regex("/([^\\s/<>\\[\\]()]+)\\s+[\\d.+-]+\\s+Tf\\b")
+        var i = 0
+        val len = stream.length
+        while (i < len) {
+            val bt = btRegex.find(stream, i) ?: break
+            val et = etRegex.find(stream, bt.range.last + 1) ?: break
+            val block = stream.substring(bt.range.last + 1, et.range.first)
+            var j = 0
+            while (j < block.length) {
+                val ch = block[j]
+                if (ch.isWhitespace()) {
+                    j++
+                    continue
+                }
+                // Font selection: /F1 12 Tf
+                if (ch == '/') {
+                    val m = tfRegex.matchAt(block, j)
+                    if (m != null) {
+                        val fName = m.groupValues[1]
+                        activeFont = fonts[fName]
+                        j = m.range.last + 1
+                        continue
+                    }
+                    j++
+                    continue
+                }
+                // Literal string (...) — keep adjacent kerning tight; check trailing operator
+                if (ch == '(') {
+                    val (lit, nextJ) = readPdfLiteral(block, j)
+                    sb.append(lit)
+                    j = nextJ
+                    continue
+                }
+                // Hex string <...>
+                if (ch == '<' && (j + 1 >= block.length || block[j + 1] != '<')) {
+                    val endH = block.indexOf('>', j + 1)
+                    if (endH > j) {
+                        val hex = block.substring(j + 1, endH)
+                        sb.append(decodePdfTokenHex(hex, activeFont))
+                        j = endH + 1
+                        continue
+                    }
+                }
+                // TJ array: [(He) -15 (llo) -240 (World)] TJ
+                if (ch == '[') {
+                    j++
+                    while (j < block.length && block[j] != ']') {
+                        val tc = block[j]
+                        if (tc == '(') {
+                            val (lit, nextJ) = readPdfLiteral(block, j)
+                            sb.append(lit)
+                            j = nextJ
+                        } else if (tc == '<' && (j + 1 >= block.length || block[j + 1] != '<')) {
+                            val endH = block.indexOf('>', j + 1)
+                            if (endH > j) {
+                                sb.append(decodePdfTokenHex(block.substring(j + 1, endH), activeFont))
+                                j = endH + 1
+                            } else {
+                                j++
+                            }
+                        } else if (tc == '-' || tc.isDigit() || tc == '.') {
+                            var k = j + 1
+                            while (k < block.length && (block[k].isDigit() || block[k] == '.')) k++
+                            val kern = block.substring(j, k).toDoubleOrNull() ?: 0.0
+                            if (kern < -120.0 && sb.isNotEmpty() && sb[sb.length - 1] != ' ') {
+                                sb.append(' ')
+                            }
+                            j = k
+                        } else {
+                            j++
+                        }
+                    }
+                    j++ // skip ']'
+                    if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
+                    continue
+                }
+                // Text positioning / newline operators
+                if (ch == 'T' && j + 1 < block.length && (block[j + 1] == 'd' || block[j + 1] == 'D' || block[j + 1] == '*' || block[j + 1] == 'm')) {
+                    if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
+                    j += 2
+                    continue
+                }
+                if (ch == '\'' || ch == '"') {
+                    if (sb.isNotEmpty() && sb[sb.length - 1] != ' ') sb.append(' ')
+                    j++
+                    continue
+                }
+                j++
+            }
+            sb.append(' ')
+            i = et.range.last + 1
+        }
+        return sb.toString()
+    }
 
     fun searchPdfText(
         context: Context,
@@ -2285,75 +2950,112 @@ internal object MediaLibraryHelper {
         contentUri: String?,
         query: String
     ): Map<String, Any> {
-        val needle = query.trim().lowercase(Locale.ROOT)
+        val needle = normalizePdfSearchText(query).lowercase(Locale.ROOT)
         if (needle.isEmpty()) {
             return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
         }
-        val raw = readFileBytes(context, filePath, contentUri, 40 * 1024 * 1024)
-            ?: return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
+        val raw = try {
+            readFileBytes(context, filePath, contentUri, 45 * 1024 * 1024)
+        } catch (_: Exception) {
+            return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
+        }
         if (raw.isEmpty()) {
             return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
         }
 
-        val latin = String(raw, Charsets.ISO_8859_1)
-        // Extract content streams in order; decompress FlateDecode streams cleanly.
         val pageTexts = ArrayList<String>()
-        val streamRegex = Regex("stream\\r?\\n")
-        var pos = 0
         var anyTextFound = false
-        while (pos < latin.length && pageTexts.size < 1500) {
-            val m = streamRegex.find(latin, pos) ?: break
-            val dataStart = m.range.last + 1
-            val endIdx = latin.indexOf("endstream", dataStart)
-            if (endIdx < 0) break
-            var dataEnd = endIdx
-            while (dataEnd > dataStart && (latin[dataEnd - 1] == '\n' || latin[dataEnd - 1] == '\r')) {
-                dataEnd--
-            }
-            val headerStart = (m.range.first - 360).coerceAtLeast(0)
-            val dictHeader = latin.substring(headerStart, m.range.first)
-            val isFlate = dictHeader.contains("/FlateDecode")
-            val slice = raw.copyOfRange(dataStart, dataEnd.coerceAtLeast(dataStart))
-            val decodedText: String? = if (isFlate) {
-                try {
-                    val out = ByteArrayOutputStream()
-                    InflaterInputStream(ByteArrayInputStream(slice)).use { inf ->
-                        val buf = ByteArray(4096)
-                        var n: Int
-                        var total = 0
-                        while (inf.read(buf).also { n = it } != -1 && total < 2_000_000) {
-                            out.write(buf, 0, n)
-                            total += n
+
+        try {
+            val objs = parsePdfObjects(raw)
+            val pages = findOrderedPageObjs(objs)
+            val cmapCache = HashMap<Int, Pair<Int, Map<Int, String>>>()
+            if (pages.isNotEmpty()) {
+                // Collect global inherited /Pages fonts as fallback if individual page omits /Resources
+                val globalFonts = HashMap<String, Pair<Int, Map<Int, String>>>()
+                for (o in objs.values) {
+                    if (Regex("/Type\\s*/Pages\\b").containsMatchIn(o.body) || o.body.contains("/Font")) {
+                        globalFonts.putAll(resolveFontsForDict(o.body, objs, cmapCache))
+                    }
+                }
+                for (page in pages) {
+                    val pageFonts = HashMap<String, Pair<Int, Map<Int, String>>>(globalFonts)
+                    pageFonts.putAll(resolveFontsForDict(page.body, objs, cmapCache))
+                    val sb = StringBuilder()
+                    val contentIds = extractRefList(page.body, "Contents")
+                    for (cid in contentIds) {
+                        val cObj = objs[cid] ?: continue
+                        val cBytes = decodeStreamBytes(cObj) ?: continue
+                        val txt = extractTextFromPdfStream(String(cBytes, Charsets.ISO_8859_1), pageFonts)
+                        if (txt.isNotBlank()) {
+                            sb.append(txt).append(' ')
                         }
                     }
-                    String(out.toByteArray(), Charsets.ISO_8859_1)
-                } catch (_: Exception) {
-                    null
+                    // Also check Form XObjects referenced by /Do inside page
+                    val resRef = Regex("/Resources\\s+(\\d+)\\s+\\d+\\s+R").find(page.body)?.groupValues?.get(1)?.toIntOrNull()
+                    val resBody = if (resRef != null) objs[resRef]?.body ?: "" else page.body
+                    val xoRef = Regex("/XObject\\s+(\\d+)\\s+\\d+\\s+R").find(resBody)?.groupValues?.get(1)?.toIntOrNull()
+                    val xoBody = if (xoRef != null) objs[xoRef]?.body ?: "" else Regex("/XObject\\s*<<([\\s\\S]*?)>>").find(resBody)?.groupValues?.get(1) ?: ""
+                    if (xoBody.isNotEmpty()) {
+                        for (xm in Regex("(\\d+)\\s+\\d+\\s+R").findAll(xoBody)) {
+                            val xId = xm.groupValues[1].toIntOrNull() ?: continue
+                            val xObj = objs[xId] ?: continue
+                            if (xObj.dict.contains("/Form") && xObj.rawStream != null) {
+                                val xBytes = decodeStreamBytes(xObj) ?: continue
+                                val xFonts = HashMap<String, Pair<Int, Map<Int, String>>>(pageFonts)
+                                xFonts.putAll(resolveFontsForDict(xObj.dict, objs, cmapCache))
+                                val xTxt = extractTextFromPdfStream(String(xBytes, Charsets.ISO_8859_1), xFonts)
+                                if (xTxt.isNotBlank()) sb.append(xTxt).append(' ')
+                            }
+                        }
+                    }
+                    val cleaned = normalizePdfSearchText(sb.toString())
+                    if (cleaned.isNotEmpty()) anyTextFound = true
+                    pageTexts.add(cleaned)
                 }
-            } else {
-                String(slice, Charsets.ISO_8859_1)
             }
-            if (decodedText != null && decodedText.contains("BT") && decodedText.contains("ET")) {
-                val extracted = extractTextFromPdfStream(decodedText)
-                if (extracted.isNotBlank()) {
-                    anyTextFound = true
-                    pageTexts.add(extracted)
-                }
-            }
-            pos = endIdx + 9
-        }
+        } catch (_: Exception) {}
 
-        // Fallback scan for literal ASCII text in uncompressed PDFs
+        // Fallback: raw stream scan if object-tree extraction found zero text
         if (!anyTextFound) {
-            val fallback = extractTextFromPdfStream(latin)
-            if (fallback.isNotBlank()) {
-                anyTextFound = true
-                pageTexts.add(fallback)
+            pageTexts.clear()
+            val latin = String(raw, Charsets.ISO_8859_1)
+            val streamRegex = Regex("\\bstream[ \\t]*\\r?\\n")
+            var pos = 0
+            while (pos < latin.length && pageTexts.size < 1500) {
+                val m = streamRegex.find(latin, pos) ?: break
+                val dataStart = m.range.last + 1
+                val endIdx = latin.indexOf("endstream", dataStart)
+                if (endIdx < 0) break
+                var dataEnd = endIdx
+                while (dataEnd > dataStart && (latin[dataEnd - 1] == '\n' || latin[dataEnd - 1] == '\r')) {
+                    dataEnd--
+                }
+                val headerStart = (m.range.first - 600).coerceAtLeast(0)
+                val dictHeader = latin.substring(headerStart, m.range.first)
+                val slice = raw.copyOfRange(dataStart, dataEnd.coerceAtLeast(dataStart))
+                val decoded = if (Regex("/FlateDecode\\b|/Fl\\b").containsMatchIn(dictHeader)) {
+                    inflatePdfBytes(slice)
+                } else {
+                    slice
+                }
+                if (decoded != null) {
+                    val str = String(decoded, Charsets.ISO_8859_1)
+                    if (str.contains("BT") && str.contains("ET")) {
+                        val extracted = normalizePdfSearchText(extractTextFromPdfStream(str))
+                        if (extracted.isNotEmpty()) {
+                            anyTextFound = true
+                            pageTexts.add(extracted)
+                        }
+                    }
+                }
+                pos = endIdx + 9
             }
         }
 
         val hits = ArrayList<Map<String, Any>>()
         for ((idx, text) in pageTexts.withIndex()) {
+            if (text.isEmpty()) continue
             val lower = text.lowercase(Locale.ROOT)
             var searchFrom = 0
             var count = 0
@@ -2368,7 +3070,7 @@ internal object MediaLibraryHelper {
             if (count > 0 && firstHit >= 0) {
                 val sStart = (firstHit - 38).coerceAtLeast(0)
                 val sEnd = (firstHit + needle.length + 48).coerceAtMost(text.length)
-                val snippet = text.substring(sStart, sEnd).replace(Regex("\\s+"), " ").trim()
+                val snippet = text.substring(sStart, sEnd).trim()
                 hits.add(
                     mapOf(
                         "pageIndex" to idx,
@@ -2379,73 +3081,6 @@ internal object MediaLibraryHelper {
             }
         }
         return mapOf("hasText" to anyTextFound, "hits" to hits)
-    }
-
-    private fun extractTextFromPdfStream(stream: String): String {
-        val sb = StringBuilder()
-        var i = 0
-        val len = stream.length
-        while (i < len) {
-            val bt = stream.indexOf("BT", i)
-            if (bt < 0) break
-            val et = stream.indexOf("ET", bt + 2)
-            if (et < 0) break
-            val block = stream.substring(bt + 2, et)
-            var j = 0
-            while (j < block.length) {
-                val ch = block[j]
-                if (ch == '(') {
-                    j++
-                    var depth = 1
-                    while (j < block.length && depth > 0) {
-                        val c = block[j]
-                        if (c == '\\' && j + 1 < block.length) {
-                            val next = block[j + 1]
-                            when (next) {
-                                'n' -> sb.append(' ')
-                                'r' -> sb.append(' ')
-                                't' -> sb.append(' ')
-                                '(', ')', '\\' -> sb.append(next)
-                                in '0'..'7' -> {
-                                    var oct = ""
-                                    var k = 1
-                                    while (k <= 3 && j + k < block.length && block[j + k] in '0'..'7') {
-                                        oct += block[j + k]
-                                        k++
-                                    }
-                                    val code = oct.toIntOrNull(8) ?: 32
-                                    if (code in 32..126 || code >= 160) sb.append(code.toChar())
-                                    j += k - 1
-                                }
-                                else -> sb.append(next)
-                            }
-                            j += 2
-                            continue
-                        } else if (c == '(') {
-                            depth++
-                        } else if (c == ')') {
-                            depth--
-                            if (depth == 0) {
-                                j++
-                                break
-                            }
-                        }
-                        if (c.code in 32..126 || c.code >= 160) {
-                            sb.append(c)
-                        } else if (c == '\n' || c == '\r' || c == '\t') {
-                            sb.append(' ')
-                        }
-                        j++
-                    }
-                    sb.append(' ')
-                    continue
-                }
-                j++
-            }
-            sb.append('\n')
-            i = et + 2
-        }
-        return sb.toString()
     }
 
     // ----- Real Device File Rename & Safe Trash Bin -----

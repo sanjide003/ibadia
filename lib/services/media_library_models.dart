@@ -831,3 +831,144 @@ class TrashMediaItem {
     );
   }
 }
+
+enum PdfMaskKind { rect, brush }
+
+enum PdfMaskStyle { solid, veil }
+
+/// Interactive privacy/valuation mask persisted per PDF page in normalized `0..1` coordinates.
+/// Teachers can draw rectangle or freehand brush masks and tap the eye icon beside each mask
+/// to reveal or hide answers independently during review.
+class PdfMaskItem {
+  final String id;
+  final PdfMaskKind kind;
+  final PdfMaskStyle style;
+  final int colorValue;
+  final bool revealed;
+
+  // Normalized rectangle bounds (used when kind == rect)
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  // Normalized polyline points (used when kind == brush) & normalized width
+  final List<List<double>> points;
+  final double widthNorm;
+
+  const PdfMaskItem({
+    required this.id,
+    required this.kind,
+    this.style = PdfMaskStyle.solid,
+    this.colorValue = 0xFF1F2937,
+    this.revealed = false,
+    this.left = 0,
+    this.top = 0,
+    this.right = 0,
+    this.bottom = 0,
+    this.points = const [],
+    this.widthNorm = 0.055,
+  });
+
+  /// Normalized bounding box `[left, top, right, bottom]` for eye-button placement & hit testing.
+  Rect get normalizedBounds {
+    if (kind == PdfMaskKind.rect) {
+      final l = left < right ? left : right;
+      final r = left < right ? right : left;
+      final t = top < bottom ? top : bottom;
+      final b = top < bottom ? bottom : top;
+      return Rect.fromLTRB(l, t, r, b);
+    }
+    if (points.isEmpty) return Rect.zero;
+    double minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (final p in points) {
+      if (p[0] < minX) minX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    final pad = (widthNorm * 0.5).clamp(0.015, 0.06);
+    return Rect.fromLTRB(
+      (minX - pad).clamp(0.0, 1.0),
+      (minY - pad).clamp(0.0, 1.0),
+      (maxX + pad).clamp(0.0, 1.0),
+      (maxY + pad).clamp(0.0, 1.0),
+    );
+  }
+
+  PdfMaskItem copyWith({
+    bool? revealed,
+    PdfMaskStyle? style,
+    int? colorValue,
+    double? left,
+    double? top,
+    double? right,
+    double? bottom,
+    List<List<double>>? points,
+    double? widthNorm,
+  }) {
+    return PdfMaskItem(
+      id: id,
+      kind: kind,
+      style: style ?? this.style,
+      colorValue: colorValue ?? this.colorValue,
+      revealed: revealed ?? this.revealed,
+      left: left ?? this.left,
+      top: top ?? this.top,
+      right: right ?? this.right,
+      bottom: bottom ?? this.bottom,
+      points: points ?? this.points,
+      widthNorm: widthNorm ?? this.widthNorm,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind.name,
+        'style': style.name,
+        'colorValue': colorValue,
+        'revealed': revealed,
+        if (kind == PdfMaskKind.rect) ...{
+          'l': left,
+          't': top,
+          'r': right,
+          'b': bottom,
+        } else ...{
+          'pts': points,
+          'w': widthNorm,
+        },
+      };
+
+  factory PdfMaskItem.fromJson(Map<String, dynamic> json) {
+    final kind = (json['kind'] as String?) == 'brush'
+        ? PdfMaskKind.brush
+        : PdfMaskKind.rect;
+    final style = (json['style'] as String?) == 'veil'
+        ? PdfMaskStyle.veil
+        : PdfMaskStyle.solid;
+    final rawPts = (json['pts'] as List<dynamic>?) ?? const [];
+    final pts = <List<double>>[];
+    for (final p in rawPts) {
+      if (p is List && p.length >= 2) {
+        pts.add([
+          ((p[0] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+          ((p[1] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+        ]);
+      }
+    }
+    return PdfMaskItem(
+      id: (json['id'] as String?) ??
+          'm_${DateTime.now().microsecondsSinceEpoch}',
+      kind: kind,
+      style: style,
+      colorValue: ((json['colorValue'] as num?) ?? 0xFF1F2937).toInt(),
+      revealed: (json['revealed'] as bool?) ?? false,
+      left: ((json['l'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+      top: ((json['t'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+      right: ((json['r'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+      bottom: ((json['b'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
+      points: pts,
+      widthNorm: ((json['w'] as num?) ?? 0.055).toDouble().clamp(0.015, 0.16),
+    );
+  }
+}

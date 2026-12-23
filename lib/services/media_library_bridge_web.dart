@@ -261,11 +261,83 @@ Future<List<MediaLibraryItem>> scanMediaSinceImpl(int sinceEpochMs) async =>
 Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async => null;
 
 Future<Map<String, dynamic>> searchPdfTextImpl({
+  String? docId,
   String? filePath,
   String? contentUri,
   required String query,
+}) async {
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty || docId == null) {
+    return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+  }
+  final doc = _openWebPdfs[docId];
+  if (doc == null) {
+    return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+  }
+  try {
+    final pageCount = doc.getProperty<JSNumber>('numPages'.toJS).toDartInt;
+    final hits = <PdfSearchHit>[];
+    bool hasText = false;
+    final maxPages = pageCount > 300 ? 300 : pageCount;
+    for (int i = 0; i < maxPages; i++) {
+      final pagePromise = doc.callMethod<JSPromise<JSObject>>(
+        'getPage'.toJS,
+        (i + 1).toJS,
+      );
+      final page = await pagePromise.toDart;
+      final tcPromise =
+          page.callMethod<JSPromise<JSObject>>('getTextContent'.toJS);
+      final tc = await tcPromise.toDart;
+      final items = tc.getProperty<JSArray<JSObject>>('items'.toJS).toDart;
+      final buf = StringBuffer();
+      for (final item in items) {
+        final s = item.getProperty<JSString?>('str'.toJS);
+        if (s != null) {
+          buf.write(s.toDart);
+          buf.write(' ');
+        }
+      }
+      final pageText = buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (pageText.isNotEmpty) hasText = true;
+      final lower = pageText.toLowerCase();
+      int count = 0;
+      int first = -1;
+      int from = 0;
+      while (true) {
+        final idx = lower.indexOf(needle, from);
+        if (idx < 0) break;
+        if (first < 0) first = idx;
+        count++;
+        from = idx + needle.length;
+      }
+      if (count > 0 && first >= 0) {
+        final sStart = first > 35 ? first - 35 : 0;
+        final sEnd = (first + needle.length + 45) < pageText.length
+            ? (first + needle.length + 45)
+            : pageText.length;
+        hits.add(
+          PdfSearchHit(
+            pageIndex: i,
+            snippet: pageText.substring(sStart, sEnd),
+            matchCount: count,
+          ),
+        );
+      }
+    }
+    return {'hasText': hasText, 'hits': hits};
+  } catch (_) {
+    return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+  }
+}
+
+Future<List<String>> renderPdfPagesToPngFilesImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+  int widthPx = 2200,
+  String baseName = 'page',
 }) async =>
-    {'hasText': false, 'hits': const <PdfSearchHit>[]};
+    const [];
 
 Future<MediaRenameResult> renameDeviceFileImpl({
   String? filePath,

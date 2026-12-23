@@ -380,6 +380,7 @@ Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async {
 }
 
 Future<Map<String, dynamic>> searchPdfTextImpl({
+  String? docId,
   String? filePath,
   String? contentUri,
   required String query,
@@ -403,6 +404,32 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
     }
   } catch (_) {}
   return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+}
+
+Future<List<String>> renderPdfPagesToPngFilesImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+  int widthPx = 2200,
+  String baseName = 'page',
+}) async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    final raw = await _channel.invokeMethod<dynamic>(
+      'renderPdfPagesToPngFiles',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'pageIndices': pageIndices,
+        'widthPx': widthPx,
+        'baseName': baseName,
+      },
+    );
+    if (raw is List) {
+      return raw.whereType<String>().where((p) => p.isNotEmpty).toList();
+    }
+  } catch (_) {}
+  return const [];
 }
 
 Future<MediaRenameResult> renameDeviceFileImpl({

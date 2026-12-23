@@ -778,3 +778,308 @@ Future<String?> showLockedExtensionRenameDialog(
   ctrl.dispose();
   return res;
 }
+
+/// Shows a bottom sheet letting the user share any PDF either as:
+/// - the original PDF file, OR
+/// - high-quality lossless PNG image(s) (current/first page or all pages).
+/// Works both inside [PdfReaderScreen] and outside in AnyFile hub.
+Future<void> showPdfShareOptionsSheet(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required String displayTitle,
+  int? currentPageIndex,
+  String? openDocId,
+  int? totalPageCount,
+}) async {
+  if (!item.isPdf) {
+    await shareMediaItem(item, displayTitle: displayTitle);
+    return;
+  }
+
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final isDark = Theme.of(ctx).brightness == Brightness.dark;
+      final bg = isDark ? const Color(0xFF141D19) : Colors.white;
+      final iconColor = isDark ? Colors.white : const Color(0xFF111827);
+      final singleLabel = currentPageIndex != null
+          ? '${strings.pdfShareCurrentPagePng} (${currentPageIndex + 1})'
+          : strings.pdfShareFirstPagePng;
+      return Directionality(
+        textDirection: strings.textDirection,
+        child: Container(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(Icons.share_rounded, size: 20, color: iconColor),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.pdfShareTitle,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDC2626).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                    title: Text(
+                      strings.pdfShareAsPdf,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'pdf'),
+                  ),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF047857).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.image_rounded,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                    title: Text(
+                      strings.pdfShareAsPng,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      singleLabel,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'png_single'),
+                  ),
+                  if (totalPageCount == null || totalPageCount > 1) ...[
+                    const SizedBox(height: 4),
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0284C7).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.collections_rounded,
+                          color: Color(0xFF0284C7),
+                        ),
+                      ),
+                      title: Text(
+                        strings.pdfShareAllPagesPng,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        totalPageCount != null
+                            ? '$totalPageCount PNG'
+                            : 'High Quality PNG',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      onTap: () => Navigator.pop(ctx, 'png_all'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  if (choice == null || !context.mounted) return;
+  if (choice == 'pdf') {
+    await shareMediaItem(item, displayTitle: displayTitle);
+    return;
+  }
+
+  // Export High-Quality PNG(s) with a clean progress dialog
+  bool dialogOpen = true;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Text(strings.pdfShareConverting)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  void closeProgress() {
+    if (dialogOpen && context.mounted) {
+      dialogOpen = false;
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
+  try {
+    final targetPage = currentPageIndex ?? 0;
+    final stem = item.baseName.isNotEmpty ? item.baseName : 'page';
+
+    if (kIsWeb) {
+      String? docId = openDocId;
+      bool openedHere = false;
+      int pages = totalPageCount ?? 1;
+      if (docId == null) {
+        final bytes = item.webBytes != null
+            ? Uint8List.fromList(item.webBytes!)
+            : null;
+        if (bytes == null || bytes.isEmpty) {
+          closeProgress();
+          if (context.mounted) {
+            showTopForegroundNotice(
+              context,
+              message: strings.pdfShareFailed,
+              textDirection: strings.textDirection,
+              icon: Icons.error_outline_rounded,
+            );
+          }
+          return;
+        }
+        final handle = await MediaLibraryBridge.instance.openPdfDocument(
+          webBytes: bytes,
+        );
+        docId = handle.docId;
+        pages = handle.pageCount;
+        openedHere = true;
+      }
+      final indices = choice == 'png_all'
+          ? List<int>.generate(pages > 20 ? 20 : pages, (i) => i)
+          : [targetPage.clamp(0, pages > 0 ? pages - 1 : 0)];
+      final xFiles = <XFile>[];
+      for (final idx in indices) {
+        final png = await MediaLibraryBridge.instance.renderPdfPagePng(
+          docId,
+          idx,
+          widthPx: 2000,
+        );
+        if (png != null && png.isNotEmpty) {
+          xFiles.add(
+            XFile.fromData(
+              png,
+              name: '${stem}_p${idx + 1}.png',
+              mimeType: 'image/png',
+            ),
+          );
+        }
+      }
+      if (openedHere) {
+        await MediaLibraryBridge.instance.closePdfDocument(docId);
+      }
+      closeProgress();
+      if (xFiles.isNotEmpty) {
+        await Share.shareXFiles(xFiles, subject: displayTitle);
+      } else if (context.mounted) {
+        showTopForegroundNotice(
+          context,
+          message: strings.pdfShareFailed,
+          textDirection: strings.textDirection,
+          icon: Icons.error_outline_rounded,
+        );
+      }
+      return;
+    }
+
+    // Android native high-res lossless PNG file rendering (fast, zero IPC bloat)
+    final pageIndices = choice == 'png_all' ? null : <int>[targetPage];
+    final paths = await MediaLibraryBridge.instance.renderPdfPagesToPngFiles(
+      filePath: item.path.isNotEmpty ? item.path : null,
+      contentUri: item.contentUri.isNotEmpty ? item.contentUri : null,
+      pageIndices: pageIndices,
+      widthPx: 2200,
+      baseName: stem,
+    );
+    closeProgress();
+    if (paths.isEmpty) {
+      if (context.mounted) {
+        showTopForegroundNotice(
+          context,
+          message: strings.pdfShareFailed,
+          textDirection: strings.textDirection,
+          icon: Icons.error_outline_rounded,
+        );
+      }
+      return;
+    }
+    await Share.shareXFiles(
+      paths.map((p) => XFile(p, mimeType: 'image/png')).toList(),
+      subject: displayTitle,
+    );
+  } catch (_) {
+    closeProgress();
+    if (context.mounted) {
+      showTopForegroundNotice(
+        context,
+        message: strings.pdfShareFailed,
+        textDirection: strings.textDirection,
+        icon: Icons.error_outline_rounded,
+      );
+    }
+  }
+}

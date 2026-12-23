@@ -1898,7 +1898,16 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 } else if (act == 'trash') {
                   await _moveItemToTrash(t, item);
                 } else if (act == 'share') {
-                  await shareMediaItem(item, displayTitle: title);
+                  if (item.isPdf) {
+                    await showPdfShareOptionsSheet(
+                      context,
+                      strings: t,
+                      item: item,
+                      displayTitle: title,
+                    );
+                  } else {
+                    await shareMediaItem(item, displayTitle: title);
+                  }
                 } else if (act == 'external') {
                   final ok = await MediaLibraryBridge.instance.openExternalApp(
                     filePath: item.path,

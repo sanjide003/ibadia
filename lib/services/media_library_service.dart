@@ -17,6 +17,7 @@ class MediaLibraryService {
   static const String _trashKey = 'media_trash_v1';
   static const String _pdfCustomColorsKey = 'pdf_custom_colors_v1';
   static const String _pdfInkDraftsKey = 'pdf_ink_drafts_v1';
+  static const String _pdfMasksKey = 'pdf_masks_v1';
 
   // Web session memory cache for manually imported PDFs & Videos.
   final List<MediaLibraryItem> _importedItems = [];
@@ -399,6 +400,13 @@ class MediaLibraryService {
       await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
       await HiveDb.instance.appPrefsBox.flush();
     }
+
+    final allMasks = await _loadAllMasksMap();
+    final movedMasks = allMasks.remove(oldKey);
+    if (movedMasks != null) {
+      allMasks[newKey] = movedMasks;
+      await _saveAllMasksMap(allMasks);
+    }
   }
 
   Future<void> removeItemData(String itemKey) async {
@@ -417,6 +425,10 @@ class MediaLibraryService {
       });
       await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
       await HiveDb.instance.appPrefsBox.flush();
+    }
+    final allMasks = await _loadAllMasksMap();
+    if (allMasks.remove(itemKey) != null) {
+      await _saveAllMasksMap(allMasks);
     }
     await clearInkDraft(itemKey);
   }
@@ -590,5 +602,61 @@ class MediaLibraryService {
       await HiveDb.instance.ensureInitialized();
       await HiveDb.instance.appPrefsBox.put(_pdfInkDraftsKey, jsonEncode(map));
     }
+  }
+
+  // ----- Interactive PDF Valuation Masks (Per-Document, Per-Page) -----
+
+  Future<Map<String, dynamic>> _loadAllMasksMap() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_pdfMasksKey);
+      if (raw is! String || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> _saveAllMasksMap(Map<String, dynamic> map) async {
+    await HiveDb.instance.ensureInitialized();
+    await HiveDb.instance.appPrefsBox.put(_pdfMasksKey, jsonEncode(map));
+    await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  Future<Map<int, List<PdfMaskItem>>> loadDocumentMasks(String itemKey) async {
+    final map = await _loadAllMasksMap();
+    final raw = map[itemKey];
+    if (raw is! Map) return {};
+    final out = <int, List<PdfMaskItem>>{};
+    raw.forEach((k, v) {
+      final pIdx = int.tryParse(k.toString());
+      if (pIdx != null && v is List) {
+        final list = v
+            .whereType<Map>()
+            .map((e) => PdfMaskItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (list.isNotEmpty) out[pIdx] = list;
+      }
+    });
+    return out;
+  }
+
+  Future<void> saveDocumentMasks(
+    String itemKey,
+    Map<int, List<PdfMaskItem>> masksByPage,
+  ) async {
+    final map = await _loadAllMasksMap();
+    final docObj = <String, dynamic>{};
+    masksByPage.forEach((p, list) {
+      if (list.isNotEmpty) {
+        docObj[p.toString()] = list.map((m) => m.toJson()).toList();
+      }
+    });
+    if (docObj.isEmpty) {
+      map.remove(itemKey);
+    } else {
+      map[itemKey] = docObj;
+    }
+    await _saveAllMasksMap(map);
   }
 }

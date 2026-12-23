@@ -182,14 +182,33 @@ class MediaLibraryBridge {
       impl.getPdfThumbnailImpl(item);
 
   Future<Map<String, dynamic>> searchPdfText({
+    String? docId,
     String? filePath,
     String? contentUri,
     required String query,
   }) =>
       impl.searchPdfTextImpl(
+        docId: docId,
         filePath: filePath,
         contentUri: contentUri,
         query: query,
+      );
+
+  /// Renders the specified PDF pages (or all pages when [pageIndices] is null/empty)
+  /// into high-quality lossless PNG files in the app cache directory for sharing.
+  Future<List<String>> renderPdfPagesToPngFiles({
+    String? filePath,
+    String? contentUri,
+    List<int>? pageIndices,
+    int widthPx = 2200,
+    String baseName = 'page',
+  }) =>
+      impl.renderPdfPagesToPngFilesImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        pageIndices: pageIndices,
+        widthPx: widthPx,
+        baseName: baseName,
       );
 
   Future<MediaRenameResult> renameDeviceFile({
