@@ -7,6 +7,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.Service
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
@@ -16,13 +18,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.content.pm.Signature
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.IBinder
+import android.util.Rational
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -181,6 +187,16 @@ class MainActivity : FlutterActivity() {
             } else {
                 pendingExternalMedia = extMedia
             }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        mainHandler.post {
+            mediaChannel?.invokeMethod("onPipModeChanged", isInPictureInPictureMode)
         }
     }
 
@@ -814,6 +830,83 @@ class MainActivity : FlutterActivity() {
                         val ok = MediaLibraryHelper.deleteTrashedFile(trashPath)
                         mainHandler.post { result.success(ok) }
                     }
+                }
+
+                "isPipSupported" -> {
+                    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                    result.success(supported)
+                }
+
+                "enterPipMode" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                    ) {
+                        try {
+                            val rawW = (call.argument<Number>("aspectW")?.toDouble() ?: 16.0)
+                            val rawH = (call.argument<Number>("aspectH")?.toDouble() ?: 9.0)
+                            val ratio = if (rawH > 0.0) (rawW / rawH) else (16.0 / 9.0)
+                            // Android enforces aspect ratio between 1:2.39 and 2.39:1
+                            val clamped = ratio.coerceIn(0.42, 2.38)
+                            val rational = Rational((clamped * 1000).roundToInt(), 1000)
+                            val params = PictureInPictureParams.Builder()
+                                .setAspectRatio(rational)
+                                .build()
+                            val entered = enterPictureInPictureMode(params)
+                            result.success(entered)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    } else {
+                        result.success(false)
+                    }
+                }
+
+                "startVideoBgAudio" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val title = call.argument<String>("title") ?: "Ibadia Video"
+                    val positionMs = (call.argument<Number>("positionMs")?.toInt() ?: 0).coerceAtLeast(0)
+                    try {
+                        val svcIntent = Intent(this, VideoBgAudioService::class.java).apply {
+                            action = VideoBgAudioService.ACTION_START
+                            putExtra("filePath", filePath)
+                            putExtra("contentUri", contentUri)
+                            putExtra("title", title)
+                            putExtra("positionMs", positionMs)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(svcIntent)
+                        } else {
+                            startService(svcIntent)
+                        }
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "stopVideoBgAudio" -> {
+                    val pos = VideoBgAudioService.currentPositionMs()
+                    try {
+                        val svcIntent = Intent(this, VideoBgAudioService::class.java).apply {
+                            action = VideoBgAudioService.ACTION_STOP
+                        }
+                        stopService(svcIntent)
+                    } catch (_: Exception) {}
+                    VideoBgAudioService.markStopped()
+                    result.success(mapOf("positionMs" to pos))
+                }
+
+                "getVideoBgAudioState" -> {
+                    result.success(
+                        mapOf(
+                            "active" to VideoBgAudioService.isActive,
+                            "playing" to VideoBgAudioService.isPlaying,
+                            "positionMs" to VideoBgAudioService.currentPositionMs(),
+                            "title" to (VideoBgAudioService.activeTitle ?: "")
+                        )
+                    )
                 }
 
                 else -> result.notImplemented()
@@ -6230,3 +6323,275 @@ private object OpenCvScannerHelper {
     }
 }
 
+class VideoBgAudioService : Service() {
+    companion object {
+        const val CHANNEL_ID = "ibadia_video_bg_audio"
+        const val NOTIF_ID = 4912
+        const val ACTION_START = "com.ibadia.ibadia.VIDEO_BG_START"
+        const val ACTION_TOGGLE = "com.ibadia.ibadia.VIDEO_BG_TOGGLE"
+        const val ACTION_STOP = "com.ibadia.ibadia.VIDEO_BG_STOP"
+
+        @Volatile var isActive: Boolean = false
+        @Volatile var isPlaying: Boolean = false
+        @Volatile var activeTitle: String? = null
+        @Volatile private var lastPositionMs: Int = 0
+        @Volatile private var livePlayer: MediaPlayer? = null
+
+        fun currentPositionMs(): Int {
+            return try {
+                val p = livePlayer
+                if (p != null) {
+                    val pos = p.currentPosition
+                    lastPositionMs = pos
+                    pos
+                } else {
+                    lastPositionMs
+                }
+            } catch (_: Exception) {
+                lastPositionMs
+            }
+        }
+
+        fun markStopped() {
+            isActive = false
+            isPlaying = false
+            livePlayer = null
+        }
+    }
+
+    private var player: MediaPlayer? = null
+    private var currentTitle: String = "Ibadia Video"
+    private var prepared = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                val filePath = intent.getStringExtra("filePath")
+                val contentUri = intent.getStringExtra("contentUri")
+                currentTitle = intent.getStringExtra("title") ?: "Ibadia Video"
+                val startPos = intent.getIntExtra("positionMs", 0).coerceAtLeast(0)
+                activeTitle = currentTitle
+                lastPositionMs = startPos
+                isActive = true
+                isPlaying = true
+                startAsForeground(buildNotification(playing = true))
+                startPlayback(filePath, contentUri, startPos)
+            }
+            ACTION_TOGGLE -> {
+                val p = player
+                if (p != null && prepared) {
+                    try {
+                        if (p.isPlaying) {
+                            lastPositionMs = p.currentPosition
+                            p.pause()
+                            isPlaying = false
+                        } else {
+                            p.start()
+                            isPlaying = true
+                        }
+                        updateNotification(playing = isPlaying)
+                    } catch (_: Exception) {}
+                }
+            }
+            ACTION_STOP -> {
+                stopSelfClean()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startPlayback(filePath: String?, contentUri: String?, startPosMs: Int) {
+        releasePlayer()
+        val mp = MediaPlayer()
+        player = mp
+        livePlayer = mp
+        prepared = false
+        try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            if (!filePath.isNullOrBlank() && File(filePath).exists()) {
+                mp.setDataSource(filePath)
+            } else if (!contentUri.isNullOrBlank()) {
+                mp.setDataSource(applicationContext, Uri.parse(contentUri))
+            } else {
+                stopSelfClean()
+                return
+            }
+            mp.setOnPreparedListener { ready ->
+                prepared = true
+                if (startPosMs > 0) {
+                    try {
+                        ready.seekTo(startPosMs)
+                    } catch (_: Exception) {}
+                }
+                ready.start()
+                isPlaying = true
+                updateNotification(playing = true)
+            }
+            mp.setOnCompletionListener {
+                lastPositionMs = 0
+                isPlaying = false
+                updateNotification(playing = false)
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                stopSelfClean()
+                true
+            }
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            stopSelfClean()
+        }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val existing = nm.getNotificationChannel(CHANNEL_ID)
+            if (existing == null) {
+                val ch = NotificationChannel(
+                    CHANNEL_ID,
+                    "Background Audio",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Video background audio playback controls"
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+    }
+
+    private fun startAsForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIF_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
+    private fun updateNotification(playing: Boolean) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(NOTIF_ID, buildNotification(playing))
+    }
+
+    private fun buildNotification(playing: Boolean): Notification {
+        val immFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_IMMUTABLE
+        } else {
+            0
+        }
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPi = PendingIntent.getActivity(
+            this,
+            501,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or immFlag
+        )
+        val toggleIntent = Intent(this, VideoBgAudioService::class.java).apply {
+            action = ACTION_TOGGLE
+        }
+        val togglePi = PendingIntent.getService(
+            this,
+            502,
+            toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or immFlag
+        )
+        val stopIntent = Intent(this, VideoBgAudioService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPi = PendingIntent.getService(
+            this,
+            503,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or immFlag
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val toggleLabel = if (playing) "Pause" else "Play"
+        val toggleIcon = if (playing) {
+            android.R.drawable.ic_media_pause
+        } else {
+            android.R.drawable.ic_media_play
+        }
+        return builder
+            .setContentTitle(currentTitle)
+            .setContentText(if (playing) "Playing audio in background" else "Paused")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(contentPi)
+            .setOngoing(playing)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                Notification.Action.Builder(toggleIcon, toggleLabel, togglePi).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Stop",
+                    stopPi
+                ).build()
+            )
+            .build()
+    }
+
+    private fun releasePlayer() {
+        try {
+            val p = player
+            if (p != null) {
+                if (prepared) {
+                    try { lastPositionMs = p.currentPosition } catch (_: Exception) {}
+                }
+                p.reset()
+                p.release()
+            }
+        } catch (_: Exception) {}
+        player = null
+        livePlayer = null
+        prepared = false
+    }
+
+    private fun stopSelfClean() {
+        releasePlayer()
+        isActive = false
+        isPlaying = false
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Exception) {}
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        isActive = false
+        isPlaying = false
+        super.onDestroy()
+    }
+}

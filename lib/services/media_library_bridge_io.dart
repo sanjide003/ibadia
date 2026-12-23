@@ -8,6 +8,7 @@ import 'media_library_models.dart';
 const MethodChannel _channel = MethodChannel('com.ibadia/media_library');
 ExternalMediaHandler? _externalHandler;
 MediaLibraryChangedHandler? _mediaChangedHandler;
+PipModeChangedHandler? _pipModeChangedHandler;
 bool _handlerWired = false;
 
 bool isNativeAutoScanSupportedImpl() => Platform.isAndroid;
@@ -23,6 +24,9 @@ void _ensureChannelHandler() {
       }
     } else if (call.method == 'onMediaLibraryChanged') {
       _mediaChangedHandler?.call();
+    } else if (call.method == 'onPipModeChanged') {
+      final inPip = call.arguments == true;
+      _pipModeChangedHandler?.call(inPip);
     }
   });
 }
@@ -34,6 +38,11 @@ void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {
 
 void setOnMediaChangedHandlerImpl(MediaLibraryChangedHandler? handler) {
   _mediaChangedHandler = handler;
+  _ensureChannelHandler();
+}
+
+void setOnPipModeChangedHandlerImpl(PipModeChangedHandler? handler) {
+  _pipModeChangedHandler = handler;
   _ensureChannelHandler();
 }
 
@@ -679,4 +688,75 @@ Future<bool> deleteTrashedFileImpl(String trashPath) async {
   } catch (_) {
     return false;
   }
+}
+
+Future<bool> isPipSupportedImpl() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('isPipSupported');
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> enterPipModeImpl({
+  double aspectW = 16,
+  double aspectH = 9,
+}) async {
+  if (!Platform.isAndroid) return false;
+  _ensureChannelHandler();
+  try {
+    final ok = await _channel.invokeMethod<bool>('enterPipMode', {
+      'aspectW': aspectW,
+      'aspectH': aspectH,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> startVideoBgAudioImpl({
+  String? filePath,
+  String? contentUri,
+  required String title,
+  required int positionMs,
+}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('startVideoBgAudio', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'title': title,
+      'positionMs': positionMs,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<int> stopVideoBgAudioImpl() async {
+  if (!Platform.isAndroid) return 0;
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('stopVideoBgAudio');
+    if (raw is Map && raw['positionMs'] is num) {
+      return (raw['positionMs'] as num).toInt();
+    }
+  } catch (_) {}
+  return 0;
+}
+
+Future<Map<String, dynamic>> getVideoBgAudioStateImpl() async {
+  if (!Platform.isAndroid) {
+    return {'active': false, 'playing': false, 'positionMs': 0, 'title': ''};
+  }
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('getVideoBgAudioState');
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+  } catch (_) {}
+  return {'active': false, 'playing': false, 'positionMs': 0, 'title': ''};
 }

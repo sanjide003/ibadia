@@ -13,6 +13,7 @@ import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
+import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 enum _VideoAspectMode { fit, fill, stretch, r16x9, r4x3 }
@@ -77,8 +78,38 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
-  static const List<double> _speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
+class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
+    with WidgetsBindingObserver {
+  static const List<double> _speeds = [
+    0.10,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5,
+    1.75,
+    2.0,
+    2.5,
+    3.0,
+    3.5,
+    4.0,
+  ];
+  static const List<double> _holdSpeedStops = [
+    0.10,
+    0.25,
+    0.50,
+    0.75,
+    1.00,
+    1.25,
+    1.50,
+    1.75,
+    2.00,
+    2.50,
+    3.00,
+    3.50,
+    4.00,
+  ];
 
   late MediaLibraryItem _currentItem;
   late List<MediaLibraryItem> _queue;
@@ -95,6 +126,15 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   double _speed = 1.0;
   _VideoAspectMode _aspectMode = _VideoAspectMode.fit;
 
+  // PiP & Background Audio-Only state
+  bool _inPipMode = false;
+  bool _bgAudioActive = false;
+
+  // Press-and-hold speed rail (0.10x - 4.0x, remembered in Hive; resets to 1.0x on lift)
+  double _holdSpeed = 2.0;
+  bool _isHoldSpeedActive = false;
+  int _holdStartStopIdx = 8; // default 2.0x
+
   // Gestures HUD state
   double _brightness = 0.6;
   double _volume = 0.8;
@@ -104,6 +144,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   double? _hudProgress;
   Timer? _hudTimer;
   String? _doubleTapBadge;
+  Timer? _doubleTapTimer;
   Duration? _seekDragTarget;
   bool _isDraggingH = false;
   bool _isDraggingVLeft = false;
@@ -122,30 +163,66 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentItem = widget.item;
     final incoming = widget.playlist ?? const [];
-    _queue = incoming.isNotEmpty ? List<MediaLibraryItem>.from(incoming) : [widget.item];
-    _queueIndex = _queue.indexWhere((e) => e.stableKey == _currentItem.stableKey);
+    _queue = incoming.isNotEmpty
+        ? List<MediaLibraryItem>.from(incoming)
+        : [widget.item];
+    _queueIndex =
+        _queue.indexWhere((e) => e.stableKey == _currentItem.stableKey);
     if (_queueIndex < 0) _queueIndex = 0;
-    unawaited(_initSystemLevels());
+    MediaLibraryBridge.instance.setOnPipModeChangedHandler((inPip) {
+      if (!mounted) return;
+      setState(() => _inPipMode = inPip);
+    });
+    unawaited(_initPrefsAndLevels());
     unawaited(_initPlayer());
   }
 
-  Future<void> _initSystemLevels() async {
+  Future<void> _initPrefsAndLevels() async {
+    final savedHold = await MediaLibraryService.instance.loadVideoHoldSpeed();
     final b = await MediaLibraryBridge.instance.getScreenBrightness();
     final v = await MediaLibraryBridge.instance.getSystemVolume();
     if (!mounted) return;
     setState(() {
+      _holdSpeed = savedHold.clamp(0.10, 4.0);
       if (b != null) _brightness = b.clamp(0.05, 1.0);
       if (v != null) _volume = v.clamp(0.0, 1.0);
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _bgAudioActive) {
+      unawaited(_syncBgAudioOnResume());
+    }
+  }
+
+  Future<void> _syncBgAudioOnResume() async {
+    final st = await MediaLibraryBridge.instance.getVideoBgAudioState();
+    final active = st['active'] == true;
+    if (!active && mounted && _bgAudioActive) {
+      final posMs = (st['positionMs'] is num) ? (st['positionMs'] as num).toInt() : 0;
+      setState(() => _bgAudioActive = false);
+      final ctrl = _controller;
+      if (ctrl != null && ctrl.value.isInitialized && posMs > 0) {
+        final durMs = ctrl.value.duration.inMilliseconds;
+        if (posMs < durMs) {
+          await ctrl.seekTo(Duration(milliseconds: posMs));
+        }
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    MediaLibraryBridge.instance.setOnPipModeChangedHandler(null);
     _hideTimer?.cancel();
     _saveTimer?.cancel();
     _hudTimer?.cancel();
+    _doubleTapTimer?.cancel();
     _saveCurrentPos();
     _controller?.dispose();
     if (_webObjectUrl != null) {
@@ -156,8 +233,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     }
     if (_fullscreen) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-      unawaited(SystemChrome.setPreferredOrientations(const []));
     }
+    unawaited(SystemChrome.setPreferredOrientations(const []));
     super.dispose();
   }
 
@@ -183,6 +260,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     if (_webObjectUrl != null) {
       MediaLibraryBridge.instance.revokeWebVideoObjectUrl(_webObjectUrl);
       _webObjectUrl = null;
+    }
+    if (_bgAudioActive) {
+      await MediaLibraryBridge.instance.stopVideoBgAudio();
+      _bgAudioActive = false;
     }
     setState(() {
       _queueIndex = idx;
@@ -302,24 +383,182 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         ? Duration.zero
         : (target > dur ? dur : target);
     await ctrl.seekTo(clamped);
+    _doubleTapTimer?.cancel();
     setState(() => _doubleTapBadge = seconds > 0 ? '+${seconds}s' : '${seconds}s');
-    Timer(const Duration(milliseconds: 600), () {
+    _doubleTapTimer = Timer(const Duration(milliseconds: 650), () {
       if (mounted) setState(() => _doubleTapBadge = null);
     });
     _scheduleHide();
   }
 
+  String _fmtRate(double r) {
+    if (r == 0.10 || r == 0.25 || r == 0.75 || r == 1.25 || r == 1.75) {
+      return '${r.toStringAsFixed(2)}×';
+    }
+    final one = r.toStringAsFixed(1);
+    return '$one×';
+  }
+
+  int _nearestStopIndex(double speed) {
+    int best = 0;
+    double bestDiff = 999;
+    for (int i = 0; i < _holdSpeedStops.length; i++) {
+      final d = (_holdSpeedStops[i] - speed).abs();
+      if (d < bestDiff) {
+        bestDiff = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  void _onHoldSpeedStart(LongPressStartDetails _) {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized || _bgAudioActive) return;
+    _hideTimer?.cancel();
+    _holdStartStopIdx = _nearestStopIndex(_holdSpeed);
+    final startRate = _holdSpeedStops[_holdStartStopIdx];
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      _isHoldSpeedActive = true;
+      _holdSpeed = startRate;
+      _speed = startRate;
+    });
+    unawaited(ctrl.setPlaybackSpeed(startRate));
+  }
+
+  void _onHoldSpeedMove(LongPressMoveUpdateDetails details) {
+    if (!_isHoldSpeedActive) return;
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    final stepDelta = (details.localOffsetFromOrigin.dx / 26.0).round();
+    final nextIdx =
+        (_holdStartStopIdx + stepDelta).clamp(0, _holdSpeedStops.length - 1);
+    final nextRate = _holdSpeedStops[nextIdx];
+    if ((nextRate - _holdSpeed).abs() > 0.001) {
+      unawaited(HapticFeedback.selectionClick());
+      setState(() {
+        _holdSpeed = nextRate;
+        _speed = nextRate;
+      });
+      unawaited(ctrl.setPlaybackSpeed(nextRate));
+    }
+  }
+
+  void _onHoldSpeedEnd() {
+    if (!_isHoldSpeedActive) return;
+    final ctrl = _controller;
+    final saved = _holdSpeed;
+    // Confirmed user behavior: lift finger resets to normal 1.0x while remembering hold speed.
+    setState(() {
+      _isHoldSpeedActive = false;
+      _speed = 1.0;
+    });
+    if (ctrl != null && ctrl.value.isInitialized) {
+      unawaited(ctrl.setPlaybackSpeed(1.0));
+    }
+    unawaited(MediaLibraryService.instance.saveVideoHoldSpeed(saved));
+    final t = ref.read(stringsProvider);
+    _flashHud(t.vidHoldSpeedSaved(_fmtRate(saved)), Icons.speed_rounded);
+    _scheduleHide();
+  }
+
+  Future<void> _enterPip() async {
+    final ctrl = _controller;
+    final w = (ctrl != null && ctrl.value.size.width > 0)
+        ? ctrl.value.size.width
+        : 16.0;
+    final h = (ctrl != null && ctrl.value.size.height > 0)
+        ? ctrl.value.size.height
+        : 9.0;
+    final ok = await MediaLibraryBridge.instance.enterPipMode(
+      aspectW: w,
+      aspectH: h,
+    );
+    if (!ok && mounted) {
+      final t = ref.read(stringsProvider);
+      _flashHud(t.vidPipUnsupported, Icons.picture_in_picture_alt_rounded);
+    }
+  }
+
+  Future<void> _startBackgroundAudioOnly() async {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+    final t = ref.read(stringsProvider);
+    if (kIsWeb) {
+      _flashHud(t.vidBgAudioUnsupported, Icons.headphones_rounded);
+      return;
+    }
+    final posMs = ctrl.value.position.inMilliseconds;
+    await ctrl.pause();
+    final ok = await MediaLibraryBridge.instance.startVideoBgAudio(
+      filePath: _currentItem.path.isNotEmpty ? _currentItem.path : null,
+      contentUri:
+          _currentItem.contentUri.isNotEmpty ? _currentItem.contentUri : null,
+      title: _currentItem.name,
+      positionMs: posMs,
+    );
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _bgAudioActive = true;
+        _showControls = true;
+      });
+      _flashHud(t.vidBgAudioActiveNotice, Icons.headphones_rounded);
+    } else {
+      _flashHud(t.vidBgAudioUnsupported, Icons.headphones_rounded);
+    }
+  }
+
+  Future<void> _resumeFromBackgroundAudio() async {
+    final posMs = await MediaLibraryBridge.instance.stopVideoBgAudio();
+    if (!mounted) return;
+    setState(() => _bgAudioActive = false);
+    final ctrl = _controller;
+    if (ctrl != null && ctrl.value.isInitialized) {
+      if (posMs > 0 && posMs < ctrl.value.duration.inMilliseconds) {
+        await ctrl.seekTo(Duration(milliseconds: posMs));
+      }
+      await ctrl.play();
+    }
+    _scheduleHide();
+  }
+
   Future<void> _toggleFullscreen() async {
-    setState(() => _fullscreen = !_fullscreen);
-    if (_fullscreen) {
+    final nextFull = !_fullscreen;
+    setState(() => _fullscreen = nextFull);
+    if (nextFull) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      // Tilt-aware landscape: follow physical left/right rotation seamlessly.
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
       ]);
     } else {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      // Restore full sensor auto-rotation so tilting works in any direction.
       await SystemChrome.setPreferredOrientations(const []);
+    }
+  }
+
+  Future<void> _toggleOrientationTilt() async {
+    final isLand = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+    if (isLand) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+      // Release lock briefly after settling so device tilt resumes smoothly.
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (mounted && !_fullscreen) {
+          unawaited(SystemChrome.setPreferredOrientations(const []));
+        }
+      });
+    } else {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
     }
   }
 
@@ -452,11 +691,77 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                 : Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Video surface
-                      _buildVideoSurface(ctrl),
+                      // Video surface (pure full-bleed inside Android PiP window)
+                      if (_bgAudioActive && !_inPipMode)
+                        Container(
+                          color: const Color(0xFF0A1713),
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 84,
+                                    height: 84,
+                                    decoration: BoxDecoration(
+                                      color: AppBranding.darkEmerald
+                                          .withValues(alpha: 0.25),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFF34D399)
+                                            .withValues(alpha: 0.6),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.headphones_rounded,
+                                      color: Color(0xFF6EE7B7),
+                                      size: 40,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    _currentItem.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    t.vidBgAudioActiveNotice,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.72),
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: AppBranding.darkEmerald,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    onPressed: () =>
+                                        unawaited(_resumeFromBackgroundAudio()),
+                                    icon: const Icon(Icons.videocam_rounded),
+                                    label: Text(t.vidBgAudioResumeVideo),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        _buildVideoSurface(ctrl),
 
-                      // Gesture detector layer (disabled when locked)
-                      if (!_locked)
+                      // Gesture detector layer (disabled when locked, PiP, or audio-only)
+                      if (!_locked && !_inPipMode && !_bgAudioActive)
                         GestureDetector(
                           behavior: HitTestBehavior.translucent,
                           onTap: () {
@@ -467,6 +772,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                             final right = d.localPosition.dx > size.width / 2;
                             unawaited(_seekRelative(right ? 10 : -10));
                           },
+                          onLongPressStart: _onHoldSpeedStart,
+                          onLongPressMoveUpdate: _onHoldSpeedMove,
+                          onLongPressEnd: (_) => _onHoldSpeedEnd(),
+                          onLongPressCancel: _onHoldSpeedEnd,
                           onHorizontalDragStart: (_) {
                             _isDraggingH = true;
                             _seekDragTarget = pos;
@@ -533,7 +842,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                         ),
 
                       // Subtitle overlay
-                      if (sub.isNotEmpty)
+                      if (sub.isNotEmpty && !_inPipMode && !_bgAudioActive)
                         Positioned(
                           left: 20,
                           right: 20,
@@ -561,58 +870,164 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                           ),
                         ),
 
-                      // Double tap / Gesture HUD pills
-                      if (_doubleTapBadge != null)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.7),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Text(
-                              _doubleTapBadge!,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
+                      // Top-anchored Press-and-Hold Speed Rail (0.10x - 4.0x)
+                      if (_isHoldSpeedActive && !_inPipMode)
+                        Positioned(
+                          top: 12,
+                          left: 16,
+                          right: 16,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.84),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: const Color(0xFF34D399)
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.fast_forward_rounded,
+                                          color: Color(0xFF34D399),
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _fmtRate(_holdSpeed),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    SizedBox(
+                                      width: 240,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          for (final stop in _holdSpeedStops)
+                                            Container(
+                                              width: (stop - _holdSpeed).abs() <
+                                                      0.01
+                                                  ? 10
+                                                  : 4,
+                                              height: (stop - _holdSpeed).abs() <
+                                                      0.01
+                                                  ? 14
+                                                  : 7,
+                                              decoration: BoxDecoration(
+                                                color: (stop - _holdSpeed)
+                                                            .abs() <
+                                                        0.01
+                                                    ? const Color(0xFF34D399)
+                                                    : Colors.white38,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      t.vidHoldSpeedHint,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      if (_hudLabel != null)
-                        Center(
-                          child: Container(
-                            width: 150,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.74),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_hudIcon != null)
-                                  Icon(_hudIcon, color: Colors.white, size: 28),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _hudLabel!,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
+
+                      // Top-anchored HUD notices (never covers center Play/Pause buttons!)
+                      if (!_inPipMode &&
+                          !_isHoldSpeedActive &&
+                          (_doubleTapBadge != null || _hudLabel != null))
+                        Positioned(
+                          top: (_showControls && !_locked) ? 58 : 14,
+                          left: 16,
+                          right: 16,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 260),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.78),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.16),
                                   ),
                                 ),
-                                if (_hudProgress != null) ...[
-                                  const SizedBox(height: 8),
-                                  LinearProgressIndicator(
-                                    value: _hudProgress!.clamp(0.0, 1.0),
-                                    backgroundColor: Colors.white24,
-                                    color: const Color(0xFF34D399),
-                                  ),
-                                ],
-                              ],
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (_hudIcon != null &&
+                                            _doubleTapBadge == null) ...[
+                                          Icon(
+                                            _hudIcon,
+                                            color: const Color(0xFF34D399),
+                                            size: 18,
+                                          ),
+                                          const SizedBox(width: 7),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            _doubleTapBadge ?? _hudLabel!,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (_hudProgress != null &&
+                                        _doubleTapBadge == null) ...[
+                                      const SizedBox(height: 6),
+                                      SizedBox(
+                                        width: 140,
+                                        child: LinearProgressIndicator(
+                                          value: _hudProgress!.clamp(0.0, 1.0),
+                                          backgroundColor: Colors.white24,
+                                          color: const Color(0xFF34D399),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -636,8 +1051,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                           ),
                         ),
 
-                      // Full MX/VLC Overlay Controls
-                      if (_showControls && !_locked) ...[
+                      // Full MX/VLC Overlay Controls (hidden in PiP & Audio-Only)
+                      if (_showControls && !_locked && !_inPipMode && !_bgAudioActive) ...[
                         // Top bar
                         Positioned(
                           top: 0,
@@ -705,6 +1120,17 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                       );
                                     }
                                   },
+                                ),
+                                IconButton(
+                                  tooltip: t.vidShareLabel,
+                                  icon: const Icon(Icons.share_rounded,
+                                      color: Colors.white),
+                                  onPressed: () => unawaited(
+                                    shareMediaItem(
+                                      _currentItem,
+                                      displayTitle: _currentItem.name,
+                                    ),
+                                  ),
                                 ),
                                 IconButton(
                                   tooltip: t.proLockScreen,
@@ -924,6 +1350,37 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                         icon: const Icon(Icons.aspect_ratio_rounded,
                                             color: Colors.white, size: 20),
                                         onPressed: _cycleAspect,
+                                      ),
+                                      IconButton(
+                                        tooltip: t.vidPipLabel,
+                                        icon: const Icon(
+                                          Icons.picture_in_picture_alt_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => unawaited(_enterPip()),
+                                      ),
+                                      IconButton(
+                                        tooltip: t.vidBgAudioLabel,
+                                        icon: const Icon(
+                                          Icons.headphones_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => unawaited(
+                                          _startBackgroundAudioOnly(),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: t.vidRotateToggleLabel,
+                                        icon: const Icon(
+                                          Icons.screen_rotation_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => unawaited(
+                                          _toggleOrientationTilt(),
+                                        ),
                                       ),
                                       IconButton(
                                         icon: Icon(

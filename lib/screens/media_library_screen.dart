@@ -115,26 +115,44 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   bool _selectMode = false;
   final Set<String> _selectedKeys = {};
 
-  // Grid/List view & pinch-zoom density for Videos and Images (default: Grid)
+  // Universal Grid/List view & pinch-zoom density across all 8 categories.
+  // Defaults: Grid for Videos & Images, List for all others (persisted in Hive).
   final Map<MediaKind, bool> _gridModeByKind = {
     MediaKind.video: true,
     MediaKind.image: true,
+    MediaKind.pdf: false,
+    MediaKind.excel: false,
+    MediaKind.word: false,
+    MediaKind.ppt: false,
+    MediaKind.whiteboard: false,
+    MediaKind.audio: false,
   };
   final Map<MediaKind, int> _gridColsByKind = {};
   final Map<int, Offset> _gridPointerPositions = {};
+  final ScrollController _gridScrollCtrl = ScrollController();
+  final GlobalKey _gridViewportKey = GlobalKey();
   double _gridPinchStartDist = 0.0;
   int _gridPinchStartCols = 3;
   bool _gridPinching = false;
   bool _showGridColsBadge = false;
   Timer? _gridBadgeTimer;
 
-  bool _isGridCapableKind(MediaKind? kind) =>
-      kind == MediaKind.video || kind == MediaKind.image;
+  // Sweep (drag-to-select) state for Images & Videos grids
+  bool _sweepCandidate = false;
+  bool _sweepLockedScroll = false;
+  Offset _sweepStartGlobal = Offset.zero;
+  final Set<String> _sweepVisitedKeys = {};
+
+  bool _isGridCapableKind(MediaKind? kind) => kind != null;
+
+  bool _isSweepCapableKind(MediaKind? kind) =>
+      kind == MediaKind.image || kind == MediaKind.video;
 
   bool _isGridActiveForCurrent() =>
       _view == _HubView.kind &&
       _isGridCapableKind(_activeKind) &&
-      (_gridModeByKind[_activeKind!] ?? true);
+      (_gridModeByKind[_activeKind!] ??
+          (_activeKind == MediaKind.video || _activeKind == MediaKind.image));
 
   int _defaultColsForWidth(double width) =>
       width >= 900 ? 5 : (width >= 600 ? 4 : 3);
@@ -165,6 +183,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   @override
   void dispose() {
     _gridBadgeTimer?.cancel();
+    _gridScrollCtrl.dispose();
     WidgetsBinding.instance.removeObserver(this);
     MediaLibraryBridge.instance.setOnMediaChangedHandler(null);
     _searchCtrl.dispose();
@@ -226,6 +245,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final wbNotes = await WhiteboardStorageService.loadNotes();
     final cached = await MediaLibraryService.instance.loadCachedIndex();
     final trash = await MediaLibraryService.instance.loadTrash();
+    final gridPrefs = await MediaLibraryService.instance.loadGridModePrefs();
     final perm = await MediaLibraryBridge.instance.getStoragePermissionStatus();
     if (!mounted) return;
     setState(() {
@@ -233,6 +253,9 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
       _metaMap = meta;
       _wbNotes = wbNotes;
       _trashItems = trash;
+      _gridModeByKind
+        ..clear()
+        ..addAll(gridPrefs);
       _perm = perm;
       _allItems = _mergeAll(scanned: cached, wbNotes: wbNotes);
       _initialLoaded = true;
@@ -1423,10 +1446,18 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                         onPressed: () {
                           final kind = _activeKind;
                           if (kind == null) return;
+                          final nextVal = !(_gridModeByKind[kind] ??
+                              (kind == MediaKind.video ||
+                                  kind == MediaKind.image));
                           setState(() {
-                            _gridModeByKind[kind] =
-                                !(_gridModeByKind[kind] ?? true);
+                            _gridModeByKind[kind] = nextVal;
                           });
+                          unawaited(
+                            MediaLibraryService.instance.saveGridModePref(
+                              kind,
+                              nextVal,
+                            ),
+                          );
                         },
                       ),
                     if (hasSelectableList)
@@ -2237,6 +2268,39 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final cols = _gridColsFor(kind, width);
     final gap = cols >= 6 ? 3.0 : (cols >= 4 ? 4.0 : 6.0);
     final padH = cols >= 6 ? 4.0 : 8.0;
+    final isPureImage = kind == MediaKind.image;
+    final aspectRatio = isPureImage ? 1.0 : (cols >= 7 ? 0.72 : 0.79);
+    const padTop = 4.0;
+
+    void handleSweepAt(Offset globalPos) {
+      if (!_selectMode || !_isSweepCapableKind(kind)) return;
+      final box =
+          _gridViewportKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null) return;
+      final local = box.globalToLocal(globalPos);
+      if (local.dx < 0 || local.dx > box.size.width || local.dy < 0 || local.dy > box.size.height) {
+        return;
+      }
+      final availW = box.size.width - (padH * 2) - (gap * (cols - 1));
+      if (availW <= 0) return;
+      final cellW = availW / cols;
+      final cellH = cellW / aspectRatio;
+      final colF = (local.dx - padH) / (cellW + gap);
+      final scrollOff = _gridScrollCtrl.hasClients ? _gridScrollCtrl.offset : 0.0;
+      final rowF = (local.dy + scrollOff - padTop) / (cellH + gap);
+      final col = colF.floor();
+      final row = rowF.floor();
+      if (col < 0 || col >= cols || row < 0) return;
+      final idx = row * cols + col;
+      if (idx < 0 || idx >= items.length) return;
+      final key = items[idx].stableKey;
+      if (_sweepVisitedKeys.add(key) && !_selectedKeys.contains(key)) {
+        unawaited(HapticFeedback.selectionClick());
+        setState(() {
+          _selectedKeys.add(key);
+        });
+      }
+    }
 
     return Stack(
       children: [
@@ -2244,12 +2308,21 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           onPointerDown: (e) {
             _gridPointerPositions[e.pointer] = e.position;
             if (_gridPointerPositions.length == 2) {
+              _sweepCandidate = false;
+              _sweepLockedScroll = false;
+              _sweepVisitedKeys.clear();
               final pts = _gridPointerPositions.values.toList();
               _gridPinchStartDist = (pts[0] - pts[1]).distance;
               _gridPinchStartCols = _gridColsFor(kind, width);
               if (!_gridPinching) {
                 setState(() => _gridPinching = true);
               }
+            } else if (_gridPointerPositions.length == 1 &&
+                _selectMode &&
+                _isSweepCapableKind(kind)) {
+              _sweepCandidate = true;
+              _sweepStartGlobal = e.position;
+              _sweepVisitedKeys.clear();
             }
           },
           onPointerMove: (e) {
@@ -2273,6 +2346,24 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 }
                 _flashGridColsBadge();
               }
+            } else if (_gridPointerPositions.length == 1 &&
+                _selectMode &&
+                _isSweepCapableKind(kind)) {
+              if (!_sweepLockedScroll && _sweepCandidate) {
+                final delta = e.position - _sweepStartGlobal;
+                if (delta.dx.abs() >= 12.0 &&
+                    delta.dx.abs() >= delta.dy.abs() * 0.75) {
+                  setState(() => _sweepLockedScroll = true);
+                  handleSweepAt(_sweepStartGlobal);
+                  handleSweepAt(e.position);
+                } else if (delta.dy.abs() >= 22.0 &&
+                    delta.dy.abs() > delta.dx.abs() * 1.4) {
+                  // Clear vertical scroll intent; cancel sweep for this stroke
+                  _sweepCandidate = false;
+                }
+              } else if (_sweepLockedScroll) {
+                handleSweepAt(e.position);
+              }
             }
           },
           onPointerUp: (e) {
@@ -2280,28 +2371,76 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
             if (_gridPointerPositions.length < 2 && _gridPinching) {
               setState(() => _gridPinching = false);
             }
+            if (_gridPointerPositions.isEmpty) {
+              _sweepCandidate = false;
+              _sweepVisitedKeys.clear();
+              if (_sweepLockedScroll) {
+                setState(() => _sweepLockedScroll = false);
+              }
+            }
           },
           onPointerCancel: (e) {
             _gridPointerPositions.remove(e.pointer);
             if (_gridPointerPositions.length < 2 && _gridPinching) {
               setState(() => _gridPinching = false);
             }
+            if (_gridPointerPositions.isEmpty) {
+              _sweepCandidate = false;
+              _sweepVisitedKeys.clear();
+              if (_sweepLockedScroll) {
+                setState(() => _sweepLockedScroll = false);
+              }
+            }
           },
-          child: GridView.builder(
-            physics: _gridPinching
-                ? const NeverScrollableScrollPhysics()
-                : const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(padH, 4, padH, 28),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              crossAxisSpacing: gap,
-              mainAxisSpacing: gap,
-              childAspectRatio: 1.0,
+          child: KeyedSubtree(
+            key: _gridViewportKey,
+            child: GridView.builder(
+              controller: _gridScrollCtrl,
+              physics: (_gridPinching || _sweepLockedScroll)
+                  ? const NeverScrollableScrollPhysics()
+                  : const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(padH, padTop, padH, 28),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: gap,
+                mainAxisSpacing: gap,
+                childAspectRatio: aspectRatio,
+              ),
+              itemCount: items.length,
+              itemBuilder: (_, i) => _buildMediaGridTile(t, items[i], cols),
             ),
-            itemCount: items.length,
-            itemBuilder: (_, i) => _buildMediaGridTile(t, items[i], cols),
           ),
         ),
+        if (_selectMode && _isSweepCapableKind(kind))
+          Positioned(
+            bottom: 10,
+            left: 16,
+            right: 16,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    t.anyFileSweepSelectHint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_showGridColsBadge)
           Positioned(
             top: 12,
@@ -2348,17 +2487,146 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final isSelected = _selectedKeys.contains(item.stableKey);
     final radius = cols >= 6 ? 4.0 : (cols >= 4 ? 8.0 : 12.0);
     final duration = item.isVideo ? item.formattedDuration : '';
+    final isPureImage = item.isImage;
+    final cs = Theme.of(context).colorScheme;
+    final title = _displayTitleFor(item);
+    final ext = item.effectiveExtension.toUpperCase();
 
-    if ((item.isVideo || item.isImage) && !_thumbs.containsKey(item.stableKey)) {
+    if ((item.isVideo || item.isImage || item.isPdf) &&
+        !_thumbs.containsKey(item.stableKey)) {
       unawaited(_ensureThumb(item));
     }
 
+    final previewBox = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (thumb != null && thumb.isNotEmpty)
+          Image.memory(
+            thumb,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+          )
+        else
+          Container(
+            color: accent.withValues(alpha: 0.14),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  MediaFormatMeta.icon(item.kind),
+                  color: accent.withValues(alpha: 0.85),
+                  size: cols >= 7 ? 16 : (cols >= 5 ? 22 : 30),
+                ),
+                if (ext.isNotEmpty && cols <= 5 && !item.isVideo && !item.isImage)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      ext,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: cols >= 4 ? 8.5 : 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (duration.isNotEmpty && cols <= 7)
+          Positioned(
+            right: cols >= 5 ? 2 : 5,
+            bottom: cols >= 5 ? 2 : 5,
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: cols >= 5 ? 3 : 5,
+                vertical: cols >= 5 ? 1 : 2,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.68),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                duration,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: cols >= 6 ? 7.5 : (cols >= 4 ? 9.0 : 10.5),
+                  fontWeight: FontWeight.w700,
+                  height: 1.05,
+                ),
+              ),
+            ),
+          ),
+        if (isSelected)
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF047857).withValues(alpha: 0.28),
+              border: Border.all(
+                color: const Color(0xFF047857),
+                width: cols >= 6 ? 2.0 : 2.8,
+              ),
+              borderRadius: BorderRadius.circular(radius),
+            ),
+          ),
+        if (_selectMode)
+          Positioned(
+            top: cols >= 6 ? 2 : 5,
+            right: cols >= 6 ? 2 : 5,
+            child: Container(
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? const Color(0xFF047857)
+                    : Colors.black.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+              ),
+              padding: const EdgeInsets.all(1.5),
+              child: Icon(
+                isSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: Colors.white,
+                size: cols >= 6 ? 13 : 19,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    if (isPureImage) {
+      return Material(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onLongPress: () =>
+              _toggleSelection(item.stableKey, fromLongPress: true),
+          onTap: () async {
+            if (_selectMode) {
+              _toggleSelection(item.stableKey);
+              return;
+            }
+            await openAnyMediaItem(
+              context,
+              item,
+              meta: meta,
+              queue: _currentItems(),
+            );
+            await _reloadMetaAndFolders();
+          },
+          child: previewBox,
+        ),
+      );
+    }
+
+    final fontSize = cols >= 7 ? 7.5 : (cols >= 5 ? 8.5 : (cols >= 4 ? 9.5 : 10.5));
     return Material(
-      color: accent.withValues(alpha: 0.14),
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(radius),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onLongPress: () => _toggleSelection(item.stableKey, fromLongPress: true),
+        borderRadius: BorderRadius.circular(radius),
+        onLongPress: () =>
+            _toggleSelection(item.stableKey, fromLongPress: true),
         onTap: () async {
           if (_selectMode) {
             _toggleSelection(item.stableKey);
@@ -2372,79 +2640,33 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           );
           await _reloadMetaAndFolders();
         },
-        child: Stack(
-          fit: StackFit.expand,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (thumb != null && thumb.isNotEmpty)
-              Image.memory(
-                thumb,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-              )
-            else
-              Center(
-                child: Icon(
-                  MediaFormatMeta.icon(item.kind),
-                  color: accent.withValues(alpha: 0.72),
-                  size: cols >= 7 ? 18 : (cols >= 5 ? 24 : 32),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: previewBox,
+              ),
+            ),
+            SizedBox(height: cols >= 6 ? 2 : 3),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: cols >= 6 ? 1 : 2),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  height: 1.15,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected
+                      ? const Color(0xFF047857)
+                      : cs.onSurface.withValues(alpha: 0.9),
                 ),
               ),
-            if (duration.isNotEmpty && cols <= 7)
-              Positioned(
-                right: cols >= 5 ? 2 : 5,
-                bottom: cols >= 5 ? 2 : 5,
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: cols >= 5 ? 3 : 5,
-                    vertical: cols >= 5 ? 1 : 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.68),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    duration,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: cols >= 6 ? 7.5 : (cols >= 4 ? 9.0 : 10.5),
-                      fontWeight: FontWeight.w700,
-                      height: 1.05,
-                    ),
-                  ),
-                ),
-              ),
-            if (isSelected)
-              Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF047857).withValues(alpha: 0.28),
-                  border: Border.all(
-                    color: const Color(0xFF047857),
-                    width: cols >= 6 ? 2.0 : 2.8,
-                  ),
-                  borderRadius: BorderRadius.circular(radius),
-                ),
-              ),
-            if (_selectMode)
-              Positioned(
-                top: cols >= 6 ? 2 : 5,
-                right: cols >= 6 ? 2 : 5,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFF047857)
-                        : Colors.black.withValues(alpha: 0.45),
-                    shape: BoxShape.circle,
-                  ),
-                  padding: const EdgeInsets.all(1.5),
-                  child: Icon(
-                    isSelected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: Colors.white,
-                    size: cols >= 6 ? 13 : 19,
-                  ),
-                ),
-              ),
+            ),
           ],
         ),
       ),

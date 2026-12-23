@@ -2824,5 +2824,135 @@ class AppStrings {
         'സൂം 100% ആക്കാൻ ടാപ്പ് ചെയ്യുക',
         'اضغط لإعادة الضبط إلى 100%',
       );
-}
 
+  // ----- AnyFile Universal Grid / Sweep Select -----
+  String get anyFileSweepSelectHint => _p(
+        'Drag across items to select',
+        'ഒന്നിലധികം തിരഞ്ഞെടുക്കാൻ മുകളിലൂടെ വിരൽ നീക്കുക',
+        'اسحب فوق العناصر لتحديدها',
+      );
+
+  // ----- Video Player Pro -----
+  String get vidPipLabel => _p('Popup', 'പോപ്പ് അപ്പ്', 'نافذة');
+  String get vidBgAudioLabel => _p('Audio Only', 'ഓഡിയോ മാത്രം', 'صوت فقط');
+  String get vidBgAudioActiveNotice => _p(
+        'Playing audio in background with notification controls.',
+        'ബാക്ക്ഗ്രൗണ്ടിൽ ഓഡിയോ പ്ലേ ചെയ്യുന്നു (നോട്ടിഫിക്കേഷൻ കൺട്രോൾ ലഭ്യം).',
+        'يتم التشغيل في الخلفية مع عناصر تحكم الإشعار.',
+      );
+  String get vidBgAudioResumeVideo => _p(
+        'Back to Video',
+        'വീഡിയോയിലേക്ക് മടങ്ങുക',
+        'العودة للفيديو',
+      );
+  String get vidBgAudioUnsupported => _p(
+        'Background audio is available on Android.',
+        'ബാക്ക്ഗ്രൗണ്ട് ഓഡിയോ Android-ൽ മാത്രമാണ് ലഭ്യം.',
+        'الصوت في الخلفية متاح على Android.',
+      );
+  String get vidPipUnsupported => _p(
+        'Popup mode (PiP) is not supported on this device.',
+        'ഈ ഉപകരണത്തിൽ പോപ്പ് അപ്പ് (PiP) പിന്തുണയ്ക്കുന്നില്ല.',
+        'وضع النافذة (PiP) غير مدعوم على هذا الجهاز.',
+      );
+  String get vidRotateToggleLabel => _p('Rotate', 'തിരിക്കുക', 'تدوير');
+  String get vidShareLabel => _p('Share', 'ഷെയർ', 'مشاركة');
+  String get vidHoldSpeedHint => _p(
+        'Slide left/right to set hold speed',
+        'വേഗത മാറ്റാൻ ഇടത്തോട്ടും വലത്തോട്ടും നീക്കുക',
+        'اسحب يميناً أو يساراً لضبط السرعة',
+      );
+  String vidHoldSpeedSaved(String rate) => _p(
+        'Hold speed saved: $rate',
+        'ഹോൾഡ് സ്പീഡ് സേവ് ചെയ്തു: $rate',
+        'تم حفظ سرعة الضغط: $rate',
+      );
+  String vidNormalSpeedLabel(String rate) => _p(
+        'Speed $rate',
+        'വേഗത $rate',
+        'السرعة $rate',
+      );
+
+  // ----- Image Editor Studio -----
+  String get ieTabCrop => _p('Crop', 'ക്രോപ്പ്', 'قص');
+  String get ieTabFilters => _p('Filters', 'ഫിൽട്ടർ', 'فلاتر');
+  String get ieTabAdjust => _p('Adjust', 'അഡ്ജസ്റ്റ്', 'تعديل');
+  String get ieTabText => _p('Text', 'ടെക്സ്റ്റ്', 'نص');
+  String get ieTabDraw => _p('Draw', 'വരയ്ക്കുക', 'رسم');
+  String get iePanZoomHint => _p(
+        'Pinch to zoom & drag • Pick a tool below',
+        'സൂം ചെയ്യാനും നീക്കാനും വിരൽ ഉപയോഗിക്കുക',
+        'قرّب للتكبير واسحب • اختر أداة بالأسفل',
+      );
+  String get ieHoldCompareHint => _p(
+        'Hold to compare',
+        'താരതമ്യം ചെയ്യാൻ അമർത്തിപ്പിടിക്കുക',
+        'اضغط مطولاً للمقارنة',
+      );
+  String get ieFlipH => _p('Flip H', 'തിരിക്കുക H', 'قلب أفقي');
+  String get ieFlipV => _p('Flip V', 'തിരിക്കുക V', 'قلب عمودي');
+  String get ieRotateLeft => _p('Rotate L', 'ഇടത് 90°', 'تدوير يسار');
+  String get ieRotateRight => _p('Rotate R', 'വലത് 90°', 'تدوير يمين');
+  String get ieStretchLabel => _p('Stretch & Size', 'സ്ട്രെച്ച് & സൈസ്', 'تمديد وحجم');
+  String get ieStretchX => _p('Width', 'വീതി', 'العرض');
+  String get ieStretchY => _p('Height', 'ഉയരം', 'الارتفاع');
+  String get ieRatioFree => _p('Free', 'ഫ്രീ', 'حر');
+  String get ieCropResetBtn => _p('Reset', 'റീസെറ്റ്', 'إعادة');
+  String get ieCropApplyBtn => _p('Apply Crop', 'ക്രോപ്പ് നൽകുക', 'تطبيق القص');
+  String get iePackBasic => _p('Basic', 'ബേസിക്', 'أساسي');
+  String get iePackCinematic => _p('Cinematic', 'സിനിമാറ്റിക്', 'سينمائي');
+  String get iePackPortrait => _p('Portrait', 'പോർട്രെയ്റ്റ്', 'بورتريه');
+  String get iePackVintage => _p('Vintage', 'വിന്റേജ്', 'عتيق');
+  String get iePackMono => _p('B&W', 'ബ്ലാക്ക് & വൈറ്റ്', 'أبيض وأسود');
+  String get iePackVivid => _p('Vivid', 'വിവിഡ്', 'حيوي');
+  String get iePackTemp => _p('Warm/Cool', 'വാം/കൂൾ', 'دافئ/بارد');
+  String get iePackDoc => _p('Document', 'ഡോക്യുമെന്റ്', 'مستند');
+  String get ieTuneBrightness => _p('Light', 'വെളിച്ചം', 'السطوع');
+  String get ieTuneContrast => _p('Contrast', 'കോൺട്രാസ്റ്റ്', 'التباين');
+  String get ieTuneSaturation => _p('Color', 'കളർ', 'التشبع');
+  String get ieTuneExposure => _p('Exposure', 'എക്സ്പോഷർ', 'التعريض');
+  String get ieTuneWarmth => _p('Warmth', 'വാംത്ത്', 'الدفء');
+  String get ieTuneTint => _p('Tint', 'ടിന്റ്', 'الصبغة');
+  String get ieTuneHighlights => _p('Highlights', 'ഹൈലൈറ്റ്', 'الإضاءات');
+  String get ieTuneShadows => _p('Shadows', 'ഷാഡോ', 'الظلال');
+  String get ieTuneSharpness => _p('Sharp', 'ഷാർപ്നസ്', 'الحدة');
+  String get ieTuneVignette => _p('Vignette', 'വിഗ്നെറ്റ്', 'تظليل');
+  String get ieTuneFade => _p('Fade', 'ഫേഡ്', 'تلاشي');
+  String get ieTuneReset => _p('Reset All', 'റീസെറ്റ്', 'إعادة الكل');
+  String get ieTextAddBtn => _p('Add Text', 'ടെക്സ്റ്റ് ചേർക്കുക', 'إضافة نص');
+  String get ieTextEditBtn => _p('Edit', 'മാറ്റുക', 'تعديل');
+  String get ieTextDeleteBtn => _p('Delete', 'നീക്കുക', 'حذف');
+  String get ieTextFontLabel => _p('Font', 'ഫോണ്ട്', 'الخط');
+  String get ieTextStyleLabel => _p('Design', 'ഡിസൈൻ', 'التصميم');
+  String get ieTextSizeLabel => _p('Size', 'സൈസ്', 'الحجم');
+  String get ieTextColorLabel => _p('Color', 'കളർ', 'اللون');
+  String get ieTextBgLabel => _p('Bg', 'ബാക്ക്ഗ്രൗണ്ട്', 'الخلفية');
+  String get ieTextShadowLabel => _p('Shadow', 'ഷാഡോ', 'الظل');
+  String get ieTextOutlineLabel => _p('Outline', 'ഔട്ട്ലൈൻ', 'إطار');
+  String get ieTextBold => _p('B', 'B', 'B');
+  String get ieTextItalic => _p('I', 'I', 'I');
+  String get ieTextUnderline => _p('U', 'U', 'U');
+  String get ieTextStyleClassic => _p('Classic', 'ക്ലാസിക്', 'كلاسيك');
+  String get ieTextStyleBadge => _p('Badge', 'ബാഡ്ജ്', 'شارة');
+  String get ieTextStylePill => _p('Pill', 'പിൽ', 'حبة');
+  String get ieTextStyleOutline => _p('Outline', 'ഔട്ട്ലൈൻ', 'محدد');
+  String get ieTextStyleGlow => _p('Glow', 'ഗ്ലോ', 'توهج');
+  String get ieTextStyleQuote => _p('Quote', 'കോട്ട്', 'اقتباس');
+  String get ieTextNoneColor => _p('None', 'ഒന്നുമില്ല', 'بدون');
+  String get ieTextTapHint => _p(
+        'Tap text to select • Drag to move • Corner handle to resize',
+        'സെലക്ട് ചെയ്യാൻ ടാപ്പ് ചെയ്യുക • നീക്കാൻ ഡ്രാഗ് ചെയ്യുക',
+        'اضغط للتحديد • اسحب للتحريك • اسحب الزاوية لتغيير الحجم',
+      );
+  String get ieTextDefaultSample => _p(
+        'Double tap to edit',
+        'മാറ്റാൻ ടാപ്പ് ചെയ്യുക',
+        'اضغط مرتين للتعديل',
+      );
+  String get ieTextDialogTitle => _p(
+        'Enter Text',
+        'ടെക്സ്റ്റ് ടൈപ്പ് ചെയ്യുക',
+        'أدخل النص',
+      );
+  String get ieTextAlignLabel => _p('Align', 'അലൈൻ', 'محاذاة');
+}

@@ -6,6 +6,7 @@ import 'media_library_models.dart';
 
 typedef ExternalMediaHandler = void Function(MediaLibraryItem item);
 typedef MediaLibraryChangedHandler = void Function();
+typedef PipModeChangedHandler = void Function(bool inPipMode);
 
 /// Cross-platform bridge for device storage scanning, Open With intents,
 /// native Android PdfRenderer / Web pdf.js rendering, video/PDF thumbnails,
@@ -22,6 +23,10 @@ class MediaLibraryBridge {
 
   void setOnMediaChangedHandler(MediaLibraryChangedHandler? handler) {
     impl.setOnMediaChangedHandlerImpl(handler);
+  }
+
+  void setOnPipModeChangedHandler(PipModeChangedHandler? handler) {
+    impl.setOnPipModeChangedHandlerImpl(handler);
   }
 
   Future<MediaLibraryItem?> consumeInitialExternalFile() {
@@ -349,4 +354,27 @@ class MediaLibraryBridge {
 
   Future<bool> deleteTrashedFile(String trashPath) =>
       impl.deleteTrashedFileImpl(trashPath);
+
+  Future<bool> isPipSupported() => impl.isPipSupportedImpl();
+
+  Future<bool> enterPipMode({double aspectW = 16, double aspectH = 9}) =>
+      impl.enterPipModeImpl(aspectW: aspectW, aspectH: aspectH);
+
+  Future<bool> startVideoBgAudio({
+    String? filePath,
+    String? contentUri,
+    required String title,
+    required int positionMs,
+  }) =>
+      impl.startVideoBgAudioImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        title: title,
+        positionMs: positionMs,
+      );
+
+  Future<int> stopVideoBgAudio() => impl.stopVideoBgAudioImpl();
+
+  Future<Map<String, dynamic>> getVideoBgAudioState() =>
+      impl.getVideoBgAudioStateImpl();
 }

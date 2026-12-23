@@ -25,6 +25,8 @@ void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {}
 
 void setOnMediaChangedHandlerImpl(MediaLibraryChangedHandler? handler) {}
 
+void setOnPipModeChangedHandlerImpl(PipModeChangedHandler? handler) {}
+
 Future<MediaLibraryItem?> consumeInitialExternalFileImpl() async => null;
 
 Future<StoragePermissionInfo> getStoragePermissionStatusImpl() async =>
@@ -575,3 +577,24 @@ Future<bool> restoreFileFromTrashImpl({
     false;
 
 Future<bool> deleteTrashedFileImpl(String trashPath) async => false;
+
+Future<bool> isPipSupportedImpl() async => false;
+
+Future<bool> enterPipModeImpl({
+  double aspectW = 16,
+  double aspectH = 9,
+}) async =>
+    false;
+
+Future<bool> startVideoBgAudioImpl({
+  String? filePath,
+  String? contentUri,
+  required String title,
+  required int positionMs,
+}) async =>
+    false;
+
+Future<int> stopVideoBgAudioImpl() async => 0;
+
+Future<Map<String, dynamic>> getVideoBgAudioStateImpl() async =>
+    {'active': false, 'playing': false, 'positionMs': 0, 'title': ''};

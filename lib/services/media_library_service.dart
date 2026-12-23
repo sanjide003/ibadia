@@ -18,6 +18,8 @@ class MediaLibraryService {
   static const String _pdfCustomColorsKey = 'pdf_custom_colors_v1';
   static const String _pdfInkDraftsKey = 'pdf_ink_drafts_v1';
   static const String _pdfMasksKey = 'pdf_masks_v1';
+  static const String _gridPrefsKey = 'anyfile_grid_mode_v1';
+  static const String _videoHoldSpeedKey = 'anyfile_video_hold_speed_v1';
 
   // Web session memory cache for manually imported PDFs & Videos.
   final List<MediaLibraryItem> _importedItems = [];
@@ -658,5 +660,72 @@ class MediaLibraryService {
       map[itemKey] = docObj;
     }
     await _saveAllMasksMap(map);
+  }
+
+  // ----- Per-Category AnyFile Grid/List View Preferences -----
+
+  Future<Map<MediaKind, bool>> loadGridModePrefs() async {
+    final defaults = <MediaKind, bool>{
+      MediaKind.video: true,
+      MediaKind.image: true,
+      MediaKind.pdf: false,
+      MediaKind.excel: false,
+      MediaKind.word: false,
+      MediaKind.ppt: false,
+      MediaKind.whiteboard: false,
+      MediaKind.audio: false,
+    };
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_gridPrefsKey);
+      if (raw is! String || raw.isEmpty) return defaults;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return defaults;
+      for (final kind in MediaKind.values) {
+        final v = decoded[kind.name];
+        if (v is bool) {
+          defaults[kind] = v;
+        }
+      }
+    } catch (_) {}
+    return defaults;
+  }
+
+  Future<void> saveGridModePref(MediaKind kind, bool isGrid) async {
+    try {
+      final prefs = await loadGridModePrefs();
+      prefs[kind] = isGrid;
+      final map = <String, bool>{};
+      prefs.forEach((k, v) => map[k.name] = v);
+      await HiveDb.instance.ensureInitialized();
+      await HiveDb.instance.appPrefsBox.put(_gridPrefsKey, jsonEncode(map));
+      await HiveDb.instance.appPrefsBox.flush();
+    } catch (_) {}
+  }
+
+  // ----- Video Player Remembered Press-and-Hold Speed (0.10x - 4.0x) -----
+
+  Future<double> loadVideoHoldSpeed() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_videoHoldSpeedKey);
+      if (raw is num) {
+        return raw.toDouble().clamp(0.10, 4.0);
+      }
+      if (raw is String) {
+        final parsed = double.tryParse(raw);
+        if (parsed != null) return parsed.clamp(0.10, 4.0);
+      }
+    } catch (_) {}
+    return 2.0;
+  }
+
+  Future<void> saveVideoHoldSpeed(double speed) async {
+    try {
+      final safe = speed.clamp(0.10, 4.0);
+      await HiveDb.instance.ensureInitialized();
+      await HiveDb.instance.appPrefsBox.put(_videoHoldSpeedKey, safe);
+      await HiveDb.instance.appPrefsBox.flush();
+    } catch (_) {}
   }
 }

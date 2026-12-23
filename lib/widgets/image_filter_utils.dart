@@ -5,6 +5,18 @@ import 'package:flutter/material.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 
+/// Categorized filter pack identifier for the inline Image Editor filter browser.
+enum ImageFilterPack {
+  basic,
+  cinematic,
+  portrait,
+  vintage,
+  mono,
+  vivid,
+  temp,
+  document,
+}
+
 /// Photo filter configuration shared between Whiteboard image layers and AnyFile Image Editor.
 class WhiteboardImageFilter {
   final String presetId;
@@ -13,6 +25,14 @@ class WhiteboardImageFilter {
   final double saturation; // -1.0 .. 1.0
   final double warmth; // -1.0 .. 1.0
   final bool grayscale;
+  // Extended manual tuning fields (default 0.0 for backward compatibility)
+  final double exposure; // -1.0 .. 1.0
+  final double tint; // -1.0 .. 1.0 (green <-> magenta)
+  final double highlights; // -1.0 .. 1.0
+  final double shadows; // -1.0 .. 1.0
+  final double sharpness; // 0.0 .. 1.0
+  final double vignette; // 0.0 .. 1.0
+  final double fade; // 0.0 .. 1.0
 
   const WhiteboardImageFilter({
     this.presetId = 'original',
@@ -21,6 +41,13 @@ class WhiteboardImageFilter {
     this.saturation = 0.0,
     this.warmth = 0.0,
     this.grayscale = false,
+    this.exposure = 0.0,
+    this.tint = 0.0,
+    this.highlights = 0.0,
+    this.shadows = 0.0,
+    this.sharpness = 0.0,
+    this.vignette = 0.0,
+    this.fade = 0.0,
   });
 
   static const WhiteboardImageFilter original = WhiteboardImageFilter();
@@ -36,13 +63,193 @@ class WhiteboardImageFilter {
     'soft',
   ];
 
+  static const Map<ImageFilterPack, List<String>> packPresets = {
+    ImageFilterPack.basic: ['original', 'autoFix', 'cleanBright', 'crisp'],
+    ImageFilterPack.cinematic: ['tealOrange', 'moodyFilm', 'noirCinema', 'goldenHour'],
+    ImageFilterPack.portrait: ['softSkin', 'warmGlow', 'studioPop', 'airLight'],
+    ImageFilterPack.vintage: ['sepia', 'faded70s', 'polaroid', 'retroWarm'],
+    ImageFilterPack.mono: ['bw', 'highContrastBw', 'silverMono', 'slateBw'],
+    ImageFilterPack.vivid: ['vivid', 'emeraldLush', 'sunsetPop', 'punchy'],
+    ImageFilterPack.temp: ['warm', 'cool', 'amberTone', 'arcticBlue'],
+    ImageFilterPack.document: ['docScan', 'cleanWhite', 'highInk', 'paperWarm'],
+  };
+
+  static String packLabel(ImageFilterPack pack, AppStrings t) {
+    switch (pack) {
+      case ImageFilterPack.basic:
+        return t.iePackBasic;
+      case ImageFilterPack.cinematic:
+        return t.iePackCinematic;
+      case ImageFilterPack.portrait:
+        return t.iePackPortrait;
+      case ImageFilterPack.vintage:
+        return t.iePackVintage;
+      case ImageFilterPack.mono:
+        return t.iePackMono;
+      case ImageFilterPack.vivid:
+        return t.iePackVivid;
+      case ImageFilterPack.temp:
+        return t.iePackTemp;
+      case ImageFilterPack.document:
+        return t.iePackDoc;
+    }
+  }
+
   static WhiteboardImageFilter fromPreset(String id) {
     switch (id) {
+      case 'autoFix':
+        return const WhiteboardImageFilter(
+          presetId: 'autoFix',
+          exposure: 0.08,
+          contrast: 0.14,
+          saturation: 0.12,
+          shadows: 0.16,
+          highlights: -0.10,
+          sharpness: 0.18,
+        );
+      case 'cleanBright':
+        return const WhiteboardImageFilter(
+          presetId: 'cleanBright',
+          brightness: 0.12,
+          exposure: 0.14,
+          contrast: 0.08,
+          saturation: 0.06,
+        );
+      case 'crisp':
+        return const WhiteboardImageFilter(
+          presetId: 'crisp',
+          contrast: 0.24,
+          saturation: 0.10,
+          sharpness: 0.38,
+        );
+      case 'tealOrange':
+        return const WhiteboardImageFilter(
+          presetId: 'tealOrange',
+          contrast: 0.20,
+          saturation: 0.22,
+          warmth: 0.18,
+          tint: -0.18,
+          vignette: 0.22,
+        );
+      case 'moodyFilm':
+        return const WhiteboardImageFilter(
+          presetId: 'moodyFilm',
+          brightness: -0.06,
+          contrast: 0.22,
+          saturation: -0.18,
+          fade: 0.24,
+          shadows: -0.12,
+          vignette: 0.35,
+        );
+      case 'noirCinema':
+        return const WhiteboardImageFilter(
+          presetId: 'noirCinema',
+          grayscale: true,
+          contrast: 0.44,
+          brightness: -0.06,
+          vignette: 0.42,
+        );
+      case 'goldenHour':
+        return const WhiteboardImageFilter(
+          presetId: 'goldenHour',
+          brightness: 0.06,
+          warmth: 0.56,
+          saturation: 0.24,
+          highlights: 0.12,
+          fade: 0.08,
+        );
+      case 'softSkin':
+        return const WhiteboardImageFilter(
+          presetId: 'softSkin',
+          brightness: 0.10,
+          contrast: -0.12,
+          saturation: -0.08,
+          warmth: 0.14,
+          shadows: 0.20,
+        );
+      case 'warmGlow':
+        return const WhiteboardImageFilter(
+          presetId: 'warmGlow',
+          exposure: 0.10,
+          warmth: 0.32,
+          tint: 0.10,
+          fade: 0.10,
+          saturation: 0.10,
+        );
+      case 'studioPop':
+        return const WhiteboardImageFilter(
+          presetId: 'studioPop',
+          contrast: 0.18,
+          exposure: 0.08,
+          saturation: 0.16,
+          sharpness: 0.25,
+          vignette: 0.12,
+        );
+      case 'airLight':
+        return const WhiteboardImageFilter(
+          presetId: 'airLight',
+          exposure: 0.22,
+          contrast: -0.08,
+          saturation: -0.10,
+          highlights: -0.12,
+          shadows: 0.26,
+        );
+      case 'faded70s':
+        return const WhiteboardImageFilter(
+          presetId: 'faded70s',
+          warmth: 0.34,
+          tint: 0.14,
+          saturation: -0.22,
+          fade: 0.42,
+          contrast: -0.06,
+        );
+      case 'polaroid':
+        return const WhiteboardImageFilter(
+          presetId: 'polaroid',
+          brightness: 0.08,
+          warmth: 0.22,
+          tint: -0.10,
+          fade: 0.28,
+          contrast: 0.10,
+          vignette: 0.18,
+        );
+      case 'retroWarm':
+        return const WhiteboardImageFilter(
+          presetId: 'retroWarm',
+          warmth: 0.48,
+          contrast: 0.12,
+          saturation: -0.28,
+          fade: 0.22,
+          vignette: 0.28,
+        );
       case 'bw':
         return const WhiteboardImageFilter(
           presetId: 'bw',
           contrast: 0.14,
           grayscale: true,
+        );
+      case 'highContrastBw':
+        return const WhiteboardImageFilter(
+          presetId: 'highContrastBw',
+          grayscale: true,
+          contrast: 0.56,
+          sharpness: 0.30,
+        );
+      case 'silverMono':
+        return const WhiteboardImageFilter(
+          presetId: 'silverMono',
+          grayscale: true,
+          brightness: 0.08,
+          contrast: 0.10,
+          fade: 0.22,
+        );
+      case 'slateBw':
+        return const WhiteboardImageFilter(
+          presetId: 'slateBw',
+          grayscale: true,
+          warmth: -0.22,
+          contrast: 0.24,
+          vignette: 0.20,
         );
       case 'docScan':
         return const WhiteboardImageFilter(
@@ -50,12 +257,61 @@ class WhiteboardImageFilter {
           brightness: 0.10,
           contrast: 0.42,
           grayscale: true,
+          sharpness: 0.40,
+        );
+      case 'cleanWhite':
+        return const WhiteboardImageFilter(
+          presetId: 'cleanWhite',
+          exposure: 0.24,
+          contrast: 0.38,
+          highlights: 0.22,
+          saturation: -0.15,
+        );
+      case 'highInk':
+        return const WhiteboardImageFilter(
+          presetId: 'highInk',
+          grayscale: true,
+          exposure: 0.14,
+          contrast: 0.72,
+          sharpness: 0.50,
+        );
+      case 'paperWarm':
+        return const WhiteboardImageFilter(
+          presetId: 'paperWarm',
+          brightness: 0.10,
+          contrast: 0.28,
+          warmth: 0.24,
+          saturation: -0.45,
         );
       case 'vivid':
         return const WhiteboardImageFilter(
           presetId: 'vivid',
           contrast: 0.14,
           saturation: 0.42,
+        );
+      case 'emeraldLush':
+        return const WhiteboardImageFilter(
+          presetId: 'emeraldLush',
+          saturation: 0.34,
+          tint: -0.26,
+          contrast: 0.16,
+          shadows: 0.12,
+        );
+      case 'sunsetPop':
+        return const WhiteboardImageFilter(
+          presetId: 'sunsetPop',
+          saturation: 0.46,
+          warmth: 0.42,
+          tint: 0.16,
+          contrast: 0.18,
+        );
+      case 'punchy':
+        return const WhiteboardImageFilter(
+          presetId: 'punchy',
+          contrast: 0.36,
+          saturation: 0.32,
+          sharpness: 0.32,
+          vignette: 0.14,
         );
       case 'warm':
         return const WhiteboardImageFilter(
@@ -69,6 +325,21 @@ class WhiteboardImageFilter {
           presetId: 'cool',
           contrast: 0.06,
           warmth: -0.45,
+        );
+      case 'amberTone':
+        return const WhiteboardImageFilter(
+          presetId: 'amberTone',
+          warmth: 0.68,
+          contrast: 0.10,
+          brightness: 0.04,
+        );
+      case 'arcticBlue':
+        return const WhiteboardImageFilter(
+          presetId: 'arcticBlue',
+          warmth: -0.64,
+          exposure: 0.06,
+          contrast: 0.12,
+          tint: -0.10,
         );
       case 'sepia':
         return const WhiteboardImageFilter(
@@ -107,6 +378,56 @@ class WhiteboardImageFilter {
         return t.wbFilterSepia;
       case 'soft':
         return t.wbFilterSoft;
+      case 'autoFix':
+        return 'Auto';
+      case 'cleanBright':
+        return 'Bright';
+      case 'crisp':
+        return 'Crisp';
+      case 'tealOrange':
+        return 'Teal';
+      case 'moodyFilm':
+        return 'Moody';
+      case 'noirCinema':
+        return 'Noir';
+      case 'goldenHour':
+        return 'Golden';
+      case 'softSkin':
+        return 'Silk';
+      case 'warmGlow':
+        return 'Glow';
+      case 'studioPop':
+        return 'Studio';
+      case 'airLight':
+        return 'Airy';
+      case 'faded70s':
+        return '70s';
+      case 'polaroid':
+        return 'Instant';
+      case 'retroWarm':
+        return 'Retro';
+      case 'highContrastBw':
+        return 'Bold BW';
+      case 'silverMono':
+        return 'Silver';
+      case 'slateBw':
+        return 'Slate';
+      case 'emeraldLush':
+        return 'Lush';
+      case 'sunsetPop':
+        return 'Sunset';
+      case 'punchy':
+        return 'Punch';
+      case 'amberTone':
+        return 'Amber';
+      case 'arcticBlue':
+        return 'Arctic';
+      case 'cleanWhite':
+        return 'White';
+      case 'highInk':
+        return 'Ink';
+      case 'paperWarm':
+        return 'Paper';
       case 'original':
       default:
         return t.wbFilterOriginal;
@@ -118,7 +439,27 @@ class WhiteboardImageFilter {
       brightness.abs() < 0.001 &&
       contrast.abs() < 0.001 &&
       saturation.abs() < 0.001 &&
-      warmth.abs() < 0.001;
+      warmth.abs() < 0.001 &&
+      exposure.abs() < 0.001 &&
+      tint.abs() < 0.001 &&
+      highlights.abs() < 0.001 &&
+      shadows.abs() < 0.001 &&
+      sharpness.abs() < 0.001 &&
+      vignette.abs() < 0.001 &&
+      fade.abs() < 0.001;
+
+  bool get hasColorMatrix =>
+      grayscale ||
+      brightness.abs() >= 0.001 ||
+      contrast.abs() >= 0.001 ||
+      saturation.abs() >= 0.001 ||
+      warmth.abs() >= 0.001 ||
+      exposure.abs() >= 0.001 ||
+      tint.abs() >= 0.001 ||
+      highlights.abs() >= 0.001 ||
+      shadows.abs() >= 0.001 ||
+      sharpness.abs() >= 0.001 ||
+      fade.abs() >= 0.001;
 
   WhiteboardImageFilter copyWith({
     String? presetId,
@@ -127,6 +468,13 @@ class WhiteboardImageFilter {
     double? saturation,
     double? warmth,
     bool? grayscale,
+    double? exposure,
+    double? tint,
+    double? highlights,
+    double? shadows,
+    double? sharpness,
+    double? vignette,
+    double? fade,
   }) {
     return WhiteboardImageFilter(
       presetId: presetId ?? this.presetId,
@@ -135,6 +483,13 @@ class WhiteboardImageFilter {
       saturation: saturation ?? this.saturation,
       warmth: warmth ?? this.warmth,
       grayscale: grayscale ?? this.grayscale,
+      exposure: exposure ?? this.exposure,
+      tint: tint ?? this.tint,
+      highlights: highlights ?? this.highlights,
+      shadows: shadows ?? this.shadows,
+      sharpness: sharpness ?? this.sharpness,
+      vignette: vignette ?? this.vignette,
+      fade: fade ?? this.fade,
     );
   }
 
@@ -144,7 +499,14 @@ class WhiteboardImageFilter {
       contrast == other.contrast &&
       saturation == other.saturation &&
       warmth == other.warmth &&
-      grayscale == other.grayscale;
+      grayscale == other.grayscale &&
+      exposure == other.exposure &&
+      tint == other.tint &&
+      highlights == other.highlights &&
+      shadows == other.shadows &&
+      sharpness == other.sharpness &&
+      vignette == other.vignette &&
+      fade == other.fade;
 
   Map<String, dynamic> toJson() => {
         'filterPreset': presetId,
@@ -153,6 +515,13 @@ class WhiteboardImageFilter {
         'saturation': saturation,
         'warmth': warmth,
         'grayscale': grayscale,
+        if (exposure.abs() > 0.001) 'exposure': exposure,
+        if (tint.abs() > 0.001) 'tint': tint,
+        if (highlights.abs() > 0.001) 'highlights': highlights,
+        if (shadows.abs() > 0.001) 'shadows': shadows,
+        if (sharpness.abs() > 0.001) 'sharpness': sharpness,
+        if (vignette.abs() > 0.001) 'vignette': vignette,
+        if (fade.abs() > 0.001) 'fade': fade,
       };
 
   factory WhiteboardImageFilter.fromJson(Map<String, dynamic> json) {
@@ -165,12 +534,20 @@ class WhiteboardImageFilter {
           ((json['saturation'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
       warmth: ((json['warmth'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
       grayscale: (json['grayscale'] as bool?) ?? false,
+      exposure: ((json['exposure'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      tint: ((json['tint'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      highlights:
+          ((json['highlights'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      shadows: ((json['shadows'] as num?) ?? 0.0).toDouble().clamp(-1.0, 1.0),
+      sharpness: ((json['sharpness'] as num?) ?? 0.0).toDouble().clamp(0.0, 1.0),
+      vignette: ((json['vignette'] as num?) ?? 0.0).toDouble().clamp(0.0, 1.0),
+      fade: ((json['fade'] as num?) ?? 0.0).toDouble().clamp(0.0, 1.0),
     );
   }
 
   /// Computes a 20-element 4x5 color matrix for [ui.ColorFilter.matrix].
   List<double> computeColorMatrix() {
-    if (isIdentity) return _identityMatrix();
+    if (!hasColorMatrix) return _identityMatrix();
 
     List<double> mat = _identityMatrix();
 
@@ -199,7 +576,18 @@ class WhiteboardImageFilter {
       ]);
     }
 
-    // 3. Warmth (red/blue channel shift)
+    // 3. Exposure (multiplicative gain)
+    if (exposure.abs() > 0.001) {
+      final double e = (1.0 + exposure * 0.65).clamp(0.35, 1.9);
+      mat = _mulColorMatrices(mat, [
+        e, 0, 0, 0, 0,
+        0, e, 0, 0, 0,
+        0, 0, e, 0, 0,
+        0, 0, 0, 1, 0,
+      ]);
+    }
+
+    // 4. Warmth (red/blue channel shift)
     if (warmth.abs() > 0.001) {
       final double w = warmth * 26.0;
       mat = _mulColorMatrices(mat, [
@@ -210,9 +598,21 @@ class WhiteboardImageFilter {
       ]);
     }
 
-    // 4. Contrast
-    if (contrast.abs() > 0.001) {
-      final double c = (1.0 + contrast).clamp(0.2, 2.4);
+    // 5. Tint (green <-> magenta)
+    if (tint.abs() > 0.001) {
+      final double ti = tint * 24.0;
+      mat = _mulColorMatrices(mat, [
+        1, 0, 0, 0, ti * 0.45,
+        0, 1, 0, 0, -ti,
+        0, 0, 1, 0, ti * 0.45,
+        0, 0, 0, 1, 0,
+      ]);
+    }
+
+    // 6. Contrast + subtle Clarity/Sharpness boost
+    final double effContrast = contrast + sharpness * 0.22;
+    if (effContrast.abs() > 0.001) {
+      final double c = (1.0 + effContrast).clamp(0.2, 2.6);
       final double t = 128.0 * (1.0 - c);
       mat = _mulColorMatrices(mat, [
         c, 0, 0, 0, t,
@@ -222,7 +622,20 @@ class WhiteboardImageFilter {
       ]);
     }
 
-    // 5. Brightness
+    // 7. Shadows / Highlights tonal shift approximation
+    if (shadows.abs() > 0.001 || highlights.abs() > 0.001) {
+      final double lift = shadows * 26.0;
+      final double hScale = (1.0 + highlights * 0.22).clamp(0.75, 1.25);
+      final double hOff = highlights > 0 ? highlights * 12.0 : highlights * 18.0;
+      mat = _mulColorMatrices(mat, [
+        hScale, 0, 0, 0, lift + hOff,
+        0, hScale, 0, 0, lift + hOff,
+        0, 0, hScale, 0, lift + hOff,
+        0, 0, 0, 1, 0,
+      ]);
+    }
+
+    // 8. Brightness
     if (brightness.abs() > 0.001) {
       final double b = brightness * 95.0;
       mat = _mulColorMatrices(mat, [
@@ -233,12 +646,42 @@ class WhiteboardImageFilter {
       ]);
     }
 
+    // 9. Fade (matte black-point lift + slight contrast soften)
+    if (fade > 0.001) {
+      final double fScale = (1.0 - fade * 0.22).clamp(0.7, 1.0);
+      final double fLift = fade * 42.0;
+      mat = _mulColorMatrices(mat, [
+        fScale, 0, 0, 0, fLift,
+        0, fScale, 0, 0, fLift,
+        0, 0, fScale, 0, fLift,
+        0, 0, 0, 1, 0,
+      ]);
+    }
+
     return mat;
   }
 
   ui.ColorFilter? toColorFilter() {
-    if (isIdentity) return null;
+    if (!hasColorMatrix) return null;
     return ui.ColorFilter.matrix(computeColorMatrix());
+  }
+
+  /// Paints non-matrix overlays (e.g. Vignette) identically in live preview & export.
+  void paintOverlays(Canvas canvas, Rect dst) {
+    if (vignette > 0.01) {
+      final radius = (dst.width > dst.height ? dst.width : dst.height) * 0.72;
+      final paint = Paint()
+        ..shader = ui.Gradient.radial(
+          dst.center,
+          radius,
+          [
+            Colors.transparent,
+            Colors.black.withValues(alpha: (vignette * 0.78).clamp(0.0, 0.82)),
+          ],
+          const [0.42, 1.0],
+        );
+      canvas.drawRect(dst, paint);
+    }
   }
 
   static List<double> _identityMatrix() => const [
