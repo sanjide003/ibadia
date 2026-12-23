@@ -79,10 +79,12 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.util.zip.InflaterInputStream
 
 class MainActivity : FlutterActivity() {
@@ -243,16 +245,27 @@ class MainActivity : FlutterActivity() {
                 "openPdfDocument" -> {
                     val filePath = call.argument<String>("filePath")
                     val contentUri = call.argument<String>("contentUri")
+                    val password = call.argument<String>("password")
                     mediaExecutor.execute {
                         try {
                             val info = MediaLibraryHelper.openPdf(
                                 applicationContext,
                                 filePath,
-                                contentUri
+                                contentUri,
+                                password
                             )
                             mainHandler.post { result.success(info) }
+                        } catch (e: MediaLibraryHelper.PdfAuthException) {
+                            mainHandler.post { result.error(e.code, e.message, null) }
                         } catch (e: Exception) {
-                            mainHandler.post { result.error("PDF_OPEN_ERROR", e.message, null) }
+                            val msg = e.message ?: ""
+                            if (msg.contains("password", ignoreCase = true)) {
+                                mainHandler.post {
+                                    result.error("PDF_PASSWORD_REQUIRED", "Password required", null)
+                                }
+                            } else {
+                                mainHandler.post { result.error("PDF_OPEN_ERROR", msg, null) }
+                            }
                         }
                     }
                 }
@@ -502,6 +515,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "searchPdfText" -> {
+                    val docId = call.argument<String>("docId")
                     val filePath = call.argument<String>("filePath")
                     val contentUri = call.argument<String>("contentUri")
                     val query = call.argument<String>("query") ?: ""
@@ -511,7 +525,8 @@ class MainActivity : FlutterActivity() {
                                 applicationContext,
                                 filePath,
                                 contentUri,
-                                query
+                                query,
+                                docId
                             )
                             mainHandler.post { result.success(res) }
                         } catch (_: Exception) {
@@ -523,43 +538,96 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "extractPdfPageText" -> {
+                    val docId = call.argument<String>("docId")
                     val filePath = call.argument<String>("filePath")
                     val contentUri = call.argument<String>("contentUri")
                     val pageIndex = call.argument<Number>("pageIndex")?.toInt() ?: 0
+                    val yNorm = call.argument<Number>("yNorm")?.toDouble() ?: 0.5
                     mediaExecutor.execute {
                         try {
                             val res = MediaLibraryHelper.extractPdfPageText(
                                 applicationContext,
                                 filePath,
                                 contentUri,
-                                pageIndex
+                                pageIndex,
+                                docId,
+                                yNorm
                             )
                             mainHandler.post { result.success(res) }
                         } catch (_: Exception) {
                             mainHandler.post {
-                                result.success(mapOf("hasText" to false, "text" to ""))
+                                result.success(mapOf("hasText" to false, "text" to "", "paragraph" to ""))
                             }
                         }
                     }
                 }
 
-                "ocrPdfPages" -> {
+                "checkPdfEncrypted" -> {
                     val filePath = call.argument<String>("filePath")
                     val contentUri = call.argument<String>("contentUri")
-                    val rawIndices = call.argument<List<Any>>("pageIndices")
-                    val pageIndices = rawIndices?.mapNotNull { (it as? Number)?.toInt() }
+                    mediaExecutor.execute {
+                        val enc = try {
+                            MediaLibraryHelper.checkPdfEncrypted(applicationContext, filePath, contentUri)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        mainHandler.post { result.success(enc) }
+                    }
+                }
+
+                "lockPdfDocument" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val password = call.argument<String>("password") ?: ""
+                    val outputMode = call.argument<String>("outputMode") ?: "duplicate"
+                    val fileName = call.argument<String>("fileName") ?: "locked.pdf"
                     mediaExecutor.execute {
                         try {
-                            val res = MediaLibraryHelper.ocrPdfPages(
+                            val res = MediaLibraryHelper.lockPdfDocument(
                                 applicationContext,
                                 filePath,
                                 contentUri,
-                                pageIndices
+                                password,
+                                outputMode,
+                                fileName
                             )
                             mainHandler.post { result.success(res) }
+                        } catch (e: MediaLibraryHelper.PdfAuthException) {
+                            mainHandler.post {
+                                result.success(mapOf("saved" to false, "errorCode" to e.code, "error" to (e.message ?: "")))
+                            }
                         } catch (e: Exception) {
                             mainHandler.post {
-                                result.success(emptyList<Map<String, Any>>())
+                                result.success(mapOf("saved" to false, "error" to (e.message ?: "Failed to lock PDF")))
+                            }
+                        }
+                    }
+                }
+
+                "removePdfPassword" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val currentPassword = call.argument<String>("currentPassword") ?: ""
+                    val outputMode = call.argument<String>("outputMode") ?: "duplicate"
+                    val fileName = call.argument<String>("fileName") ?: "unlocked.pdf"
+                    mediaExecutor.execute {
+                        try {
+                            val res = MediaLibraryHelper.removePdfPassword(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                currentPassword,
+                                outputMode,
+                                fileName
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (e: MediaLibraryHelper.PdfAuthException) {
+                            mainHandler.post {
+                                result.success(mapOf("saved" to false, "errorCode" to e.code, "error" to (e.message ?: "")))
+                            }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.success(mapOf("saved" to false, "error" to (e.message ?: "Failed to unlock PDF")))
                             }
                         }
                     }
@@ -1361,9 +1429,27 @@ internal object MediaLibraryHelper {
     private val pptExtensions = setOf("pptx", "ppt", "odp")
     private val skipDirNames = setOf("Android", ".thumbnails", ".trash", ".Trashes", "lost+found")
 
+    class PdfAuthException(val code: String, message: String) : Exception(message)
+
+    @Volatile
+    private var pdfBoxInitialized = false
+
+    private fun ensurePdfBox(context: Context) {
+        if (!pdfBoxInitialized) {
+            synchronized(this) {
+                if (!pdfBoxInitialized) {
+                    PDFBoxResourceLoader.init(context.applicationContext)
+                    pdfBoxInitialized = true
+                }
+            }
+        }
+    }
+
     private class OpenPdfEntry(
         val renderer: PdfRenderer,
-        val pfd: ParcelFileDescriptor
+        val pfd: ParcelFileDescriptor,
+        val tempDecryptedFile: File? = null,
+        val isEncrypted: Boolean = false
     )
 
     private val openPdfs = ConcurrentHashMap<String, OpenPdfEntry>()
@@ -1768,7 +1854,8 @@ internal object MediaLibraryHelper {
     fun openPdf(
         context: Context,
         filePath: String?,
-        contentUri: String?
+        contentUri: String?,
+        password: String? = null
     ): Map<String, Any> {
         var resolvedPath = filePath ?: ""
         if (resolvedPath.isBlank() && !contentUri.isNullOrBlank()) {
@@ -1779,7 +1866,7 @@ internal object MediaLibraryHelper {
                 resolveDisplayName(context, uri).ifBlank { "document.pdf" }
             ) ?: ""
         }
-        val pfd: ParcelFileDescriptor = when {
+        val sourcePfd: ParcelFileDescriptor = when {
             resolvedPath.isNotBlank() && File(resolvedPath).exists() ->
                 ParcelFileDescriptor.open(File(resolvedPath), ParcelFileDescriptor.MODE_READ_ONLY)
             !contentUri.isNullOrBlank() ->
@@ -1787,14 +1874,50 @@ internal object MediaLibraryHelper {
                     ?: throw IllegalStateException("Cannot open PDF URI")
             else -> throw IllegalStateException("PDF file not found")
         }
-        val renderer = PdfRenderer(pfd)
+
+        var renderer: PdfRenderer? = null
+        var activePfd: ParcelFileDescriptor = sourcePfd
+        var tempDecrypted: File? = null
+        var isEncrypted = false
+
+        try {
+            renderer = PdfRenderer(sourcePfd)
+        } catch (sec: SecurityException) {
+            isEncrypted = true
+            try { sourcePfd.close() } catch (_: Exception) {}
+            if (password.isNullOrEmpty()) {
+                throw PdfAuthException("PDF_PASSWORD_REQUIRED", "Password required")
+            }
+            ensurePdfBox(context)
+            val raw = readFileBytes(context, resolvedPath.ifBlank { null }, contentUri, 60 * 1024 * 1024)
+            if (raw.isEmpty()) {
+                throw IllegalStateException("Could not read encrypted PDF bytes")
+            }
+            val pdDoc = try {
+                PDDocument.load(ByteArrayInputStream(raw), password)
+            } catch (_: InvalidPasswordException) {
+                throw PdfAuthException("PDF_INVALID_PASSWORD", "Incorrect password")
+            }
+            val outFile = File(context.cacheDir, "ibadia_unlocked_${UUID.randomUUID()}.pdf")
+            try {
+                pdDoc.setAllSecurityToBeRemoved(true)
+                FileOutputStream(outFile).use { fos -> pdDoc.save(fos) }
+            } finally {
+                try { pdDoc.close() } catch (_: Exception) {}
+            }
+            tempDecrypted = outFile
+            activePfd = ParcelFileDescriptor.open(outFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            renderer = PdfRenderer(activePfd)
+        }
+
+        val finalRenderer = renderer ?: throw IllegalStateException("Failed to open PDF renderer")
         val docId = UUID.randomUUID().toString()
-        openPdfs[docId] = OpenPdfEntry(renderer, pfd)
+        openPdfs[docId] = OpenPdfEntry(finalRenderer, activePfd, tempDecrypted, isEncrypted)
         var firstW = 595
         var firstH = 842
-        if (renderer.pageCount > 0) {
-            synchronized(renderer) {
-                val p = renderer.openPage(0)
+        if (finalRenderer.pageCount > 0) {
+            synchronized(finalRenderer) {
+                val p = finalRenderer.openPage(0)
                 firstW = p.width
                 firstH = p.height
                 p.close()
@@ -1802,9 +1925,10 @@ internal object MediaLibraryHelper {
         }
         return mapOf(
             "docId" to docId,
-            "pageCount" to renderer.pageCount,
+            "pageCount" to finalRenderer.pageCount,
             "firstPageWidth" to firstW,
-            "firstPageHeight" to firstH
+            "firstPageHeight" to firstH,
+            "isEncrypted" to isEncrypted
         )
     }
 
@@ -1825,9 +1949,9 @@ internal object MediaLibraryHelper {
         synchronized(entry.renderer) {
             val safeIdx = pageIndex.coerceIn(0, (entry.renderer.pageCount - 1).coerceAtLeast(0))
             val page = entry.renderer.openPage(safeIdx)
-            val targetW = widthPx.coerceIn(200, 3200)
+            val targetW = widthPx.coerceIn(200, 4096)
             val scale = targetW.toFloat() / page.width.coerceAtLeast(1).toFloat()
-            val targetH = (page.height * scale).toInt().coerceIn(160, 4400)
+            val targetH = (page.height * scale).toInt().coerceIn(160, 5600)
             val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
@@ -1849,6 +1973,9 @@ internal object MediaLibraryHelper {
         } catch (_: Exception) {}
         try {
             entry.pfd.close()
+        } catch (_: Exception) {}
+        try {
+            entry.tempDecryptedFile?.delete()
         } catch (_: Exception) {}
     }
 
@@ -3351,14 +3478,18 @@ internal object MediaLibraryHelper {
         context: Context,
         filePath: String?,
         contentUri: String?,
-        query: String
+        query: String,
+        docId: String? = null
     ): Map<String, Any> {
         val needle = normalizePdfSearchText(query).lowercase(Locale.ROOT)
         if (needle.isEmpty()) {
             return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
         }
+        val activeFile = if (!docId.isNullOrBlank()) openPdfs[docId]?.tempDecryptedFile else null
+        val effectivePath = if (activeFile != null && activeFile.exists()) activeFile.absolutePath else filePath
+        val effectiveUri = if (activeFile != null && activeFile.exists()) null else contentUri
         val raw = try {
-            readFileBytes(context, filePath, contentUri, 45 * 1024 * 1024)
+            readFileBytes(context, effectivePath, effectiveUri, 45 * 1024 * 1024)
         } catch (_: Exception) {
             return mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>())
         }
@@ -3369,7 +3500,26 @@ internal object MediaLibraryHelper {
         val pageTexts = ArrayList<String>()
         var anyTextFound = false
 
+        // Fast, accurate Unicode extraction via PDFBox-Android first
         try {
+            ensurePdfBox(context)
+            PDDocument.load(ByteArrayInputStream(raw)).use { doc ->
+                val stripper = PDFTextStripper()
+                val total = doc.numberOfPages.coerceAtMost(350)
+                for (p in 1..total) {
+                    stripper.startPage = p
+                    stripper.endPage = p
+                    val txt = normalizePdfSearchText(stripper.getText(doc) ?: "")
+                    if (txt.isNotEmpty()) anyTextFound = true
+                    pageTexts.add(txt)
+                }
+            }
+        } catch (_: Exception) {
+            pageTexts.clear()
+            anyTextFound = false
+        }
+
+        if (!anyTextFound) try {
             val objs = parsePdfObjects(raw)
             val pages = findOrderedPageObjs(objs)
             val cmapCache = HashMap<Int, Pair<Int, Map<Int, String>>>()
@@ -3495,164 +3645,206 @@ internal object MediaLibraryHelper {
         context: Context,
         filePath: String?,
         contentUri: String?,
-        pageIndex: Int
+        pageIndex: Int,
+        docId: String? = null,
+        yNorm: Double = 0.5
     ): Map<String, Any> {
         if (pageIndex < 0) {
-            return mapOf("hasText" to false, "text" to "")
+            return mapOf("hasText" to false, "text" to "", "paragraph" to "")
         }
+        val activeFile = if (!docId.isNullOrBlank()) openPdfs[docId]?.tempDecryptedFile else null
+        val effectivePath = if (activeFile != null && activeFile.exists()) activeFile.absolutePath else filePath
+        val effectiveUri = if (activeFile != null && activeFile.exists()) null else contentUri
         val raw = try {
-            readFileBytes(context, filePath, contentUri, 45 * 1024 * 1024)
+            readFileBytes(context, effectivePath, effectiveUri, 45 * 1024 * 1024)
         } catch (_: Exception) {
-            return mapOf("hasText" to false, "text" to "")
+            return mapOf("hasText" to false, "text" to "", "paragraph" to "")
         }
         if (raw.isEmpty()) {
-            return mapOf("hasText" to false, "text" to "")
+            return mapOf("hasText" to false, "text" to "", "paragraph" to "")
         }
+
+        var fullText = ""
         try {
-            val objs = parsePdfObjects(raw)
-            val pages = findOrderedPageObjs(objs)
-            if (pageIndex >= pages.size) {
-                return mapOf("hasText" to false, "text" to "")
-            }
-            val cmapCache = HashMap<Int, Pair<Int, Map<Int, String>>>()
-            val globalFonts = HashMap<String, Pair<Int, Map<Int, String>>>()
-            for (o in objs.values) {
-                if (Regex("/Type\\s*/Pages\\b").containsMatchIn(o.body) || o.body.contains("/Font")) {
-                    globalFonts.putAll(resolveFontsForDict(o.body, objs, cmapCache))
+            ensurePdfBox(context)
+            PDDocument.load(ByteArrayInputStream(raw)).use { doc ->
+                if (pageIndex < doc.numberOfPages) {
+                    val stripper = PDFTextStripper()
+                    stripper.sortByPosition = true
+                    stripper.startPage = pageIndex + 1
+                    stripper.endPage = pageIndex + 1
+                    fullText = (stripper.getText(doc) ?: "")
+                        .replace("\r\n", "\n")
+                        .replace("\r", "\n")
+                        .replace(Regex("[ \\t]+"), " ")
+                        .replace(Regex("\\n{3,}"), "\n\n")
+                        .trim()
                 }
             }
-            val page = pages[pageIndex]
-            val pageFonts = HashMap<String, Pair<Int, Map<Int, String>>>(globalFonts)
-            pageFonts.putAll(resolveFontsForDict(page.body, objs, cmapCache))
-            val sb = StringBuilder()
-            val contentIds = extractRefList(page.body, "Contents")
-            for (cid in contentIds) {
-                val cObj = objs[cid] ?: continue
-                val cBytes = decodeStreamBytes(cObj) ?: continue
-                val txt = extractTextFromPdfStream(String(cBytes, Charsets.ISO_8859_1), pageFonts)
-                if (txt.isNotBlank()) {
-                    sb.append(txt).append('\n')
-                }
-            }
-            val resRef = Regex("/Resources\\s+(\\d+)\\s+\\d+\\s+R").find(page.body)?.groupValues?.get(1)?.toIntOrNull()
-            val resBody = if (resRef != null) objs[resRef]?.body ?: "" else page.body
-            val xoRef = Regex("/XObject\\s+(\\d+)\\s+\\d+\\s+R").find(resBody)?.groupValues?.get(1)?.toIntOrNull()
-            val xoBody = if (xoRef != null) objs[xoRef]?.body ?: "" else Regex("/XObject\\s*<<([\\s\\S]*?)>>").find(resBody)?.groupValues?.get(1) ?: ""
-            if (xoBody.isNotEmpty()) {
-                for (xm in Regex("(\\d+)\\s+\\d+\\s+R").findAll(xoBody)) {
-                    val xId = xm.groupValues[1].toIntOrNull() ?: continue
-                    val xObj = objs[xId] ?: continue
-                    if (xObj.dict.contains("/Form") && xObj.rawStream != null) {
-                        val xBytes = decodeStreamBytes(xObj) ?: continue
-                        val xFonts = HashMap<String, Pair<Int, Map<Int, String>>>(pageFonts)
-                        xFonts.putAll(resolveFontsForDict(xObj.dict, objs, cmapCache))
-                        val xTxt = extractTextFromPdfStream(String(xBytes, Charsets.ISO_8859_1), xFonts)
-                        if (xTxt.isNotBlank()) sb.append(xTxt).append('\n')
+        } catch (_: Exception) {}
+
+        if (fullText.isEmpty()) {
+            try {
+                val objs = parsePdfObjects(raw)
+                val pages = findOrderedPageObjs(objs)
+                if (pageIndex < pages.size) {
+                    val cmapCache = HashMap<Int, Pair<Int, Map<Int, String>>>()
+                    val globalFonts = HashMap<String, Pair<Int, Map<Int, String>>>()
+                    for (o in objs.values) {
+                        if (Regex("/Type\\s*/Pages\\b").containsMatchIn(o.body) || o.body.contains("/Font")) {
+                            globalFonts.putAll(resolveFontsForDict(o.body, objs, cmapCache))
+                        }
                     }
+                    val page = pages[pageIndex]
+                    val pageFonts = HashMap<String, Pair<Int, Map<Int, String>>>(globalFonts)
+                    pageFonts.putAll(resolveFontsForDict(page.body, objs, cmapCache))
+                    val sb = StringBuilder()
+                    for (cid in extractRefList(page.body, "Contents")) {
+                        val cObj = objs[cid] ?: continue
+                        val cBytes = decodeStreamBytes(cObj) ?: continue
+                        val txt = extractTextFromPdfStream(String(cBytes, Charsets.ISO_8859_1), pageFonts)
+                        if (txt.isNotBlank()) sb.append(txt).append('\n')
+                    }
+                    fullText = sb.toString()
+                        .replace(Regex("[ \\t]+"), " ")
+                        .replace(Regex("\\n{3,}"), "\n\n")
+                        .trim()
                 }
+            } catch (_: Exception) {}
+        }
+
+        if (fullText.isEmpty()) {
+            return mapOf("hasText" to false, "text" to "", "paragraph" to "")
+        }
+
+        // Select the paragraph/block corresponding closest to the long-press Y position
+        val rawParas = fullText.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = if (rawParas.size >= 2) {
+            rawParas
+        } else {
+            val singleLines = fullText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+            if (singleLines.size > 6) {
+                val grouped = ArrayList<String>()
+                var i = 0
+                while (i < singleLines.size) {
+                    val end = (i + 5).coerceAtMost(singleLines.size)
+                    grouped.add(singleLines.subList(i, end).joinToString("\n"))
+                    i = end
+                }
+                grouped
+            } else {
+                listOf(fullText)
             }
-            val cleaned = sb.toString()
-                .replace(Regex("[ \\t]+"), " ")
-                .replace(Regex("\\n{3,}"), "\n\n")
-                .trim()
-            return mapOf("hasText" to cleaned.isNotEmpty(), "text" to cleaned)
+        }
+        val safeY = yNorm.coerceIn(0.0, 0.999)
+        val pIdx = (safeY * lines.size).toInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+        return mapOf(
+            "hasText" to true,
+            "text" to fullText,
+            "paragraph" to lines[pIdx]
+        )
+    }
+
+    fun checkPdfEncrypted(
+        context: Context,
+        filePath: String?,
+        contentUri: String?
+    ): Boolean {
+        val pfd = openPdfPfd(context, filePath, contentUri) ?: return false
+        return try {
+            val r = PdfRenderer(pfd)
+            r.close()
+            false
+        } catch (_: SecurityException) {
+            true
         } catch (_: Exception) {
-            return mapOf("hasText" to false, "text" to "")
+            false
+        } finally {
+            try { pfd.close() } catch (_: Exception) {}
         }
     }
 
-    fun ocrPdfPages(
+    private fun saveModifiedPdfBytes(
         context: Context,
         filePath: String?,
         contentUri: String?,
-        pageIndices: List<Int>?
-    ): List<Map<String, Any>> {
-        val pfd = openPdfPfd(context, filePath, contentUri) ?: return emptyList()
-        val results = ArrayList<Map<String, Any>>()
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            PdfRenderer(pfd).use { renderer ->
-                val targets = if (pageIndices != null && pageIndices.isNotEmpty()) {
-                    pageIndices.filter { it in 0 until renderer.pageCount }.distinct()
-                } else {
-                    (0 until renderer.pageCount.coerceAtMost(60)).toList()
-                }
-                for (idx in targets) {
-                    var bmp: Bitmap? = null
-                    try {
-                        renderer.openPage(idx).use { page ->
-                            val targetW = 1400
-                            val rawH = (targetW.toFloat() * page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()).toInt()
-                            val clampedH = rawH.coerceIn(200, 2200)
-                            val clampedW = if (rawH > 2200) {
-                                (2200.toFloat() * page.width.toFloat() / page.height.coerceAtLeast(1).toFloat()).toInt().coerceIn(200, 1800)
-                            } else {
-                                targetW
-                            }
-                            val created = Bitmap.createBitmap(clampedW, clampedH, Bitmap.Config.ARGB_8888)
-                            bmp = created
-                            val canvas = Canvas(created)
-                            canvas.drawColor(Color.WHITE)
-                            page.render(created, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                            val input = InputImage.fromBitmap(created, 0)
-                            val visionText = Tasks.await(recognizer.process(input))
-                            val wF = clampedW.toDouble().coerceAtLeast(1.0)
-                            val hF = clampedH.toDouble().coerceAtLeast(1.0)
-                            val lineList = ArrayList<Map<String, Any>>()
-                            for (block in visionText.textBlocks) {
-                                for (line in block.lines) {
-                                    val lb = line.boundingBox ?: continue
-                                    val wordList = ArrayList<Map<String, Any>>()
-                                    for (el in line.elements) {
-                                        val eb = el.boundingBox ?: continue
-                                        wordList.add(
-                                            mapOf(
-                                                "text" to el.text,
-                                                "l" to (eb.left / wF).coerceIn(0.0, 1.0),
-                                                "t" to (eb.top / hF).coerceIn(0.0, 1.0),
-                                                "r" to (eb.right / wF).coerceIn(0.0, 1.0),
-                                                "b" to (eb.bottom / hF).coerceIn(0.0, 1.0)
-                                            )
-                                        )
-                                    }
-                                    lineList.add(
-                                        mapOf(
-                                            "text" to line.text,
-                                            "l" to (lb.left / wF).coerceIn(0.0, 1.0),
-                                            "t" to (lb.top / hF).coerceIn(0.0, 1.0),
-                                            "r" to (lb.right / wF).coerceIn(0.0, 1.0),
-                                            "b" to (lb.bottom / hF).coerceIn(0.0, 1.0),
-                                            "words" to wordList
-                                        )
-                                    )
-                                }
-                            }
-                            results.add(
-                                mapOf(
-                                    "pageIndex" to idx,
-                                    "text" to visionText.text.trim(),
-                                    "lines" to lineList
-                                )
-                            )
-                        }
-                    } catch (_: Exception) {
-                        results.add(
-                            mapOf(
-                                "pageIndex" to idx,
-                                "text" to "",
-                                "lines" to emptyList<Map<String, Any>>()
-                            )
-                        )
-                    } finally {
-                        try { bmp?.recycle() } catch (_: Exception) {}
-                    }
-                }
+        bytes: ByteArray,
+        outputMode: String,
+        fileName: String
+    ): Map<String, Any> {
+        if (outputMode == "overwrite") {
+            val ok = overwriteOriginal(context, filePath, contentUri, bytes)
+            if (ok) {
+                return mapOf("saved" to true, "mode" to "overwrite", "path" to (filePath ?: ""), "name" to fileName)
             }
-        } finally {
-            try { recognizer.close() } catch (_: Exception) {}
-            try { pfd.close() } catch (_: Exception) {}
+            // Fallback to Ibadia Downloads duplicate if OS blocked direct overwrite
         }
-        return results
+        val saved = saveToIbadiaDownloads(context, bytes, fileName, "application/pdf")
+        return mapOf(
+            "saved" to ((saved["saved"] as? Boolean) ?: false),
+            "mode" to "duplicate",
+            "path" to ((saved["path"] as? String) ?: ""),
+            "name" to ((saved["name"] as? String) ?: fileName),
+            "contentUri" to ((saved["contentUri"] as? String) ?: "")
+        )
+    }
+
+    fun lockPdfDocument(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        password: String,
+        outputMode: String,
+        fileName: String
+    ): Map<String, Any> {
+        if (password.isEmpty()) {
+            throw PdfAuthException("PDF_EMPTY_PASSWORD", "Password cannot be empty")
+        }
+        ensurePdfBox(context)
+        val raw = readFileBytes(context, filePath, contentUri, 60 * 1024 * 1024)
+        if (raw.isEmpty()) throw IllegalStateException("Could not read PDF file")
+        val doc = try {
+            PDDocument.load(ByteArrayInputStream(raw))
+        } catch (_: InvalidPasswordException) {
+            throw PdfAuthException("PDF_ALREADY_LOCKED", "PDF is already password-protected")
+        }
+        val out = ByteArrayOutputStream()
+        try {
+            val ap = AccessPermission()
+            val spp = StandardProtectionPolicy(password, password, ap)
+            spp.encryptionKeyLength = 128
+            doc.protect(spp)
+            doc.save(out)
+        } finally {
+            try { doc.close() } catch (_: Exception) {}
+        }
+        return saveModifiedPdfBytes(context, filePath, contentUri, out.toByteArray(), outputMode, fileName)
+    }
+
+    fun removePdfPassword(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        currentPassword: String,
+        outputMode: String,
+        fileName: String
+    ): Map<String, Any> {
+        ensurePdfBox(context)
+        val raw = readFileBytes(context, filePath, contentUri, 60 * 1024 * 1024)
+        if (raw.isEmpty()) throw IllegalStateException("Could not read PDF file")
+        val doc = try {
+            PDDocument.load(ByteArrayInputStream(raw), currentPassword)
+        } catch (_: InvalidPasswordException) {
+            throw PdfAuthException("PDF_INVALID_PASSWORD", "Incorrect password")
+        }
+        val out = ByteArrayOutputStream()
+        try {
+            doc.setAllSecurityToBeRemoved(true)
+            doc.save(out)
+        } finally {
+            try { doc.close() } catch (_: Exception) {}
+        }
+        return saveModifiedPdfBytes(context, filePath, contentUri, out.toByteArray(), outputMode, fileName)
     }
 
     // ----- Real Device File Rename & Safe Trash Bin -----

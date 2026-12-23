@@ -104,19 +104,22 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   int _quarterTurns = 0;
   final Set<int> _bookmarkedPages = {};
 
-  // Search & on-demand OCR state
+  // Password / Security state (password stays strictly in memory for active session)
+  bool _needsPassword = false;
+  bool _isEncryptedPdf = false;
+  String? _sessionPassword;
+  String? _passwordError;
+  bool _unlockingPassword = false;
+  bool _passwordObscured = true;
+  final TextEditingController _passwordCtrl = TextEditingController();
+
+  // Offline search state
   bool _searchOpen = false;
   bool _searching = false;
   bool _searchHasText = true;
   List<PdfSearchHit> _searchHits = const [];
   int _activeSearchIdx = -1;
   String _lastSearchQuery = '';
-  bool _ocrScanning = false;
-  bool _ocrCancelRequested = false;
-  bool _ocrHasRun = false;
-  int _ocrDonePages = 0;
-  int _ocrTotalPages = 0;
-  final Map<int, PdfOcrPageResult> _ocrCache = {};
 
   // Annotation state
   bool _annotateMode = false;
@@ -169,7 +172,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
 
   @override
   void dispose() {
-    _ocrCancelRequested = true;
+    _sessionPassword = null;
     _hiResDebounce?.cancel();
     _scrollSaveDebounce?.cancel();
     _draftSaveDebounce?.cancel();
@@ -186,6 +189,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     _scrollCtrl.dispose();
     _transformCtrl.dispose();
     _searchCtrl.dispose();
+    _passwordCtrl.dispose();
     final handle = _doc;
     _doc = null;
     if (handle != null) {
@@ -194,7 +198,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     super.dispose();
   }
 
-  Future<void> _initDocument() async {
+  Future<void> _initDocument({String? password}) async {
     try {
       final meta = await MediaLibraryService.instance.getMeta(_item.stableKey);
       final savedStrokes =
@@ -211,6 +215,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         webBytes: _item.webBytes != null
             ? Uint8List.fromList(_item.webBytes!)
             : null,
+        password: password,
       );
       if (!mounted) {
         unawaited(MediaLibraryBridge.instance.closePdfDocument(handle.docId));
@@ -246,8 +251,15 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         if (handle.pageCount > 0) {
           _sizeCache[0] = _firstPageSize;
         }
+        _needsPassword = false;
+        _isEncryptedPdf = handle.isEncrypted || (password != null && password.isNotEmpty);
+        _sessionPassword = (password != null && password.isNotEmpty) ? password : null;
+        _passwordError = null;
+        _unlockingPassword = false;
+        _errorMessage = null;
         _loading = false;
       });
+      _passwordCtrl.clear();
 
       if (handle.pageCount > 0) {
         _ensurePageLoaded(startPage);
@@ -276,13 +288,38 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
           );
         });
       }
+    } on PdfAuthException catch (e) {
+      if (!mounted) return;
+      final t = ref.read(stringsProvider);
+      setState(() {
+        _loading = false;
+        _unlockingPassword = false;
+        _needsPassword = true;
+        _isEncryptedPdf = true;
+        _errorMessage = null;
+        _passwordError = e.isInvalidPassword ? t.pdfPasswordIncorrect : null;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _unlockingPassword = false;
         _errorMessage = e.toString();
       });
     }
+  }
+
+  Future<void> _submitPassword(AppStrings t) async {
+    final pwd = _passwordCtrl.text;
+    if (pwd.isEmpty) {
+      setState(() => _passwordError = t.pdfPasswordEmpty);
+      return;
+    }
+    setState(() {
+      _unlockingPassword = true;
+      _passwordError = null;
+    });
+    await _initDocument(password: pwd);
   }
 
   // ----- Zoom (Two-Finger Pinch + 3-Step Focal-Point Double-Tap) -----
@@ -595,80 +632,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     );
   }
 
-  PdfSearchHit? _matchOcrPage(PdfOcrPageResult ocr, String needle) {
-    final qLower = needle.trim().toLowerCase();
-    if (qLower.isEmpty || ocr.lines.isEmpty) return null;
-    final queryWords = qLower
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    final matchedRects = <Rect>[];
-    String? snippet;
-    int matchCount = 0;
-
-    for (final line in ocr.lines) {
-      final lineLower = line.text.toLowerCase();
-      if (!lineLower.contains(qLower)) continue;
-      matchCount++;
-      snippet ??= line.text.trim();
-      final exactWordRects = <Rect>[];
-      for (final w in line.words) {
-        final wt = w.text.toLowerCase().replaceAll(RegExp(r'^[^\w]+|[^\w]+$'), '');
-        if (wt.isEmpty) continue;
-        if (queryWords.any((qw) => wt.contains(qw) || qw.contains(wt))) {
-          exactWordRects.add(w.rect);
-        }
-      }
-      if (exactWordRects.isNotEmpty) {
-        matchedRects.addAll(exactWordRects);
-      } else {
-        matchedRects.add(line.rect);
-      }
-    }
-    if (matchCount == 0 && ocr.text.toLowerCase().contains(qLower)) {
-      final idx = ocr.text.toLowerCase().indexOf(qLower);
-      final sStart = (idx - 35).clamp(0, ocr.text.length);
-      final sEnd = (idx + qLower.length + 45).clamp(0, ocr.text.length);
-      snippet = ocr.text.substring(sStart, sEnd).trim();
-      matchCount = 1;
-    }
-    if (matchCount == 0) return null;
-    final focusY = matchedRects.isNotEmpty
-        ? ((matchedRects.first.top + matchedRects.first.bottom) / 2.0)
-        : 0.25;
-    return PdfSearchHit(
-      pageIndex: ocr.pageIndex,
-      snippet: snippet ?? '',
-      matchCount: matchCount,
-      focusY: focusY,
-      source: 'ocr',
-      rects: matchedRects,
-    );
-  }
-
-  List<PdfSearchHit> _mergeWithOcrHits(
-    List<PdfSearchHit> baseHits,
-    String query,
-  ) {
-    final byPage = <int, PdfSearchHit>{};
-    for (final h in baseHits) {
-      byPage[h.pageIndex] = h;
-    }
-    for (final ocr in _ocrCache.values) {
-      final oh = _matchOcrPage(ocr, query);
-      if (oh != null) {
-        // Prefer OCR hit when it has exact bounding boxes for highlight + focus
-        final existing = byPage[ocr.pageIndex];
-        if (existing == null || oh.rects.isNotEmpty) {
-          byPage[ocr.pageIndex] = oh;
-        }
-      }
-    }
-    final merged = byPage.values.toList()
-      ..sort((a, b) => a.pageIndex.compareTo(b.pageIndex));
-    return merged;
-  }
-
   Future<void> _runSearch(String rawQuery) async {
     final q = rawQuery.trim();
     if (q.isEmpty) {
@@ -678,16 +641,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
         _searching = false;
         _searchHasText = true;
         _lastSearchQuery = '';
-        _ocrHasRun = false;
       });
       return;
     }
     setState(() {
       _searching = true;
       _lastSearchQuery = q;
-      if (_ocrCache.length < _pageCount) {
-        _ocrHasRun = false;
-      }
     });
     final res = await MediaLibraryBridge.instance.searchPdfText(
       docId: _doc?.docId,
@@ -697,13 +656,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     );
     if (!mounted || _lastSearchQuery != q) return;
     final hasText = (res['hasText'] as bool?) ?? false;
-    final offlineHits = (res['hits'] as List<PdfSearchHit>?) ?? const [];
-    final hits = _ocrCache.isNotEmpty
-        ? _mergeWithOcrHits(offlineHits, q)
-        : offlineHits;
+    final hits = (res['hits'] as List<PdfSearchHit>?) ?? const [];
     setState(() {
       _searching = false;
-      _searchHasText = hasText || _ocrCache.values.any((o) => o.text.isNotEmpty);
+      _searchHasText = hasText;
       _searchHits = hits;
       _activeSearchIdx = hits.isNotEmpty ? 0 : -1;
     });
@@ -712,177 +668,59 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     }
   }
 
-  Future<void> _runDeepOcrScan(AppStrings t) async {
-    if (_ocrScanning) return;
-    if (!MediaLibraryBridge.instance.isOcrSupported) {
-      showTopForegroundNotice(
-        context,
-        message: t.pdfOcrWebUnavailable,
-        textDirection: t.textDirection,
-        icon: Icons.info_outline_rounded,
-      );
+  Future<void> _handlePageLongPress(
+    AppStrings t,
+    int pageIdx,
+    Offset localPos,
+    Size pageSize,
+  ) async {
+    if (_annotateMode || _maskMode || _isDraggingMaskHandle || _pointerCount >= 2) {
       return;
     }
-    final q = _searchCtrl.text.trim();
-    if (_pageCount <= 0) return;
+    final yNorm = (localPos.dy / math.max(1.0, pageSize.height)).clamp(0.0, 1.0);
+    unawaited(HapticFeedback.selectionClick());
 
-    // Order pages outward from current page so nearby pages return hits first
-    final ordered = <int>[];
-    for (int dist = 0; dist < _pageCount; dist++) {
-      final a = _currentPage + dist;
-      final b = _currentPage - dist;
-      if (a >= 0 && a < _pageCount && !_ocrCache.containsKey(a)) {
-        ordered.add(a);
-      }
-      if (dist > 0 && b >= 0 && b < _pageCount && !_ocrCache.containsKey(b)) {
-        ordered.add(b);
-      }
-    }
-    final cap = _pageCount <= 60 ? ordered.length : math.min(40, ordered.length);
-    final targets = ordered.take(cap).toList();
-
-    if (targets.isEmpty) {
-      if (q.isNotEmpty) {
-        final merged = _mergeWithOcrHits(_searchHits, q);
-        setState(() {
-          _ocrHasRun = true;
-          _searchHits = merged;
-          _activeSearchIdx = merged.isNotEmpty ? 0 : -1;
-        });
-        if (merged.isNotEmpty) _jumpToHit(merged.first);
-      }
-      return;
-    }
-
-    setState(() {
-      _ocrScanning = true;
-      _ocrCancelRequested = false;
-      _ocrDonePages = 0;
-      _ocrTotalPages = targets.length;
-    });
-
-    bool jumpedOnOcr = false;
-    const batchSize = 2;
-    for (int i = 0; i < targets.length; i += batchSize) {
-      if (!mounted || _ocrCancelRequested) break;
-      final end = math.min(targets.length, i + batchSize);
-      final batch = targets.sublist(i, end);
-      final pages = await MediaLibraryBridge.instance.ocrPdfPages(
-        filePath: _item.path.isNotEmpty ? _item.path : null,
-        contentUri: _item.contentUri.isNotEmpty ? _item.contentUri : null,
-        pageIndices: batch,
-      );
-      if (!mounted) break;
-      for (final p in pages) {
-        _ocrCache[p.pageIndex] = p;
-      }
-      final done = end;
-      final updatedHits = q.isNotEmpty
-          ? _mergeWithOcrHits(_searchHits, q)
-          : _searchHits;
-      setState(() {
-        _ocrDonePages = done;
-        _searchHasText = _searchHasText || pages.any((p) => p.text.isNotEmpty);
-        _searchHits = updatedHits;
-        if (_activeSearchIdx < 0 && updatedHits.isNotEmpty) {
-          _activeSearchIdx = 0;
-        }
-      });
-      if (!jumpedOnOcr && q.isNotEmpty && updatedHits.isNotEmpty) {
-        final firstOcrHit = updatedHits.where((h) => h.source == 'ocr').toList();
-        if (firstOcrHit.isNotEmpty) {
-          jumpedOnOcr = true;
-          _jumpToHit(firstOcrHit.first);
-        }
-      }
-    }
-
+    final res = await MediaLibraryBridge.instance.extractPdfPageText(
+      docId: _doc?.docId,
+      filePath: _item.path.isNotEmpty ? _item.path : null,
+      contentUri: _item.contentUri.isNotEmpty ? _item.contentUri : null,
+      pageIndex: pageIdx,
+      yNorm: yNorm,
+    );
     if (!mounted) return;
-    final wasCancelled = _ocrCancelRequested;
-    setState(() {
-      _ocrScanning = false;
-      _ocrHasRun = !wasCancelled && _ocrDonePages > 0;
-      _ocrCancelRequested = false;
-    });
-    if (!wasCancelled && _ocrDonePages > 0) {
+    final fullText = ((res['text'] as String?) ?? '').trim();
+    final paragraph = ((res['paragraph'] as String?) ?? '').trim();
+    if (fullText.isEmpty && paragraph.isEmpty) {
       showTopForegroundNotice(
         context,
-        message: t.pdfOcrReadyTip,
+        message: t.pdfLongPressNoText,
         textDirection: t.textDirection,
-        icon: Icons.document_scanner_rounded,
+        icon: Icons.text_snippet_outlined,
       );
+      return;
     }
-  }
 
-  Future<void> _showCopyTextSheet(AppStrings t) async {
-    final pageIdx = _currentPage;
-    String text = _ocrCache[pageIdx]?.text ?? '';
-    bool loading = true;
-    bool runningOcr = false;
+    final hasDistinctParagraph =
+        paragraph.isNotEmpty && fullText.isNotEmpty && paragraph != fullText;
+    bool showFull = !hasDistinctParagraph;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        bool started = false;
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final bg = isDark ? const Color(0xFF141D19) : Colors.white;
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            Future<void> loadOffline() async {
-              final res = await MediaLibraryBridge.instance.extractPdfPageText(
-                docId: _doc?.docId,
-                filePath: _item.path.isNotEmpty ? _item.path : null,
-                contentUri: _item.contentUri.isNotEmpty ? _item.contentUri : null,
-                pageIndex: pageIdx,
-              );
-              if (!ctx.mounted) return;
-              final offline = ((res['text'] as String?) ?? '').trim();
-              final cachedOcr = (_ocrCache[pageIdx]?.text ?? '').trim();
-              setSheetState(() {
-                text = offline.length >= cachedOcr.length ? offline : cachedOcr;
-                loading = false;
-              });
-            }
-
-            Future<void> scanPageOcr() async {
-              if (!MediaLibraryBridge.instance.isOcrSupported) {
-                showTopForegroundNotice(
-                  context,
-                  message: t.pdfOcrWebUnavailable,
-                  textDirection: t.textDirection,
-                  icon: Icons.info_outline_rounded,
-                );
-                return;
-              }
-              setSheetState(() => runningOcr = true);
-              final pages = await MediaLibraryBridge.instance.ocrPdfPages(
-                filePath: _item.path.isNotEmpty ? _item.path : null,
-                contentUri: _item.contentUri.isNotEmpty ? _item.contentUri : null,
-                pageIndices: [pageIdx],
-              );
-              if (pages.isNotEmpty) {
-                _ocrCache[pageIdx] = pages.first;
-              }
-              if (!ctx.mounted) return;
-              setSheetState(() {
-                text = pages.isNotEmpty ? pages.first.text.trim() : text;
-                runningOcr = false;
-                loading = false;
-              });
-            }
-
-            if (!started) {
-              started = true;
-              unawaited(loadOffline());
-            }
-
-            final isDark = Theme.of(ctx).brightness == Brightness.dark;
-            final bg = isDark ? const Color(0xFF141D19) : Colors.white;
+            final displayed = showFull
+                ? (fullText.isNotEmpty ? fullText : paragraph)
+                : (paragraph.isNotEmpty ? paragraph : fullText);
             return Directionality(
               textDirection: t.textDirection,
               child: Container(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
                 ),
                 decoration: BoxDecoration(
                   color: bg,
@@ -904,133 +742,85 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 10, 6),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
                         child: Row(
                           children: [
-                            const Icon(Icons.copy_all_rounded, size: 20),
+                            const Icon(Icons.select_all_rounded, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                '${t.pdfCopySheetTitle} • ${pageIdx + 1}',
+                                '${t.pdfSelectTextTitle} • ${pageIdx + 1}',
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
-                            if (text.isNotEmpty)
-                              FilledButton.icon(
-                                onPressed: () async {
-                                  await Clipboard.setData(
-                                    ClipboardData(text: text),
-                                  );
-                                  if (!mounted) return;
-                                  showTopForegroundNotice(
-                                    context,
-                                    message: t.pdfCopiedNotice,
-                                    textDirection: t.textDirection,
-                                    icon: Icons.check_circle_outline_rounded,
-                                  );
-                                },
-                                icon: const Icon(Icons.copy_rounded, size: 15),
-                                label: Text(
-                                  t.pdfCopyAllBtn,
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
+                            FilledButton.icon(
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: displayed),
+                                );
+                                if (!mounted) return;
+                                showTopForegroundNotice(
+                                  context,
+                                  message: t.pdfCopiedNotice,
+                                  textDirection: t.textDirection,
+                                  icon: Icons.check_circle_outline_rounded,
+                                );
+                              },
+                              icon: const Icon(Icons.copy_rounded, size: 15),
+                              label: Text(
+                                t.pdfCopyAllBtn,
+                                style: const TextStyle(fontSize: 11.5),
                               ),
+                            ),
                           ],
                         ),
                       ),
+                      if (hasDistinctParagraph)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Row(
+                            children: [
+                              ChoiceChip(
+                                selected: !showFull,
+                                label: Text(
+                                  t.pdfShowParagraphBtn,
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                onSelected: (_) =>
+                                    setSheetState(() => showFull = false),
+                              ),
+                              const SizedBox(width: 8),
+                              ChoiceChip(
+                                selected: showFull,
+                                label: Text(
+                                  t.pdfShowFullPageBtn,
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                onSelected: (_) =>
+                                    setSheetState(() => showFull = true),
+                              ),
+                            ],
+                          ),
+                        ),
                       const Divider(height: 1),
-                      if (loading || runningOcr)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 34,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CircularProgressIndicator(strokeWidth: 2.5),
-                              if (runningOcr) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  t.pdfCopyScanningOcr,
-                                  style: const TextStyle(fontSize: 12.5),
-                                ),
-                              ],
-                            ],
-                          ),
-                        )
-                      else if (text.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.text_snippet_outlined,
-                                size: 38,
-                                color: Colors.grey.shade500,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                t.pdfCopyEmptyText,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12.8,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                              if (MediaLibraryBridge.instance.isOcrSupported) ...[
-                                const SizedBox(height: 14),
-                                FilledButton.icon(
-                                  onPressed: () => unawaited(scanPageOcr()),
-                                  icon: const Icon(
-                                    Icons.document_scanner_rounded,
-                                    size: 16,
-                                  ),
-                                  label: Text(t.pdfCopyRunOcrBtn),
-                                ),
-                              ],
-                            ],
-                          ),
-                        )
-                      else ...[
-                        Flexible(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                            child: Align(
-                              alignment: Alignment.topLeft,
-                              child: SelectableText(
-                                text,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  height: 1.5,
-                                ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: SelectableText(
+                              displayed,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                height: 1.55,
                               ),
                             ),
                           ),
                         ),
-                        if (MediaLibraryBridge.instance.isOcrSupported)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: () => unawaited(scanPageOcr()),
-                                icon: const Icon(
-                                  Icons.document_scanner_rounded,
-                                  size: 16,
-                                ),
-                                label: Text(
-                                  t.pdfCopyRunOcrBtn,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
@@ -2608,16 +2398,49 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                             ],
                                           ),
                                         ),
-                                        if (isBm)
-                                          const Positioned(
-                                            top: 3,
-                                            right: 3,
-                                            child: Icon(
-                                              Icons.bookmark_rounded,
-                                              size: 18,
-                                              color: Color(0xFFF59E0B),
+                                        Positioned(
+                                          top: 4,
+                                          right: 4,
+                                          child: Material(
+                                            color: isBm
+                                                ? const Color(0xFFF59E0B)
+                                                    .withValues(alpha: 0.92)
+                                                : Colors.black
+                                                    .withValues(alpha: 0.44),
+                                            shape: const CircleBorder(),
+                                            child: InkWell(
+                                              customBorder:
+                                                  const CircleBorder(),
+                                              onTap: () {
+                                                setLocal(() {
+                                                  if (_bookmarkedPages
+                                                      .contains(pageIdx)) {
+                                                    _bookmarkedPages
+                                                        .remove(pageIdx);
+                                                  } else {
+                                                    _bookmarkedPages
+                                                        .add(pageIdx);
+                                                  }
+                                                });
+                                                if (mounted) {
+                                                  setState(() {});
+                                                }
+                                              },
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(4),
+                                                child: Icon(
+                                                  isBm
+                                                      ? Icons.bookmark_rounded
+                                                      : Icons
+                                                          .bookmark_border_rounded,
+                                                  size: 15,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
                                             ),
                                           ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -2658,9 +2481,9 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Row 1: Back at start + Single-line File Name + Print + 3-Dot More Menu
+            // Row 1: Back at start + Single-line File Name only
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+              padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
               child: Row(
                 children: [
                   IconButton(
@@ -2690,163 +2513,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                       ),
                     ),
                   ),
-                  // Print button directly BEFORE the 3-dot overflow menu
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: t.pdfPrintDialogTitle,
-                    icon: const Icon(
-                      Icons.print_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    onPressed: _pageCount > 0
-                        ? () => unawaited(
-                              showPdfPrintFlow(
-                                context,
-                                strings: t,
-                                item: _item,
-                                displayTitle: _displayTitle,
-                                strokesByPage: _allStrokes,
-                                masksByPage: _allMasks,
-                              ),
-                            )
-                        : null,
-                  ),
-                  // 3-Dot Overflow Menu (Black icons in Light mode, White icons in Dark mode)
-                  PopupMenuButton<String>(
-                    tooltip: t.pdfLblMore,
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(
-                      Icons.more_vert_rounded,
-                      size: 20.5,
-                      color: Colors.white,
-                    ),
-                    onSelected: (act) {
-                      switch (act) {
-                        case 'flatten':
-                          unawaited(_saveFlattenedPdf(t));
-                        case 'theme':
-                          _cycleReadingTheme();
-                        case 'star':
-                          unawaited(_toggleStar());
-                        case 'info':
-                          unawaited(
-                            showMediaInfoDialog(
-                              context,
-                              strings: t,
-                              item: _item,
-                              displayTitle: _displayTitle,
-                            ),
-                          );
-                        case 'folder':
-                          unawaited(_assignFolders(t));
-                        case 'rename':
-                          unawaited(_rename(t));
-                        case 'share':
-                          unawaited(
-                            showPdfShareOptionsSheet(
-                              context,
-                              strings: t,
-                              item: _item,
-                              displayTitle: _displayTitle,
-                              currentPageIndex: _currentPage,
-                              openDocId: _doc?.docId,
-                              totalPageCount: _pageCount,
-                            ),
-                          );
-                        case 'external':
-                          unawaited(
-                            MediaLibraryBridge.instance
-                                .openExternalApp(
-                                  filePath: _item.path,
-                                  contentUri: _item.contentUri,
-                                  mimeType: _item.mimeType,
-                                )
-                                .then((ok) {
-                              if (!ok && mounted) {
-                                showTopForegroundNotice(
-                                  context,
-                                  message: t.anyFileNoExternalApp,
-                                  textDirection: t.textDirection,
-                                  icon: Icons.error_outline_rounded,
-                                );
-                              }
-                            }),
-                          );
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'flatten',
-                        child: _MenuRow(
-                          Icons.save_alt_rounded,
-                          t.anyFileSaveFlattenedPdf,
-                          menuIconColor,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'theme',
-                        child: _MenuRow(themeIcon, themeLabel, menuIconColor),
-                      ),
-                      PopupMenuItem(
-                        value: 'star',
-                        child: _MenuRow(
-                          _meta.isStarred
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          _meta.isStarred
-                              ? t.mediaUnstarLabel
-                              : t.mediaStarLabel,
-                          menuIconColor,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'info',
-                        child: _MenuRow(
-                          Icons.info_outline_rounded,
-                          t.anyFileInfoTitle,
-                          menuIconColor,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'folder',
-                        child: _MenuRow(
-                          Icons.folder_outlined,
-                          t.mediaAddToFolder,
-                          menuIconColor,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'rename',
-                        child: _MenuRow(
-                          Icons.edit_rounded,
-                          t.mediaRenameFile,
-                          menuIconColor,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'share',
-                        child: _MenuRow(
-                          Icons.share_rounded,
-                          t.share,
-                          menuIconColor,
-                        ),
-                      ),
-                      if (!kIsWeb)
-                        PopupMenuItem(
-                          value: 'external',
-                          child: _MenuRow(
-                            Icons.open_in_new_rounded,
-                            t.anyFileOpenExternal,
-                            menuIconColor,
-                          ),
-                        ),
-                    ],
-                  ),
                 ],
               ),
             ),
-            // Row 2: Compact Labeled Reader Tools (Pages, X/XX, Bookmark, Search, Copy, Rotate, Mask, Draw, Layers)
+            // Row 2: Single scrollable action row ending with Print and 3-Dot More Menu
             SizedBox(
               height: 46,
               child: SingleChildScrollView(
@@ -2913,21 +2583,11 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                           ? () => setState(() {
                                 _searchOpen = !_searchOpen;
                                 if (!_searchOpen) {
-                                  _ocrCancelRequested = true;
                                   _searchCtrl.clear();
                                   _searchHits = const [];
                                   _activeSearchIdx = -1;
                                 }
                               })
-                          : null,
-                    ),
-                    const SizedBox(width: 4),
-                    _HeaderIconBtn(
-                      icon: Icons.copy_all_rounded,
-                      label: t.pdfLblCopy,
-                      tooltip: t.pdfCopySheetTitle,
-                      onPressed: _pageCount > 0
-                          ? () => unawaited(_showCopyTextSheet(t))
                           : null,
                     ),
                     const SizedBox(width: 4),
@@ -2999,6 +2659,219 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                           ? () => unawaited(_showLayersSheet(t))
                           : null,
                     ),
+                    const SizedBox(width: 2),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: t.pdfPrintDialogTitle,
+                      icon: const Icon(
+                        Icons.print_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      onPressed: _pageCount > 0
+                          ? () => unawaited(
+                                showPdfPrintFlow(
+                                  context,
+                                  strings: t,
+                                  item: _item,
+                                  displayTitle: _displayTitle,
+                                  strokesByPage: _allStrokes,
+                                  masksByPage: _allMasks,
+                                ),
+                              )
+                          : null,
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: t.pdfLblMore,
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 20.5,
+                        color: Colors.white,
+                      ),
+                      onSelected: (act) {
+                        switch (act) {
+                          case 'flatten':
+                            unawaited(_saveFlattenedPdf(t));
+                          case 'theme':
+                            _cycleReadingTheme();
+                          case 'star':
+                            unawaited(_toggleStar());
+                          case 'info':
+                            unawaited(
+                              showMediaInfoDialog(
+                                context,
+                                strings: t,
+                                item: _item,
+                                displayTitle: _displayTitle,
+                              ),
+                            );
+                          case 'folder':
+                            unawaited(_assignFolders(t));
+                          case 'rename':
+                            unawaited(_rename(t));
+                          case 'lock':
+                            unawaited(() async {
+                              final ok = await showPdfLockFlow(
+                                context,
+                                strings: t,
+                                item: _item,
+                                displayTitle: _displayTitle,
+                              );
+                              if (ok && mounted) {
+                                final nowEnc = await MediaLibraryBridge.instance
+                                    .checkPdfEncrypted(
+                                  filePath:
+                                      _item.path.isNotEmpty ? _item.path : null,
+                                  contentUri: _item.contentUri.isNotEmpty
+                                      ? _item.contentUri
+                                      : null,
+                                );
+                                if (mounted) {
+                                  setState(() => _isEncryptedPdf = nowEnc);
+                                }
+                              }
+                            }());
+                          case 'unlock':
+                            unawaited(() async {
+                              final ok = await showPdfRemovePasswordFlow(
+                                context,
+                                strings: t,
+                                item: _item,
+                                displayTitle: _displayTitle,
+                                knownPassword: _sessionPassword,
+                              );
+                              if (ok && mounted) {
+                                final nowEnc = await MediaLibraryBridge.instance
+                                    .checkPdfEncrypted(
+                                  filePath:
+                                      _item.path.isNotEmpty ? _item.path : null,
+                                  contentUri: _item.contentUri.isNotEmpty
+                                      ? _item.contentUri
+                                      : null,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    _isEncryptedPdf = nowEnc;
+                                    if (!nowEnc) _sessionPassword = null;
+                                  });
+                                }
+                              }
+                            }());
+                          case 'share':
+                            unawaited(
+                              showPdfShareOptionsSheet(
+                                context,
+                                strings: t,
+                                item: _item,
+                                displayTitle: _displayTitle,
+                                currentPageIndex: _currentPage,
+                                openDocId: _doc?.docId,
+                                totalPageCount: _pageCount,
+                              ),
+                            );
+                          case 'external':
+                            unawaited(
+                              MediaLibraryBridge.instance
+                                  .openExternalApp(
+                                    filePath: _item.path,
+                                    contentUri: _item.contentUri,
+                                    mimeType: _item.mimeType,
+                                  )
+                                  .then((ok) {
+                                if (!ok && mounted) {
+                                  showTopForegroundNotice(
+                                    context,
+                                    message: t.anyFileNoExternalApp,
+                                    textDirection: t.textDirection,
+                                    icon: Icons.error_outline_rounded,
+                                  );
+                                }
+                              }),
+                            );
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'flatten',
+                          child: _MenuRow(
+                            Icons.save_alt_rounded,
+                            t.anyFileSaveFlattenedPdf,
+                            menuIconColor,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'theme',
+                          child: _MenuRow(themeIcon, themeLabel, menuIconColor),
+                        ),
+                        PopupMenuItem(
+                          value: 'star',
+                          child: _MenuRow(
+                            _meta.isStarred
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            _meta.isStarred
+                                ? t.mediaUnstarLabel
+                                : t.mediaStarLabel,
+                            menuIconColor,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'info',
+                          child: _MenuRow(
+                            Icons.info_outline_rounded,
+                            t.anyFileInfoTitle,
+                            menuIconColor,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'folder',
+                          child: _MenuRow(
+                            Icons.folder_outlined,
+                            t.mediaAddToFolder,
+                            menuIconColor,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'rename',
+                          child: _MenuRow(
+                            Icons.edit_rounded,
+                            t.mediaRenameFile,
+                            menuIconColor,
+                          ),
+                        ),
+                        if (MediaLibraryBridge.instance.isPdfSecuritySupported)
+                          PopupMenuItem(
+                            value: _isEncryptedPdf ? 'unlock' : 'lock',
+                            child: _MenuRow(
+                              _isEncryptedPdf
+                                  ? Icons.lock_open_rounded
+                                  : Icons.lock_rounded,
+                              _isEncryptedPdf
+                                  ? t.pdfRemovePasswordMenuLabel
+                                  : t.pdfLockMenuLabel,
+                              menuIconColor,
+                            ),
+                          ),
+                        PopupMenuItem(
+                          value: 'share',
+                          child: _MenuRow(
+                            Icons.share_rounded,
+                            t.share,
+                            menuIconColor,
+                          ),
+                        ),
+                        if (!kIsWeb)
+                          PopupMenuItem(
+                            value: 'external',
+                            child: _MenuRow(
+                              Icons.open_in_new_rounded,
+                              t.anyFileOpenExternal,
+                              menuIconColor,
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -3060,37 +2933,39 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
-                    : _errorMessage != null
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.picture_as_pdf_rounded,
-                                    size: 48,
-                                    color: Color(0xFFDC2626),
+                    : _needsPassword
+                        ? _buildPasswordGate(t, isDark)
+                        : _errorMessage != null
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.picture_as_pdf_rounded,
+                                        size: 48,
+                                        color: Color(0xFFDC2626),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        t.mediaOpenError,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _errorMessage!,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    t.mediaOpenError,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    _errorMessage!,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Column(
+                                ),
+                              )
+                            : Column(
                             children: [
                               if (_searchOpen) _buildSearchStrip(t, isDark),
                               if (_maskMode) _buildMaskToolbar(t),
@@ -3192,14 +3067,134 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     );
   }
 
+  Widget _buildPasswordGate(AppStrings t, bool isDark) {
+    final cardBg = isDark ? const Color(0xFF141D19) : Colors.white;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 380),
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF047857).withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.lock_rounded,
+                  size: 30,
+                  color: Color(0xFF047857),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                t.pdfPasswordRequiredTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                t.pdfPasswordRequiredBody,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.8,
+                  color: isDark ? Colors.white70 : Colors.black54,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: _passwordCtrl,
+                obscureText: _passwordObscured,
+                enabled: !_unlockingPassword,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => unawaited(_submitPassword(t)),
+                decoration: InputDecoration(
+                  labelText: t.pdfPasswordHint,
+                  errorText: _passwordError,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _passwordObscured
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                    ),
+                    onPressed: () =>
+                        setState(() => _passwordObscured = !_passwordObscured),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _unlockingPassword
+                          ? null
+                          : () => Navigator.of(context).maybePop(),
+                      child: Text(t.pdfClearConfirmCancel),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF047857),
+                      ),
+                      onPressed: _unlockingPassword
+                          ? null
+                          : () => unawaited(_submitPassword(t)),
+                      icon: _unlockingPassword
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.lock_open_rounded, size: 17),
+                      label: Text(t.pdfPasswordUnlockBtn),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchStrip(AppStrings t, bool isDark) {
     final bg = isDark ? const Color(0xFF141D19) : Colors.white;
     final trimmed = _searchCtrl.text.trim();
     final hasQuery = trimmed.isNotEmpty;
     final searchedThisQuery = hasQuery && _lastSearchQuery == trimmed;
-    final showNoHitSuggestion =
-        searchedThisQuery && !_searching && !_ocrScanning && _searchHits.isEmpty;
-    final showHitsOcrRow = _searchHits.isNotEmpty && !_ocrScanning;
+    final showNoHit = searchedThisQuery && !_searching && _searchHits.isEmpty;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
@@ -3264,49 +3259,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               ),
             ],
           ),
-          if (_ocrScanning) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.pdfOcrProgress(_ocrDonePages, _ocrTotalPages),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      LinearProgressIndicator(
-                        value: _ocrTotalPages > 0
-                            ? _ocrDonePages / _ocrTotalPages
-                            : null,
-                        minHeight: 3,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () => setState(() => _ocrCancelRequested = true),
-                  child: Text(
-                    t.pdfOcrCancelBtn,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ] else if (showHitsOcrRow) ...[
+          if (_searchHits.isNotEmpty) ...[
             const SizedBox(height: 4),
             Row(
               children: [
@@ -3327,57 +3280,21 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                     ),
                   ),
                 ),
-                const Spacer(),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () => unawaited(_runDeepOcrScan(t)),
-                  icon: const Icon(Icons.document_scanner_rounded, size: 14),
-                  label: Text(
-                    t.pdfOcrScanBtn,
-                    style: const TextStyle(fontSize: 11.2),
-                  ),
-                ),
               ],
             ),
-          ] else if (showNoHitSuggestion) ...[
+          ] else if (showNoHit) ...[
             const SizedBox(height: 5),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _ocrHasRun
-                        ? t.pdfOcrNoHits
-                        : (!_searchHasText ? t.pdfNoTextNotice : t.pdfNoMatches),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: !_searchHasText ? Colors.orange : Colors.grey,
-                    ),
-                  ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                !_searchHasText ? t.pdfNoTextNotice : t.pdfNoMatches,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: !_searchHasText ? Colors.orange : Colors.grey,
                 ),
-                if (MediaLibraryBridge.instance.isOcrSupported) ...[
-                  const SizedBox(width: 6),
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                    ),
-                    onPressed: () => unawaited(_runDeepOcrScan(t)),
-                    icon: const Icon(Icons.document_scanner_rounded, size: 14),
-                    label: Text(
-                      t.pdfOcrScanSuggestBtn,
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ],
         ],
@@ -3616,7 +3533,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               else
                 const Center(child: CircularProgressIndicator(strokeWidth: 2)),
 
-              // Search Match Highlight Overlay (exact amber boxes for OCR & Web matches)
+              // Search Match Highlight Overlay (exact amber boxes for Web & matched hits)
               if (_searchHits.any((h) => h.pageIndex == pageIdx && h.rects.isNotEmpty))
                 IgnorePointer(
                   child: RotatedBox(
@@ -3632,6 +3549,29 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                         ),
                       ),
                     ),
+                  ),
+                ),
+
+              // Long-Press Paragraph Selection Layer (reading mode only)
+              if (!_annotateMode && !_maskMode && !_isDraggingMaskHandle)
+                RotatedBox(
+                  quarterTurns: _quarterTurns,
+                  child: LayoutBuilder(
+                    builder: (_, lpBox) {
+                      final lpSize = Size(lpBox.maxWidth, lpBox.maxHeight);
+                      return GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onLongPressStart: (d) => unawaited(
+                          _handlePageLongPress(
+                            t,
+                            pageIdx,
+                            d.localPosition,
+                            lpSize,
+                          ),
+                        ),
+                        child: const SizedBox.expand(),
+                      );
+                    },
                   ),
                 ),
 
@@ -3744,43 +3684,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                               ),
                             ),
                           ),
-                          // Outside-mask tap targets in normal reading mode to select/deselect rect masks
-                          if (!_maskMode && !_annotateMode) ...[
-                            if (selectedMask != null)
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onTap: _clearMaskSelection,
-                                ),
-                              ),
-                            for (final m in pageMasks)
-                              if (m.kind == PdfMaskKind.rect &&
-                                  m.id != _selectedMaskId)
-                                Positioned(
-                                  left: m.normalizedBounds.left * mSize.width,
-                                  top: m.normalizedBounds.top * mSize.height,
-                                  width: math.max(
-                                    24.0,
-                                    m.normalizedBounds.width * mSize.width,
-                                  ),
-                                  height: math.max(
-                                    20.0,
-                                    m.normalizedBounds.height * mSize.height,
-                                  ),
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.translucent,
-                                    onTap: () => _selectMask(pageIdx, m.id),
-                                  ),
-                                ),
-                          ],
-                          // Drag-to-move body & 8 Resize Handles when a Rectangle Mask is tapped
-                          if (selectedMask != null && !_maskEraserMode)
+                          // Drag-to-move body & 8 Resize Handles ONLY when Mask Mode is ON
+                          if (_maskMode &&
+                              selectedMask != null &&
+                              !_maskEraserMode)
                             ..._buildSelectedMaskHandles(
                               pageIdx,
                               selectedMask,
                               mSize,
                             ),
-                          // Floating Eye Toggle Button next to each mask (always clickable in read mode too!)
+                          // Floating Eye Toggle Button next to each mask (ONLY interactive mask control in read mode!)
                           for (final m in pageMasks)
                             _buildMaskEyeButton(t, pageIdx, m, mSize),
                         ],

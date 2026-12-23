@@ -1505,3 +1505,369 @@ Future<void> showPdfPrintFlow(
   }
 }
 
+/// Shares multiple selected files together in a single native Share sheet.
+Future<void> shareMultipleMediaItems(List<MediaLibraryItem> items) async {
+  if (items.isEmpty) return;
+  final xFiles = <XFile>[];
+  for (final item in items) {
+    if (kIsWeb && item.webBytes != null && item.webBytes!.isNotEmpty) {
+      xFiles.add(
+        XFile.fromData(
+          Uint8List.fromList(item.webBytes!),
+          name: item.name,
+          mimeType: item.mimeType,
+        ),
+      );
+    } else if (item.path.isNotEmpty) {
+      xFiles.add(XFile(item.path, name: item.name, mimeType: item.mimeType));
+    }
+  }
+  if (xFiles.isEmpty) return;
+  try {
+    await Share.shareXFiles(xFiles);
+  } catch (_) {}
+}
+
+String _safePdfOutputName(String rawName, String suffix) {
+  var base = rawName.trim();
+  if (base.toLowerCase().endsWith('.pdf')) {
+    base = base.substring(0, base.length - 4);
+  }
+  base = base.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  if (base.isEmpty) base = 'document';
+  return '${base}_$suffix.pdf';
+}
+
+/// Locks an unlocked PDF with a user password, asking Overwrite vs Save New Copy.
+Future<bool> showPdfLockFlow(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required String displayTitle,
+}) async {
+  if (!MediaLibraryBridge.instance.isPdfSecuritySupported) {
+    showTopForegroundNotice(
+      context,
+      message: strings.pdfSecurityWebOnlyNotice,
+      textDirection: strings.textDirection,
+      icon: Icons.info_outline_rounded,
+    );
+    return false;
+  }
+
+  final passCtrl = TextEditingController();
+  final confirmCtrl = TextEditingController();
+  bool obscure = true;
+  String? errorText;
+
+  final chosenPassword = await showDialog<String>(
+    context: context,
+    builder: (dCtx) {
+      return StatefulBuilder(
+        builder: (dCtx, setLocal) {
+          return Directionality(
+            textDirection: strings.textDirection,
+            child: AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.lock_rounded, color: Color(0xFF047857)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      strings.pdfLockDialogTitle,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: obscure,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: strings.pdfPasswordHint,
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscure
+                              ? Icons.visibility_rounded
+                              : Icons.visibility_off_rounded,
+                        ),
+                        onPressed: () => setLocal(() => obscure = !obscure),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: confirmCtrl,
+                    obscureText: obscure,
+                    decoration: InputDecoration(
+                      labelText: strings.pdfPasswordConfirmHint,
+                      errorText: errorText,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dCtx),
+                  child: Text(strings.pdfClearConfirmCancel),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    final p1 = passCtrl.text;
+                    final p2 = confirmCtrl.text;
+                    if (p1.isEmpty) {
+                      setLocal(() => errorText = strings.pdfPasswordEmpty);
+                      return;
+                    }
+                    if (p1 != p2) {
+                      setLocal(() => errorText = strings.pdfPasswordMismatch);
+                      return;
+                    }
+                    Navigator.pop(dCtx, p1);
+                  },
+                  icon: const Icon(Icons.lock_rounded, size: 16),
+                  label: Text(strings.pdfLockAction),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+  passCtrl.dispose();
+  confirmCtrl.dispose();
+
+  if (chosenPassword == null || chosenPassword.isEmpty || !context.mounted) {
+    return false;
+  }
+
+  final mode = await showSaveOriginalOrDuplicateDialog(
+    context,
+    strings: strings,
+  );
+  if (mode == SaveTargetMode.cancel || !context.mounted) return false;
+
+  final outMode = mode == SaveTargetMode.overwrite ? 'overwrite' : 'duplicate';
+  final outName = _safePdfOutputName(displayTitle, 'locked');
+
+  bool progressOpen = true;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (pCtx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(strokeWidth: 2.5),
+            const SizedBox(width: 16),
+            Expanded(child: Text(strings.pdfSecurityProcessing)),
+          ],
+        ),
+      ),
+    ),
+  ).then((_) => progressOpen = false);
+
+  final res = await MediaLibraryBridge.instance.lockPdfDocument(
+    filePath: item.path.isNotEmpty ? item.path : null,
+    contentUri: item.contentUri.isNotEmpty ? item.contentUri : null,
+    password: chosenPassword,
+    outputMode: outMode,
+    fileName: outName,
+  );
+
+  if (progressOpen && context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+  if (!context.mounted) return false;
+
+  final saved = (res['saved'] as bool?) ?? false;
+  final errCode = (res['errorCode'] as String?) ?? '';
+  if (saved) {
+    showTopForegroundNotice(
+      context,
+      message: strings.pdfLockedSavedNotice,
+      textDirection: strings.textDirection,
+      icon: Icons.lock_rounded,
+    );
+    return true;
+  }
+  showTopForegroundNotice(
+    context,
+    message: errCode == 'PDF_ALREADY_LOCKED'
+        ? strings.pdfAlreadyLockedNotice
+        : strings.pdfSecurityFailed,
+    textDirection: strings.textDirection,
+    icon: Icons.error_outline_rounded,
+  );
+  return false;
+}
+
+/// Removes the password from an encrypted PDF after verifying it, asking Overwrite vs Save New Copy.
+Future<bool> showPdfRemovePasswordFlow(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required String displayTitle,
+  String? knownPassword,
+}) async {
+  if (!MediaLibraryBridge.instance.isPdfSecuritySupported) {
+    showTopForegroundNotice(
+      context,
+      message: strings.pdfSecurityWebOnlyNotice,
+      textDirection: strings.textDirection,
+      icon: Icons.info_outline_rounded,
+    );
+    return false;
+  }
+
+  String? currentPassword = knownPassword;
+  if (currentPassword == null || currentPassword.isEmpty) {
+    final passCtrl = TextEditingController();
+    bool obscure = true;
+    String? errorText;
+    currentPassword = await showDialog<String>(
+      context: context,
+      builder: (dCtx) {
+        return StatefulBuilder(
+          builder: (dCtx, setLocal) {
+            return Directionality(
+              textDirection: strings.textDirection,
+              child: AlertDialog(
+                title: Row(
+                  children: [
+                    const Icon(Icons.lock_open_rounded, color: Color(0xFF047857)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.pdfRemovePasswordDialogTitle,
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.pdfRemovePasswordBody,
+                      style: const TextStyle(fontSize: 12.8),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: passCtrl,
+                      obscureText: obscure,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: strings.pdfPasswordHint,
+                        errorText: errorText,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscure
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                          ),
+                          onPressed: () => setLocal(() => obscure = !obscure),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dCtx),
+                    child: Text(strings.pdfClearConfirmCancel),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () {
+                      if (passCtrl.text.isEmpty) {
+                        setLocal(() => errorText = strings.pdfPasswordEmpty);
+                        return;
+                      }
+                      Navigator.pop(dCtx, passCtrl.text);
+                    },
+                    icon: const Icon(Icons.lock_open_rounded, size: 16),
+                    label: Text(strings.pdfRemovePasswordAction),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    passCtrl.dispose();
+  }
+
+  if (currentPassword == null || currentPassword.isEmpty || !context.mounted) {
+    return false;
+  }
+
+  final mode = await showSaveOriginalOrDuplicateDialog(
+    context,
+    strings: strings,
+  );
+  if (mode == SaveTargetMode.cancel || !context.mounted) return false;
+
+  final outMode = mode == SaveTargetMode.overwrite ? 'overwrite' : 'duplicate';
+  final outName = _safePdfOutputName(displayTitle, 'unlocked');
+
+  bool progressOpen = true;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (pCtx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(strokeWidth: 2.5),
+            const SizedBox(width: 16),
+            Expanded(child: Text(strings.pdfSecurityProcessing)),
+          ],
+        ),
+      ),
+    ),
+  ).then((_) => progressOpen = false);
+
+  final res = await MediaLibraryBridge.instance.removePdfPassword(
+    filePath: item.path.isNotEmpty ? item.path : null,
+    contentUri: item.contentUri.isNotEmpty ? item.contentUri : null,
+    currentPassword: currentPassword,
+    outputMode: outMode,
+    fileName: outName,
+  );
+
+  if (progressOpen && context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+  if (!context.mounted) return false;
+
+  final saved = (res['saved'] as bool?) ?? false;
+  final errCode = (res['errorCode'] as String?) ?? '';
+  if (saved) {
+    showTopForegroundNotice(
+      context,
+      message: strings.pdfUnlockedSavedNotice,
+      textDirection: strings.textDirection,
+      icon: Icons.lock_open_rounded,
+    );
+    return true;
+  }
+  showTopForegroundNotice(
+    context,
+    message: errCode == 'PDF_INVALID_PASSWORD'
+        ? strings.pdfPasswordIncorrect
+        : strings.pdfSecurityFailed,
+    textDirection: strings.textDirection,
+    icon: Icons.error_outline_rounded,
+  );
+  return false;
+}
+

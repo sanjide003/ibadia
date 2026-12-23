@@ -2536,45 +2536,124 @@ class AppStrings {
         'ستتم إزالة هذه الطبقة من الصفحة الحالية.',
       );
 
-  // On-Device Deep OCR Scan & Copy Page Text
-  String get pdfOcrScanBtn => _p('Deep OCR', 'OCR സ്കാൻ', 'مسح OCR');
-  String get pdfOcrScanSuggestBtn =>
-      _p('Run Deep OCR Scan', 'Deep OCR സ്കാൻ ചെയ്യുക', 'تشغيل مسح OCR العميق');
-  String get pdfOcrCancelBtn => _p('Stop', 'നിർത്തുക', 'إيقاف');
-  String pdfOcrProgress(int done, int total) => _p(
-        'Scanning $done/$total…',
-        'സ്കാൻ ചെയ്യുന്നു $done/$total…',
-        'جارٍ المسح $done/$total…',
+  // PDF Password Unlock / Lock / Remove Password
+  String get pdfPasswordRequiredTitle => _p(
+        'Password Protected PDF',
+        'പാസ്‌വേർഡ് ഉള്ള PDF',
+        'ملف PDF محمي بكلمة مرور',
       );
-  String get pdfOcrNoHits => _p(
-        'No matches found even after OCR scan.',
-        'OCR സ്കാനിന് ശേഷവും ഫലങ്ങൾ കണ്ടെത്താനായില്ല.',
-        'لم يتم العثور على نتائج حتى بعد مسح OCR.',
+  String get pdfPasswordRequiredBody => _p(
+        'Enter the password to unlock and view this document.',
+        'ഈ ഫയൽ തുറക്കാൻ പാസ്‌വേർഡ് നൽകുക.',
+        'أدخل كلمة المرور لفتح هذا المستند.',
       );
-  String get pdfOcrReadyTip => _p(
-        'Offline OCR scan complete (Latin script)',
-        'ഓഫ്‌ലൈൻ OCR സ്കാൻ പൂർത്തിയായി (Latin script)',
-        'اكتمل مسح OCR بدون إنترنت (الأحرف اللاتينية)',
+  String get pdfPasswordHint =>
+      _p('Enter password', 'പാസ്‌വേർഡ് നൽകുക', 'أدخل كلمة المرور');
+  String get pdfPasswordConfirmHint =>
+      _p('Confirm password', 'പാസ്‌വേർഡ് ഉറപ്പാക്കുക', 'تأكيد كلمة المرور');
+  String get pdfPasswordUnlockBtn =>
+      _p('Unlock & Open', 'അൺലോക്ക് ചെയ്ത് തുറക്കുക', 'فتح القفل والعرض');
+  String get pdfPasswordIncorrect => _p(
+        'Incorrect password. Please try again.',
+        'പാസ്‌വേർഡ് തെറ്റാണ്. വീണ്ടും ശ്രമിക്കുക.',
+        'كلمة المرور غير صحيحة. حاول مرة أخرى.',
       );
-  String get pdfOcrWebUnavailable => _p(
-        'On-device OCR is available in the Android app. Web uses embedded PDF text.',
-        'ഓൺ-ഡിവൈസ് OCR Android ആപ്പിൽ ലഭ്യമാണ്. വെബിൽ PDF ടെക്സ്റ്റ് ഉപയോഗിക്കുന്നു.',
-        'يتوفر OCR على الجهاز في تطبيق أندرويد. يستخدم الويب نص PDF المدمج.',
+  String get pdfPasswordMismatch => _p(
+        'Passwords do not match.',
+        'പാസ്‌വേർഡുകൾ തമ്മിൽ പൊരുത്തപ്പെടുന്നില്ല.',
+        'كلمتا المرور غير متطابقتين.',
       );
-  String get pdfLblCopy => _p('Copy', 'കോപ്പി', 'نسخ');
-  String get pdfCopySheetTitle =>
-      _p('Copy Page Text', 'പേജ് ടെക്സ്റ്റ് കോപ്പി ചെയ്യുക', 'نسخ نص الصفحة');
+  String get pdfPasswordEmpty => _p(
+        'Please enter a password.',
+        'ദയവായി ഒരു പാസ്‌വേർഡ് നൽകുക.',
+        'يرجى إدخال كلمة مرور.',
+      );
+  String get pdfLockMenuLabel =>
+      _p('Lock PDF', 'PDF ലോക്ക് ചെയ്യുക', 'قفل PDF');
+  String get pdfLockDialogTitle =>
+      _p('Lock PDF with Password', 'പാസ്‌വേർഡ് ഉപയോഗിച്ച് ലോക്ക് ചെയ്യുക', 'قفل PDF بكلمة مرور');
+  String get pdfLockAction => _p('Lock PDF', 'ലോക്ക് ചെയ്യുക', 'قفل');
+  String get pdfLockedSavedNotice => _p(
+        'Password-protected PDF saved.',
+        'പാസ്‌വേർഡ് ലോക്ക് ചെയ്ത PDF സേവ് ചെയ്തു.',
+        'تم حفظ ملف PDF المحمي بكلمة مرور.',
+      );
+  String get pdfAlreadyLockedNotice => _p(
+        'This PDF is already password-protected.',
+        'ഈ PDF ഇതിനകം പാസ്‌വേർഡ് ലോക്ക് ചെയ്തതാണ്.',
+        'هذا الملف محمي بكلمة مرور بالفعل.',
+      );
+  String get pdfRemovePasswordMenuLabel =>
+      _p('Remove Password', 'പാസ്‌വേർഡ് ഒഴിവാക്കുക', 'إزالة كلمة المرور');
+  String get pdfRemovePasswordDialogTitle => _p(
+        'Remove PDF Password',
+        'PDF പാസ്‌വേർഡ് ഒഴിവാക്കുക',
+        'إزالة كلمة مرور PDF',
+      );
+  String get pdfRemovePasswordBody => _p(
+        'Enter the current password to save an unlocked copy or overwrite the file.',
+        'ലോക്ക് ഒഴിവാക്കാൻ നിലവിലെ പാസ്‌വേർഡ് നൽകുക.',
+        'أدخل كلمة المرور الحالية لإزالة القفل.',
+      );
+  String get pdfRemovePasswordAction =>
+      _p('Remove Lock', 'ലോക്ക് ഒഴിവാക്കുക', 'إزالة القفل');
+  String get pdfUnlockedSavedNotice => _p(
+        'Unlocked PDF saved.',
+        'ലോക്ക് ഒഴിവാക്കിയ PDF സേവ് ചെയ്തു.',
+        'تم حفظ نسخة PDF بدون كلمة مرور.',
+      );
+  String get pdfSecurityWebOnlyNotice => _p(
+        'Locking and removing passwords permanently is available in the Android app.',
+        'PDF സ്ഥിരമായി ലോക്ക് ചെയ്യാനും ലോക്ക് ഒഴിവാക്കാനും Android ആപ്പ് ഉപയോഗിക്കുക.',
+        'يتوفر قفل وإزالة كلمة المرور الدائمة في تطبيق أندرويد.',
+      );
+  String get pdfSecurityProcessing =>
+      _p('Processing PDF security…', 'പ്രോസസ് ചെയ്യുന്നു…', 'جارٍ معالجة أمان PDF…');
+  String get pdfSecurityFailed => _p(
+        'Could not update PDF password.',
+        'PDF പാസ്‌വേർഡ് മാറ്റാനായില്ല.',
+        'تعذر تحديث كلمة مرور PDF.',
+      );
+
+  // Manual Long-Press Text Selection
+  String get pdfSelectTextTitle =>
+      _p('Select Text', 'ടെക്സ്റ്റ് തിരഞ്ഞെടുക്കുക', 'تحديد النص');
   String get pdfCopyAllBtn => _p('Copy All', 'എല്ലാം കോപ്പി', 'نسخ الكل');
+  String get pdfShowFullPageBtn =>
+      _p('Full Page', 'പേജ് മുഴുവൻ', 'الصفحة كاملة');
+  String get pdfShowParagraphBtn =>
+      _p('This Section', 'ഈ ഭാഗം മാത്രം', 'هذا القسم');
   String get pdfCopiedNotice =>
       _p('Text copied to clipboard.', 'ടെക്സ്റ്റ് കോപ്പി ചെയ്തു.', 'تم نسخ النص.');
-  String get pdfCopyEmptyText => _p(
-        'No embedded text on this page. Try OCR scan if it is a scanned page.',
-        'ഈ പേജിൽ ടെക്സ്റ്റ് ഇല്ല. സ്കാൻ ചെയ്ത പേജാണെങ്കിൽ OCR സ്കാൻ ശ്രമിക്കുക.',
-        'لا يوجد نص مدمج في هذه الصفحة. جرّب مسح OCR إذا كانت ممسوحة ضوئيًا.',
+  String get pdfLongPressNoText => _p(
+        'No selectable text found on this page.',
+        'ഈ പേജിൽ തിരഞ്ഞെടുക്കാവുന്ന ടെക്സ്റ്റ് ഇല്ല.',
+        'لا يوجد نص قابل للتحديد في هذه الصفحة.',
       );
-  String get pdfCopyRunOcrBtn =>
-      _p('Scan Page with OCR', 'OCR ഉപയോഗിച്ച് സ്കാൻ ചെയ്യുക', 'مسح الصفحة بـ OCR');
-  String get pdfCopyScanningOcr =>
-      _p('Scanning page with OCR…', 'OCR സ്കാൻ ചെയ്യുന്നു…', 'جارٍ المسح بـ OCR…');
+
+  // AnyFile Multi-Select
+  String get anyFileSelectLabel =>
+      _p('Select', 'തിരഞ്ഞെടുക്കുക', 'تحديد');
+  String anyFileSelectedCount(int count) =>
+      _p('$count selected', '$count തിരഞ്ഞെടുത്തു', 'تم تحديد $count');
+  String get anyFileSelectAll =>
+      _p('All', 'എല്ലാം', 'الكل');
+  String get anyFileClearSelection =>
+      _p('Clear', 'ഒഴിവാക്കുക', 'مسح');
+  String anyFileBulkTrashConfirmTitle(int count) => _p(
+        'Move $count items to Trash?',
+        '$count ഫയലുകൾ Trash-ലേക്ക് മാറ്റണോ?',
+        'نقل $count عناصر إلى المهملات؟',
+      );
+  String get anyFileBulkTrashConfirmBody => _p(
+        'You can restore them later from Trash.',
+        'പിന്നീട് Trash-ൽ നിന്ന് ഇവ തിരികെ കൊണ്ടുവരാം.',
+        'يمكنك استعادتها لاحقًا من المهملات.',
+      );
+  String anyFileBulkTrashedNotice(int count) => _p(
+        'Moved $count items to Trash.',
+        '$count ഫയലുകൾ Trash-ലേക്ക് മാറ്റി.',
+        'تم نقل $count عناصر إلى المهملات.',
+      );
 }
 

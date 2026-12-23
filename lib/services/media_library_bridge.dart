@@ -44,11 +44,13 @@ class MediaLibraryBridge {
     String? filePath,
     String? contentUri,
     Uint8List? webBytes,
+    String? password,
   }) {
     return impl.openPdfDocumentImpl(
       filePath: filePath,
       contentUri: contentUri,
       webBytes: webBytes,
+      password: password,
     );
   }
 
@@ -194,30 +196,60 @@ class MediaLibraryBridge {
         query: query,
       );
 
-  bool get isOcrSupported => impl.isOcrSupportedImpl();
+  bool get isPdfSecuritySupported => impl.isPdfSecuritySupportedImpl();
 
   Future<Map<String, dynamic>> extractPdfPageText({
     String? docId,
     String? filePath,
     String? contentUri,
     required int pageIndex,
+    double yNorm = 0.5,
   }) =>
       impl.extractPdfPageTextImpl(
         docId: docId,
         filePath: filePath,
         contentUri: contentUri,
         pageIndex: pageIndex,
+        yNorm: yNorm,
       );
 
-  Future<List<PdfOcrPageResult>> ocrPdfPages({
+  Future<bool> checkPdfEncrypted({
     String? filePath,
     String? contentUri,
-    List<int>? pageIndices,
   }) =>
-      impl.ocrPdfPagesImpl(
+      impl.checkPdfEncryptedImpl(
         filePath: filePath,
         contentUri: contentUri,
-        pageIndices: pageIndices,
+      );
+
+  Future<Map<String, dynamic>> lockPdfDocument({
+    String? filePath,
+    String? contentUri,
+    required String password,
+    required String outputMode,
+    required String fileName,
+  }) =>
+      impl.lockPdfDocumentImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        password: password,
+        outputMode: outputMode,
+        fileName: fileName,
+      );
+
+  Future<Map<String, dynamic>> removePdfPassword({
+    String? filePath,
+    String? contentUri,
+    required String currentPassword,
+    required String outputMode,
+    required String fileName,
+  }) =>
+      impl.removePdfPasswordImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        currentPassword: currentPassword,
+        outputMode: outputMode,
+        fileName: fileName,
       );
 
   /// Renders the specified PDF pages (or all pages when [pageIndices] is null/empty)

@@ -69,6 +69,7 @@ Future<PdfDocHandle> openPdfDocumentImpl({
   String? filePath,
   String? contentUri,
   Uint8List? webBytes,
+  String? password,
 }) async {
   if (webBytes == null || webBytes.isEmpty) {
     throw StateError('PDF bytes are required on Web.');
@@ -77,9 +78,25 @@ Future<PdfDocHandle> openPdfDocumentImpl({
   final pdfjsLib = web.window.getProperty<JSObject>('pdfjsLib'.toJS);
   final params = JSObject();
   params.setProperty('data'.toJS, webBytes.toJS);
+  if (password != null && password.isNotEmpty) {
+    params.setProperty('password'.toJS, password.toJS);
+  }
   final loadingTask = pdfjsLib.callMethod<JSObject>('getDocument'.toJS, params);
   final promise = loadingTask.getProperty<JSPromise<JSObject>>('promise'.toJS);
-  final doc = await promise.toDart;
+  late final JSObject doc;
+  try {
+    doc = await promise.toDart;
+  } catch (e) {
+    final msg = e.toString().toLowerCase();
+    if (msg.contains('password')) {
+      final incorrect = msg.contains('incorrect') || (password != null && password.isNotEmpty);
+      throw PdfAuthException(
+        incorrect ? 'PDF_INVALID_PASSWORD' : 'PDF_PASSWORD_REQUIRED',
+        incorrect ? 'Incorrect password' : 'Password required',
+      );
+    }
+    rethrow;
+  }
   final pageCount = doc.getProperty<JSNumber>('numPages'.toJS).toDartInt;
 
   double firstW = 595;
@@ -101,6 +118,7 @@ Future<PdfDocHandle> openPdfDocumentImpl({
     pageCount: pageCount,
     firstPageWidth: firstW,
     firstPageHeight: firstH,
+    isEncrypted: password != null && password.isNotEmpty,
   );
 }
 
@@ -371,22 +389,25 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
   }
 }
 
-bool isOcrSupportedImpl() => false;
+bool isPdfSecuritySupportedImpl() => false;
 
 Future<Map<String, dynamic>> extractPdfPageTextImpl({
   String? docId,
   String? filePath,
   String? contentUri,
   required int pageIndex,
+  double yNorm = 0.5,
 }) async {
   if (docId == null || pageIndex < 0) {
-    return {'hasText': false, 'text': ''};
+    return {'hasText': false, 'text': '', 'paragraph': ''};
   }
   final doc = _openWebPdfs[docId];
-  if (doc == null) return {'hasText': false, 'text': ''};
+  if (doc == null) return {'hasText': false, 'text': '', 'paragraph': ''};
   try {
     final pageCount = doc.getProperty<JSNumber>('numPages'.toJS).toDartInt;
-    if (pageIndex >= pageCount) return {'hasText': false, 'text': ''};
+    if (pageIndex >= pageCount) {
+      return {'hasText': false, 'text': '', 'paragraph': ''};
+    }
     final page = await doc
         .callMethod<JSPromise<JSObject>>('getPage'.toJS, (pageIndex + 1).toJS)
         .toDart;
@@ -405,7 +426,9 @@ Future<Map<String, dynamic>> extractPdfPageTextImpl({
         final tList = tr.toDart;
         if (tList.length >= 6) y = tList[5].toDartDouble;
       }
-      if (lastY != null && y != null && (y - lastY).abs() > 4.0) {
+      if (lastY != null && y != null && (y - lastY).abs() > 14.0) {
+        buf.write('\n\n');
+      } else if (lastY != null && y != null && (y - lastY).abs() > 4.0) {
         buf.write('\n');
       } else if (buf.isNotEmpty) {
         buf.write(' ');
@@ -414,18 +437,51 @@ Future<Map<String, dynamic>> extractPdfPageTextImpl({
       if (y != null) lastY = y;
     }
     final text = buf.toString().trim();
-    return {'hasText': text.isNotEmpty, 'text': text};
+    if (text.isEmpty) {
+      return {'hasText': false, 'text': '', 'paragraph': ''};
+    }
+    final paras = text
+        .split(RegExp(r'\n\s*\n'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final safeY = yNorm.clamp(0.0, 0.999);
+    final idx = paras.isEmpty
+        ? 0
+        : (safeY * paras.length).floor().clamp(0, paras.length - 1);
+    return {
+      'hasText': true,
+      'text': text,
+      'paragraph': paras.isNotEmpty ? paras[idx] : text,
+    };
   } catch (_) {
-    return {'hasText': false, 'text': ''};
+    return {'hasText': false, 'text': '', 'paragraph': ''};
   }
 }
 
-Future<List<PdfOcrPageResult>> ocrPdfPagesImpl({
+Future<bool> checkPdfEncryptedImpl({
   String? filePath,
   String? contentUri,
-  List<int>? pageIndices,
 }) async =>
-    const [];
+    false;
+
+Future<Map<String, dynamic>> lockPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  required String password,
+  required String outputMode,
+  required String fileName,
+}) async =>
+    {'saved': false, 'error': 'Supported on Android'};
+
+Future<Map<String, dynamic>> removePdfPasswordImpl({
+  String? filePath,
+  String? contentUri,
+  required String currentPassword,
+  required String outputMode,
+  required String fileName,
+}) async =>
+    {'saved': false, 'error': 'Supported on Android'};
 
 Future<List<String>> renderPdfPagesToPngFilesImpl({
   String? filePath,

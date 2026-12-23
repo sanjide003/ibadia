@@ -93,23 +93,40 @@ Future<PdfDocHandle> openPdfDocumentImpl({
   String? filePath,
   String? contentUri,
   Uint8List? webBytes,
+  String? password,
 }) async {
   if (!Platform.isAndroid) {
     throw UnsupportedError('Native PDF rendering is available on Android/Web.');
   }
-  final raw = await _channel.invokeMethod<dynamic>('openPdfDocument', {
-    'filePath': filePath,
-    'contentUri': contentUri,
-  });
-  if (raw is! Map) {
-    throw StateError('Invalid response opening PDF');
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('openPdfDocument', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      if (password != null && password.isNotEmpty) 'password': password,
+    });
+    if (raw is! Map) {
+      throw StateError('Invalid response opening PDF');
+    }
+    return PdfDocHandle(
+      docId: (raw['docId'] as String?) ?? '',
+      pageCount: ((raw['pageCount'] as num?) ?? 0).toInt(),
+      firstPageWidth: ((raw['firstPageWidth'] as num?) ?? 595).toDouble(),
+      firstPageHeight: ((raw['firstPageHeight'] as num?) ?? 842).toDouble(),
+      isEncrypted: (raw['isEncrypted'] as bool?) ?? false,
+    );
+  } on PlatformException catch (e) {
+    if (e.code == 'PDF_PASSWORD_REQUIRED' ||
+        e.code == 'PDF_INVALID_PASSWORD' ||
+        (e.message ?? '').toLowerCase().contains('password')) {
+      throw PdfAuthException(
+        e.code == 'PDF_INVALID_PASSWORD'
+            ? 'PDF_INVALID_PASSWORD'
+            : 'PDF_PASSWORD_REQUIRED',
+        e.message ?? 'Password required',
+      );
+    }
+    rethrow;
   }
-  return PdfDocHandle(
-    docId: (raw['docId'] as String?) ?? '',
-    pageCount: ((raw['pageCount'] as num?) ?? 0).toInt(),
-    firstPageWidth: ((raw['firstPageWidth'] as num?) ?? 595).toDouble(),
-    firstPageHeight: ((raw['firstPageHeight'] as num?) ?? 842).toDouble(),
-  );
 }
 
 Future<PdfPageSize> getPdfPageSizeImpl(String docId, int pageIndex) async {
@@ -390,6 +407,7 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
   }
   try {
     final raw = await _channel.invokeMethod<dynamic>('searchPdfText', {
+      'docId': docId,
       'filePath': filePath,
       'contentUri': contentUri,
       'query': query.trim(),
@@ -406,50 +424,97 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
   return {'hasText': false, 'hits': const <PdfSearchHit>[]};
 }
 
-bool isOcrSupportedImpl() => Platform.isAndroid;
+bool isPdfSecuritySupportedImpl() => Platform.isAndroid;
 
 Future<Map<String, dynamic>> extractPdfPageTextImpl({
   String? docId,
   String? filePath,
   String? contentUri,
   required int pageIndex,
+  double yNorm = 0.5,
 }) async {
   if (!Platform.isAndroid || pageIndex < 0) {
-    return {'hasText': false, 'text': ''};
+    return {'hasText': false, 'text': '', 'paragraph': ''};
   }
   try {
     final raw = await _channel.invokeMethod<dynamic>('extractPdfPageText', {
+      'docId': docId,
       'filePath': filePath,
       'contentUri': contentUri,
       'pageIndex': pageIndex,
+      'yNorm': yNorm,
     });
     if (raw is Map) {
       return {
         'hasText': (raw['hasText'] as bool?) ?? false,
         'text': (raw['text'] as String?) ?? '',
+        'paragraph': (raw['paragraph'] as String?) ?? '',
       };
     }
   } catch (_) {}
-  return {'hasText': false, 'text': ''};
+  return {'hasText': false, 'text': '', 'paragraph': ''};
 }
 
-Future<List<PdfOcrPageResult>> ocrPdfPagesImpl({
+Future<bool> checkPdfEncryptedImpl({
   String? filePath,
   String? contentUri,
-  List<int>? pageIndices,
 }) async {
-  if (!Platform.isAndroid) return const [];
+  if (!Platform.isAndroid) return false;
   try {
-    final raw = await _channel.invokeMethod<dynamic>('ocrPdfPages', {
+    final ok = await _channel.invokeMethod<bool>('checkPdfEncrypted', {
       'filePath': filePath,
       'contentUri': contentUri,
-      'pageIndices': pageIndices,
     });
-    if (raw is List) {
-      return raw.whereType<Map>().map(PdfOcrPageResult.fromMap).toList();
-    }
-  } catch (_) {}
-  return const [];
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<Map<String, dynamic>> lockPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  required String password,
+  required String outputMode,
+  required String fileName,
+}) async {
+  if (!Platform.isAndroid) return {'saved': false, 'error': 'Unsupported platform'};
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('lockPdfDocument', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'password': password,
+      'outputMode': outputMode,
+      'fileName': fileName,
+    });
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+  } catch (e) {
+    return {'saved': false, 'error': e.toString()};
+  }
+  return {'saved': false};
+}
+
+Future<Map<String, dynamic>> removePdfPasswordImpl({
+  String? filePath,
+  String? contentUri,
+  required String currentPassword,
+  required String outputMode,
+  required String fileName,
+}) async {
+  if (!Platform.isAndroid) return {'saved': false, 'error': 'Unsupported platform'};
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('removePdfPassword', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'currentPassword': currentPassword,
+      'outputMode': outputMode,
+      'fileName': fileName,
+    });
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+  } catch (e) {
+    return {'saved': false, 'error': e.toString()};
+  }
+  return {'saved': false};
 }
 
 Future<List<String>> renderPdfPagesToPngFilesImpl({
