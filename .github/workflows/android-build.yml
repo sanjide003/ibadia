@@ -176,10 +176,12 @@ jobs:
           cp android_config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp android_config/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           cp android_config/MainActivity.kt android/app/src/main/kotlin/com/ibadia/ibadia/MainActivity.kt
+          cp android_config/proguard-rules.pro android/app/proguard-rules.pro
 
-      - name: Add Offline PDFBox-Android Dependency (PDF Lock/Unlock/Text)
+      - name: Add Offline PDFBox-Android Dependency & ProGuard Rules (PDF Lock/Unlock/Text)
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           if not p.exists():
@@ -191,10 +193,29 @@ jobs:
                   text = text.replace("dependencies {\n", "dependencies {\n" + dep_line, 1)
               else:
                   text = text + "\ndependencies {\n" + dep_line + "}\n"
-              p.write_text(text)
               print("Injected PDFBox-Android dependency into android/app/build.gradle.kts")
           else:
               print("PDFBox-Android dependency already present")
+
+          if "proguard-rules.pro" not in text:
+              proguard_block = (
+                  '\n            proguardFiles(\n'
+                  '                getDefaultProguardFile("proguard-android-optimize.txt"),\n'
+                  '                "proguard-rules.pro"\n'
+                  '            )'
+              )
+              text, count = re.subn(
+                  r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
+                  r'\1' + proguard_block,
+                  text,
+                  count=1,
+              )
+              if count != 1:
+                  raise RuntimeError(f"Failed to inject proguardFiles into release buildType (matched {count} times)")
+              print("Injected proguard-rules.pro into release buildType")
+          else:
+              print("proguard-rules.pro already referenced")
+          p.write_text(text)
           PY
 
       - name: Configure release keystore signing if secret is present
