@@ -30,6 +30,8 @@ Future<void> openAnyMediaItem(
   MediaLibraryItem item, {
   MediaItemMeta? meta,
   List<MediaLibraryItem>? queue,
+  Uint8List? initialThumbnail,
+  Map<String, Uint8List?>? thumbsMap,
 }) async {
   final effectiveMeta =
       meta ?? await MediaLibraryService.instance.getMeta(item.stableKey);
@@ -43,6 +45,7 @@ Future<void> openAnyMediaItem(
       screen = VideoPlayerScreen(
         item: item,
         playlist: queue?.where((e) => e.isVideo).toList(),
+        initialThumbnail: initialThumbnail,
       );
       break;
     case MediaKind.audio:
@@ -53,7 +56,13 @@ Future<void> openAnyMediaItem(
       );
       break;
     case MediaKind.image:
-      screen = ImageEditorScreen(item: item, initialMeta: effectiveMeta);
+      screen = ImageEditorScreen(
+        item: item,
+        initialMeta: effectiveMeta,
+        queue: queue?.where((e) => e.isImage).toList(),
+        initialThumbnail: initialThumbnail,
+        thumbsMap: thumbsMap,
+      );
       break;
     case MediaKind.excel:
       screen = ExcelEditorScreen(item: item, initialMeta: effectiveMeta);
@@ -137,7 +146,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   bool _showGridColsBadge = false;
   Timer? _gridBadgeTimer;
 
-  // Sweep (drag-to-select) state for Images & Videos grids
+  // Sweep (drag-to-toggle-select) state across all 8 category grids
   bool _sweepCandidate = false;
   bool _sweepLockedScroll = false;
   Offset _sweepStartGlobal = Offset.zero;
@@ -145,8 +154,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
   bool _isGridCapableKind(MediaKind? kind) => kind != null;
 
-  bool _isSweepCapableKind(MediaKind? kind) =>
-      kind == MediaKind.image || kind == MediaKind.video;
+  bool _isSweepCapableKind(MediaKind? kind) => kind != null;
 
   bool _isGridActiveForCurrent() =>
       _view == _HubView.kind &&
@@ -2294,10 +2302,14 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
       final idx = row * cols + col;
       if (idx < 0 || idx >= items.length) return;
       final key = items[idx].stableKey;
-      if (_sweepVisitedKeys.add(key) && !_selectedKeys.contains(key)) {
+      if (_sweepVisitedKeys.add(key)) {
         unawaited(HapticFeedback.selectionClick());
         setState(() {
-          _selectedKeys.add(key);
+          if (_selectedKeys.contains(key)) {
+            _selectedKeys.remove(key);
+          } else {
+            _selectedKeys.add(key);
+          }
         });
       }
     }
@@ -2428,7 +2440,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
-                    t.anyFileSweepSelectHint,
+                    t.anyFileSweepToggleHint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -2611,6 +2623,8 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
               item,
               meta: meta,
               queue: _currentItems(),
+              initialThumbnail: _thumbs[item.stableKey],
+              thumbsMap: _thumbs,
             );
             await _reloadMetaAndFolders();
           },
@@ -2637,6 +2651,8 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
             item,
             meta: meta,
             queue: _currentItems(),
+            initialThumbnail: _thumbs[item.stableKey],
+            thumbsMap: _thumbs,
           );
           await _reloadMetaAndFolders();
         },
@@ -2783,6 +2799,8 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
             item,
             meta: meta,
             queue: _currentItems(),
+            initialThumbnail: _thumbs[item.stableKey],
+            thumbsMap: _thumbs,
           );
           await _reloadMetaAndFolders();
         },
@@ -2809,9 +2827,13 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 size: 21,
               ),
               onPressed: () async {
-                final updated = await MediaLibraryService.instance
-                    .toggleStar(item.stableKey);
-                if (mounted) {
+                final updated = await confirmUnstarAndToggle(
+                  context,
+                  strings: t,
+                  itemKey: item.stableKey,
+                  currentlyStarred: meta.isStarred,
+                );
+                if (updated != null && mounted) {
                   setState(() => _metaMap[item.stableKey] = updated);
                 }
               },

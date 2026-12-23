@@ -425,9 +425,15 @@ class _ExcelEditorScreenState extends ConsumerState<ExcelEditorScreen> {
             PopupMenuButton<String>(
               onSelected: (act) async {
                 if (act == 'star') {
-                  final m = await MediaLibraryService.instance
-                      .toggleStar(widget.item.stableKey);
-                  if (mounted) setState(() => _isStarred = m.isStarred);
+                  final m = await confirmUnstarAndToggle(
+                    context,
+                    strings: t,
+                    itemKey: widget.item.stableKey,
+                    currentlyStarred: _isStarred,
+                  );
+                  if (m != null && mounted) {
+                    setState(() => _isStarred = m.isStarred);
+                  }
                 } else if (act == 'find') {
                   await _showFindReplaceDialog(
                     context,
@@ -1132,9 +1138,15 @@ class _WordTextEditorScreenState extends ConsumerState<WordTextEditorScreen> {
             PopupMenuButton<String>(
               onSelected: (act) async {
                 if (act == 'star') {
-                  final m = await MediaLibraryService.instance
-                      .toggleStar(widget.item.stableKey);
-                  if (mounted) setState(() => _isStarred = m.isStarred);
+                  final m = await confirmUnstarAndToggle(
+                    context,
+                    strings: t,
+                    itemKey: widget.item.stableKey,
+                    currentlyStarred: _isStarred,
+                  );
+                  if (m != null && mounted) {
+                    setState(() => _isStarred = m.isStarred);
+                  }
                 } else if (act == 'find') {
                   await _showFindReplaceDialog(
                     context,
@@ -1897,9 +1909,15 @@ class _PptViewerEditorScreenState extends ConsumerState<PptViewerEditorScreen> {
             PopupMenuButton<String>(
               onSelected: (act) async {
                 if (act == 'star') {
-                  final m = await MediaLibraryService.instance
-                      .toggleStar(widget.item.stableKey);
-                  if (mounted) setState(() => _isStarred = m.isStarred);
+                  final m = await confirmUnstarAndToggle(
+                    context,
+                    strings: t,
+                    itemKey: widget.item.stableKey,
+                    currentlyStarred: _isStarred,
+                  );
+                  if (m != null && mounted) {
+                    setState(() => _isStarred = m.isStarred);
+                  }
                 } else if (act == 'pdf') {
                   final ok = await StudioPdfExport.exportSlideDeck(
                     title: widget.item.name,

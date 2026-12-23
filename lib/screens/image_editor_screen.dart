@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../services/fast_media_loader.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/image_filter_utils.dart';
@@ -164,11 +167,17 @@ class _ImageEditSnapshot {
 class ImageEditorScreen extends ConsumerStatefulWidget {
   final MediaLibraryItem item;
   final MediaItemMeta initialMeta;
+  final List<MediaLibraryItem>? queue;
+  final Uint8List? initialThumbnail;
+  final Map<String, Uint8List?>? thumbsMap;
 
   const ImageEditorScreen({
     super.key,
     required this.item,
     this.initialMeta = const MediaItemMeta(),
+    this.queue,
+    this.initialThumbnail,
+    this.thumbsMap,
   });
 
   @override
@@ -176,7 +185,24 @@ class ImageEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
+  late MediaLibraryItem _currentItem;
+  late List<MediaLibraryItem> _queue;
+  int _queueIndex = 0;
   late MediaItemMeta _meta;
+
+  final TransformationController _viewTransformCtrl = TransformationController();
+  final Map<String, ui.Image> _previewCache = {};
+  final Set<String> _prefetchInFlight = {};
+  Uint8List? _currentThumb;
+  int _loadToken = 0;
+
+  // Neutral Pan/Zoom left-right gallery swipe tracking
+  int _swipePointerCount = 0;
+  Offset _swipeStartPos = Offset.zero;
+  int _swipeStartMs = 0;
+  bool _swipeEligible = false;
+  double _swipeDragDx = 0.0;
+
   ui.Image? _image;
   bool _loading = true;
   bool _saving = false;
@@ -267,8 +293,30 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   @override
   void initState() {
     super.initState();
+    _currentItem = widget.item;
+    final incoming = widget.queue ?? const [];
+    _queue = incoming.isNotEmpty
+        ? List<MediaLibraryItem>.from(incoming)
+        : [widget.item];
+    _queueIndex =
+        _queue.indexWhere((e) => e.stableKey == _currentItem.stableKey);
+    if (_queueIndex < 0) _queueIndex = 0;
     _meta = widget.initialMeta;
-    _loadImage();
+    _currentThumb =
+        widget.thumbsMap?[_currentItem.stableKey] ?? widget.initialThumbnail;
+    unawaited(_loadImage());
+  }
+
+  @override
+  void dispose() {
+    _loadToken++;
+    _viewTransformCtrl.dispose();
+    for (final img in _previewCache.values) {
+      img.dispose();
+    }
+    _previewCache.clear();
+    _image = null;
+    super.dispose();
   }
 
   _ImageEditSnapshot _captureSnapshot() => _ImageEditSnapshot(
@@ -330,11 +378,91 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     _restoreSnapshot(_redoStack.removeLast());
   }
 
+  Future<Uint8List?> _readItemBytesFast(MediaLibraryItem item) async {
+    if (!kIsWeb && item.path.isNotEmpty) {
+      final fast = await readFastLocalFileBytes(item.path);
+      if (fast != null && fast.isNotEmpty) return fast;
+    }
+    return readMediaItemBytes(item);
+  }
+
+  void _trimPreviewCache() {
+    final keep = <String>{_currentItem.stableKey};
+    if (_queueIndex > 0) keep.add(_queue[_queueIndex - 1].stableKey);
+    if (_queueIndex < _queue.length - 1) {
+      keep.add(_queue[_queueIndex + 1].stableKey);
+    }
+    final toRemove = _previewCache.keys.where((k) => !keep.contains(k)).toList();
+    for (final k in toRemove) {
+      _previewCache.remove(k)?.dispose();
+    }
+  }
+
+  Future<void> _prefetchNeighbors() async {
+    final indices = <int>[
+      if (_queueIndex + 1 < _queue.length) _queueIndex + 1,
+      if (_queueIndex - 1 >= 0) _queueIndex - 1,
+    ];
+    for (final idx in indices) {
+      if (!mounted) return;
+      final item = _queue[idx];
+      final key = item.stableKey;
+      if (_previewCache.containsKey(key) || _prefetchInFlight.contains(key)) {
+        continue;
+      }
+      _prefetchInFlight.add(key);
+      try {
+        final bytes = await _readItemBytesFast(item);
+        if (bytes == null || bytes.isEmpty || !mounted) continue;
+        final decoded = await decodeUiImageBytes(bytes, targetWidth: 1600);
+        if (decoded == null) continue;
+        if (!mounted || (idx - _queueIndex).abs() > 1) {
+          decoded.dispose();
+          continue;
+        }
+        _previewCache[key]?.dispose();
+        _previewCache[key] = decoded;
+        _trimPreviewCache();
+      } catch (_) {
+        // Ignore silent prefetch failures.
+      } finally {
+        _prefetchInFlight.remove(key);
+      }
+    }
+  }
+
   Future<void> _loadImage() async {
+    final token = ++_loadToken;
+    final item = _currentItem;
+    final key = item.stableKey;
+
+    final cached = _previewCache[key];
+    if (cached != null) {
+      _viewTransformCtrl.value = Matrix4.identity();
+      setState(() {
+        _image = cached;
+        _loading = false;
+        _error = false;
+        _currentThumb = widget.thumbsMap?[key] ??
+            (key == widget.item.stableKey ? widget.initialThumbnail : null);
+      });
+      _trimPreviewCache();
+      unawaited(_prefetchNeighbors());
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = false;
+      _image = null;
+      _currentThumb = widget.thumbsMap?[key] ??
+          (key == widget.item.stableKey ? widget.initialThumbnail : null);
+    });
+
     try {
-      final bytes = await readMediaItemBytes(widget.item);
+      final bytes = await _readItemBytesFast(item);
       if (bytes == null || bytes.isEmpty) {
-        if (mounted) {
+        if (mounted && token == _loadToken) {
           setState(() {
             _loading = false;
             _error = true;
@@ -342,8 +470,11 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
         }
         return;
       }
-      final decoded = await decodeUiImageBytes(bytes);
-      if (!mounted) return;
+      final decoded = await decodeUiImageBytes(bytes, targetWidth: 1800);
+      if (!mounted || token != _loadToken) {
+        decoded?.dispose();
+        return;
+      }
       if (decoded == null) {
         setState(() {
           _loading = false;
@@ -351,17 +482,68 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
         });
         return;
       }
+      _previewCache[key]?.dispose();
+      _previewCache[key] = decoded;
+      _trimPreviewCache();
+      _viewTransformCtrl.value = Matrix4.identity();
       setState(() {
         _image = decoded;
         _loading = false;
       });
+      unawaited(_prefetchNeighbors());
     } catch (_) {
-      if (mounted) {
+      if (mounted && token == _loadToken) {
         setState(() {
           _loading = false;
           _error = true;
         });
       }
+    }
+  }
+
+  void _resetAllEditsState() {
+    _cropL = 0.0;
+    _cropT = 0.0;
+    _cropR = 1.0;
+    _cropB = 1.0;
+    _cropRatio = null;
+    _rotationDeg = 0.0;
+    _flipX = false;
+    _flipY = false;
+    _stretchX = 1.0;
+    _stretchY = 1.0;
+    _showStretchSliders = false;
+    _filter = WhiteboardImageFilter.original;
+    _strokes.clear();
+    _activeStroke = null;
+    _textLayers.clear();
+    _selectedTextId = null;
+    _undoStack.clear();
+    _redoStack.clear();
+    _viewTransformCtrl.value = Matrix4.identity();
+  }
+
+  Future<void> _switchToImageIndex(int nextIdx) async {
+    if (nextIdx < 0 || nextIdx >= _queue.length || nextIdx == _queueIndex) {
+      return;
+    }
+    if (_hasEdits) {
+      final t = ref.read(stringsProvider);
+      final leave = await confirmDiscardUnsavedChanges(context, strings: t);
+      if (!leave || !mounted) return;
+    }
+    final nextItem = _queue[nextIdx];
+    final metaFuture = MediaLibraryService.instance.getMeta(nextItem.stableKey);
+    setState(() {
+      _queueIndex = nextIdx;
+      _currentItem = nextItem;
+      _resetAllEditsState();
+      _swipeDragDx = 0.0;
+    });
+    unawaited(_loadImage());
+    final nextMeta = await metaFuture;
+    if (mounted && _currentItem.stableKey == nextItem.stableKey) {
+      setState(() => _meta = nextMeta);
     }
   }
 
@@ -382,7 +564,7 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   String get _displayTitle =>
       _meta.customTitle?.trim().isNotEmpty == true
           ? _meta.customTitle!.trim()
-          : widget.item.name;
+          : _currentItem.name;
 
   _TextLayerItem? get _selectedText {
     final id = _selectedTextId;
@@ -719,8 +901,8 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   }
 
   Future<void> _saveImage(AppStrings t) async {
-    final img = _image;
-    if (img == null || _saving) return;
+    final previewImg = _image;
+    if (previewImg == null || _saving) return;
 
     final mode = await showSaveOriginalOrDuplicateDialog(
       context,
@@ -729,7 +911,15 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     if (mode == SaveTargetMode.cancel || !mounted) return;
 
     setState(() => _saving = true);
+    ui.Image? hiResImg;
     try {
+      // Decode higher-resolution source for final export so edits stay crisp.
+      final srcBytes = await _readItemBytesFast(_currentItem);
+      if (srcBytes != null && srcBytes.isNotEmpty) {
+        hiResImg = await decodeUiImageBytes(srcBytes, targetWidth: 2800);
+      }
+      final img = hiResImg ?? previewImg;
+
       final double srcW = (_cropR - _cropL).clamp(0.02, 1.0) * img.width;
       final double srcH = (_cropB - _cropT).clamp(0.02, 1.0) * img.height;
       final double drawW = (srcW * _stretchX).clamp(64.0, 2600.0);
@@ -777,21 +967,23 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
       if (byteData == null || !mounted) return;
       final pngBytes = byteData.buffer.asUint8List();
 
-      final stem = widget.item.name.contains('.')
-          ? widget.item.name.substring(0, widget.item.name.lastIndexOf('.'))
-          : widget.item.name;
-      final targetName =
-          mode == SaveTargetMode.overwriteOriginal ? widget.item.name : '$stem.png';
+      final stem = _currentItem.name.contains('.')
+          ? _currentItem.name.substring(0, _currentItem.name.lastIndexOf('.'))
+          : _currentItem.name;
+      final targetName = mode == SaveTargetMode.overwriteOriginal
+          ? _currentItem.name
+          : '$stem.png';
 
       await saveEditedMediaBytes(
         context,
         strings: t,
-        item: widget.item,
+        item: _currentItem,
         bytes: pngBytes,
         mode: mode,
         suggestedFileName: targetName,
       );
     } finally {
+      hiResImg?.dispose();
       if (mounted) setState(() => _saving = false);
     }
   }
@@ -817,11 +1009,29 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
             backgroundColor: headerBg,
             foregroundColor: Colors.white,
             titleSpacing: 4,
-            title: Text(
-              _displayTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (_queue.length > 1)
+                  Text(
+                    '${_queueIndex + 1} / ${_queue.length}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
             ),
             actions: [
               IconButton(
@@ -886,12 +1096,18 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                 icon: const Icon(Icons.more_vert_rounded),
                 onSelected: (act) async {
                   if (act == 'star') {
-                    final updated = await MediaLibraryService.instance
-                        .toggleStar(widget.item.stableKey);
-                    if (mounted) setState(() => _meta = updated);
+                    final updated = await confirmUnstarAndToggle(
+                      context,
+                      strings: t,
+                      itemKey: _currentItem.stableKey,
+                      currentlyStarred: _meta.isStarred,
+                    );
+                    if (updated != null && mounted) {
+                      setState(() => _meta = updated);
+                    }
                   } else if (act == 'share') {
                     await shareMediaItem(
-                      widget.item,
+                      _currentItem,
                       displayTitle: _displayTitle,
                     );
                   }
@@ -934,7 +1150,35 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
             ],
           ),
           body: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (_currentThumb != null && _currentThumb!.isNotEmpty)
+                      Center(
+                        child: Image.memory(
+                          _currentThumb!,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                        ),
+                      ),
+                    const Positioned(
+                      top: 12,
+                      right: 14,
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                    if (_currentThumb == null || _currentThumb!.isEmpty)
+                      const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                  ],
+                )
               : _error || _image == null
                   ? Center(
                       child: Text(
@@ -1101,36 +1345,106 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     }
 
     // Neutral Pan & Zoom (none), Filters, or Adjust tabs: full smooth pinch-zoom!
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        InteractiveViewer(
-          minScale: 0.6,
-          maxScale: 6.0,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: CustomPaint(
-                size: Size(img.width.toDouble(), img.height.toDouble()),
-                painter: _FullImagePainter(
-                  image: img,
-                  cropL: _cropL,
-                  cropT: _cropT,
-                  cropR: _cropR,
-                  cropB: _cropB,
-                  rotationDeg: _rotationDeg,
-                  flipX: _flipX,
-                  flipY: _flipY,
-                  stretchX: _stretchX,
-                  stretchY: _stretchY,
-                  filter: _filter,
-                  strokes: _strokes,
-                  textLayers: _textLayers,
-                ),
+    // In neutral Pan & Zoom at ~1.0x scale, single-finger left/right swipe navigates gallery.
+    final canGallerySwipe =
+        _activeTab == _EditorTab.none && _queue.length > 1;
+    final viewer = InteractiveViewer(
+      transformationController: _viewTransformCtrl,
+      minScale: 0.6,
+      maxScale: 6.0,
+      child: Center(
+        child: Transform.translate(
+          offset: Offset(_swipeDragDx, 0),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: CustomPaint(
+              size: Size(img.width.toDouble(), img.height.toDouble()),
+              painter: _FullImagePainter(
+                image: img,
+                cropL: _cropL,
+                cropT: _cropT,
+                cropR: _cropR,
+                cropB: _cropB,
+                rotationDeg: _rotationDeg,
+                flipX: _flipX,
+                flipY: _flipY,
+                stretchX: _stretchX,
+                stretchY: _stretchY,
+                filter: _filter,
+                strokes: _strokes,
+                textLayers: _textLayers,
               ),
             ),
           ),
         ),
+      ),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (canGallerySwipe)
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (e) {
+              _swipePointerCount++;
+              if (_swipePointerCount == 1) {
+                final scale = _viewTransformCtrl.value.getMaxScaleOnAxis();
+                _swipeEligible = scale <= 1.05;
+                _swipeStartPos = e.position;
+                _swipeStartMs = DateTime.now().millisecondsSinceEpoch;
+              } else {
+                _swipeEligible = false;
+                if (_swipeDragDx != 0.0) {
+                  setState(() => _swipeDragDx = 0.0);
+                }
+              }
+            },
+            onPointerMove: (e) {
+              if (!_swipeEligible || _swipePointerCount != 1) return;
+              final dx = e.position.dx - _swipeStartPos.dx;
+              final dy = e.position.dy - _swipeStartPos.dy;
+              if (dx.abs() > 14 && dx.abs() > dy.abs() * 1.4) {
+                final clamped = dx.clamp(-140.0, 140.0);
+                if ((clamped - _swipeDragDx).abs() > 1.0) {
+                  setState(() => _swipeDragDx = clamped);
+                }
+              }
+            },
+            onPointerUp: (e) {
+              final wasEligible = _swipeEligible && _swipePointerCount == 1;
+              _swipePointerCount =
+                  (_swipePointerCount - 1).clamp(0, 10);
+              final dx = e.position.dx - _swipeStartPos.dx;
+              final dy = e.position.dy - _swipeStartPos.dy;
+              final elapsed =
+                  math.max(1, DateTime.now().millisecondsSinceEpoch - _swipeStartMs);
+              final velX = (dx / elapsed) * 1000.0;
+              _swipeEligible = false;
+              if (_swipeDragDx != 0.0) {
+                setState(() => _swipeDragDx = 0.0);
+              }
+              if (wasEligible &&
+                  dx.abs() > dy.abs() * 1.3 &&
+                  (dx.abs() > 75 || (dx.abs() > 40 && velX.abs() > 380))) {
+                final nextIdx = dx < 0 ? _queueIndex + 1 : _queueIndex - 1;
+                if (nextIdx >= 0 && nextIdx < _queue.length) {
+                  unawaited(_switchToImageIndex(nextIdx));
+                }
+              }
+            },
+            onPointerCancel: (_) {
+              _swipePointerCount =
+                  (_swipePointerCount - 1).clamp(0, 10);
+              _swipeEligible = false;
+              if (_swipeDragDx != 0.0) {
+                setState(() => _swipeDragDx = 0.0);
+              }
+            },
+            child: viewer,
+          )
+        else
+          viewer,
         if (_activeTab == _EditorTab.none && !_hasEdits)
           Positioned(
             bottom: 10,
@@ -1146,7 +1460,7 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
-                    t.iePanZoomHint,
+                    _queue.length > 1 ? t.ieSwipeHint : t.iePanZoomHint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

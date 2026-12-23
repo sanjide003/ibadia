@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 
 import '../core/config/app_branding.dart';
 import '../providers/quran_providers.dart';
+import '../services/fast_media_loader.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
@@ -62,16 +63,19 @@ List<_SubtitleCue> _parseSrtOrVtt(String raw) {
 
 /// MX Player / VLC-inspired Pro Video Player:
 /// Vertical swipe gestures (Brightness / Volume), horizontal fine seek,
-/// double-tap ±10s, Screen Lock, Aspect Ratio modes, Speed 0.25×–3×,
-/// A–B Loop, .srt/.vtt Subtitles, Bookmarks, Playlist Next/Prev, Frame Capture PNG.
+/// double-tap ±10s, Screen Lock, Aspect Ratio modes, Speed 0.10×–4.0×,
+/// Repeat, .srt/.vtt Subtitles, Playlist Next/Prev, Frame Capture PNG,
+/// PiP & Background Audio-Only, single tilt-aware immersive Rotate.
 class VideoPlayerScreen extends ConsumerStatefulWidget {
   final MediaLibraryItem item;
   final List<MediaLibraryItem>? playlist;
+  final Uint8List? initialThumbnail;
 
   const VideoPlayerScreen({
     super.key,
     required this.item,
     this.playlist,
+    this.initialThumbnail,
   });
 
   @override
@@ -117,11 +121,12 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
 
   VideoPlayerController? _controller;
   String? _webObjectUrl;
+  Uint8List? _activeThumb;
   bool _loading = true;
   String? _error;
   bool _showControls = true;
   bool _locked = false;
-  bool _fullscreen = false;
+  bool _immersiveLandscape = false;
   bool _muted = false;
   double _speed = 1.0;
   _VideoAspectMode _aspectMode = _VideoAspectMode.fit;
@@ -150,11 +155,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   bool _isDraggingVLeft = false;
   bool _isDraggingVRight = false;
 
-  // A-B Loop, Subtitles & Bookmarks
-  Duration? _loopA;
-  Duration? _loopB;
+  // Repeat & Subtitles
+  bool _repeatEnabled = false;
   List<_SubtitleCue> _subtitles = const [];
-  final List<Duration> _bookmarks = [];
 
   Timer? _hideTimer;
   Timer? _saveTimer;
@@ -165,6 +168,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _currentItem = widget.item;
+    _activeThumb = widget.initialThumbnail;
     final incoming = widget.playlist ?? const [];
     _queue = incoming.isNotEmpty
         ? List<MediaLibraryItem>.from(incoming)
@@ -231,7 +235,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     if (_brightnessAdjusted) {
       unawaited(MediaLibraryBridge.instance.setScreenBrightness(null));
     }
-    if (_fullscreen) {
+    if (_immersiveLandscape) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
     unawaited(SystemChrome.setPreferredOrientations(const []));
@@ -268,20 +272,18 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     setState(() {
       _queueIndex = idx;
       _currentItem = _queue[idx];
+      _activeThumb = null;
       _loading = true;
       _error = null;
-      _loopA = null;
-      _loopB = null;
       _subtitles = const [];
-      _bookmarks.clear();
     });
     await _initPlayer();
   }
 
   Future<void> _initPlayer() async {
     try {
-      final meta =
-          await MediaLibraryService.instance.getMeta(_currentItem.stableKey);
+      final metaFuture =
+          MediaLibraryService.instance.getMeta(_currentItem.stableKey);
       VideoPlayerController ctrl;
       if (kIsWeb) {
         if (_currentItem.webBytes == null || _currentItem.webBytes!.isEmpty) {
@@ -296,24 +298,28 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
         }
         _webObjectUrl = url;
         ctrl = VideoPlayerController.networkUrl(Uri.parse(url));
-      } else if (_currentItem.path.isNotEmpty &&
-          MediaLibraryBridge.instance.localFileExists(_currentItem.path)) {
-        ctrl = VideoPlayerController.contentUri(Uri.file(_currentItem.path));
-      } else if (_currentItem.contentUri.isNotEmpty) {
-        ctrl = VideoPlayerController.contentUri(
-          Uri.parse(_currentItem.contentUri),
-        );
       } else {
-        throw StateError('Video file not found.');
+        ctrl = createFastVideoController(
+          filePath: _currentItem.path,
+          contentUri: _currentItem.contentUri,
+        );
       }
 
-      await ctrl.initialize();
+      // Initialize native decoder in parallel with Hive metadata read for faster startup.
+      final results = await Future.wait<Object?>([
+        metaFuture,
+        ctrl.initialize(),
+      ]);
+      final meta = results[0] as MediaItemMeta;
       if (!mounted) {
         await ctrl.dispose();
         return;
       }
       ctrl.addListener(_onPlayerTick);
-      await ctrl.setPlaybackSpeed(_speed);
+      await ctrl.setLooping(_repeatEnabled);
+      if ((_speed - 1.0).abs() > 0.001) {
+        await ctrl.setPlaybackSpeed(_speed);
+      }
       if (meta.lastVideoPositionMs > 1500 &&
           meta.lastVideoPositionMs < ctrl.value.duration.inMilliseconds - 2000) {
         await ctrl.seekTo(Duration(milliseconds: meta.lastVideoPositionMs));
@@ -339,11 +345,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   void _onPlayerTick() {
     final ctrl = _controller;
     if (!mounted || ctrl == null || !ctrl.value.isInitialized) return;
-    if (_loopA != null && _loopB != null && _loopB! > _loopA!) {
-      if (ctrl.value.position >= _loopB!) {
-        unawaited(ctrl.seekTo(_loopA!));
-      }
-    }
     setState(() {});
   }
 
@@ -524,37 +525,25 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
     _scheduleHide();
   }
 
-  Future<void> _toggleFullscreen() async {
-    final nextFull = !_fullscreen;
-    setState(() => _fullscreen = nextFull);
-    if (nextFull) {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      // Tilt-aware landscape: follow physical left/right rotation seamlessly.
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    } else {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      // Restore full sensor auto-rotation so tilting works in any direction.
-      await SystemChrome.setPreferredOrientations(const []);
-    }
-  }
-
-  Future<void> _toggleOrientationTilt() async {
-    final isLand = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+  Future<void> _toggleRotateImmersive() async {
+    final isLand =
+        MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
     if (isLand) {
+      _immersiveLandscape = false;
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.portraitUp,
         DeviceOrientation.portraitDown,
       ]);
-      // Release lock briefly after settling so device tilt resumes smoothly.
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted && !_fullscreen) {
+      // Release lock briefly after settling so physical tilting resumes smoothly.
+      Future<void>.delayed(const Duration(milliseconds: 1600), () {
+        if (mounted && !_immersiveLandscape) {
           unawaited(SystemChrome.setPreferredOrientations(const []));
         }
       });
     } else {
+      _immersiveLandscape = true;
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
@@ -660,7 +649,27 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
       backgroundColor: Colors.black,
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator(color: Colors.white))
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_activeThumb != null && _activeThumb!.isNotEmpty)
+                    Image.memory(
+                      _activeThumb!,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
+                  Container(
+                    color: Colors.black.withValues(
+                      alpha: (_activeThumb != null && _activeThumb!.isNotEmpty)
+                          ? 0.35
+                          : 0.0,
+                    ),
+                    child: const Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                  ),
+                ],
+              )
             : _error != null || ctrl == null
                 ? Center(
                     child: Padding(
@@ -1148,9 +1157,15 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                                         : Colors.white,
                                   ),
                                   onPressed: () async {
-                                    final m = await MediaLibraryService.instance
-                                        .toggleStar(_currentItem.stableKey);
-                                    if (mounted) setState(() => _meta = m);
+                                    final m = await confirmUnstarAndToggle(
+                                      context,
+                                      strings: t,
+                                      itemKey: _currentItem.stableKey,
+                                      currentlyStarred: _meta.isStarred,
+                                    );
+                                    if (m != null && mounted) {
+                                      setState(() => _meta = m);
+                                    }
                                   },
                                 ),
                               ],
@@ -1303,47 +1318,32 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                                       ),
                                       TextButton.icon(
                                         style: TextButton.styleFrom(
-                                          foregroundColor: (_loopA != null || _loopB != null)
+                                          foregroundColor: _repeatEnabled
                                               ? const Color(0xFF34D399)
                                               : Colors.white,
                                         ),
                                         onPressed: () {
-                                          setState(() {
-                                            if (_loopA == null) {
-                                              _loopA = pos;
-                                            } else if (_loopB == null) {
-                                              _loopB = pos > _loopA! ? pos : null;
-                                            } else {
-                                              _loopA = null;
-                                              _loopB = null;
-                                            }
-                                          });
+                                          final next = !_repeatEnabled;
+                                          setState(() => _repeatEnabled = next);
+                                          unawaited(ctrl.setLooping(next));
                                           _flashHud(
-                                            _loopA == null
-                                                ? 'A–B Off'
-                                                : (_loopB == null
-                                                    ? 'A: ${_fmt(_loopA!)}'
-                                                    : '${_fmt(_loopA!)}–${_fmt(_loopB!)}'),
-                                            Icons.repeat_rounded,
+                                            next ? t.vidRepeatOn : t.vidRepeatOff,
+                                            next
+                                                ? Icons.repeat_one_rounded
+                                                : Icons.repeat_rounded,
                                           );
+                                          _scheduleHide();
                                         },
-                                        icon: const Icon(Icons.repeat_rounded, size: 17),
+                                        icon: Icon(
+                                          _repeatEnabled
+                                              ? Icons.repeat_one_rounded
+                                              : Icons.repeat_rounded,
+                                          size: 18,
+                                        ),
                                         label: Text(
-                                          _loopA == null
-                                              ? t.proABLoop
-                                              : (_loopB == null ? 'A*' : 'A–B'),
+                                          t.vidRepeatLabel,
                                           style: const TextStyle(fontSize: 11.5),
                                         ),
-                                      ),
-                                      IconButton(
-                                        tooltip: t.proBookmark,
-                                        icon: const Icon(Icons.bookmark_add_outlined,
-                                            color: Colors.white, size: 20),
-                                        onPressed: () {
-                                          setState(() => _bookmarks.add(pos));
-                                          _flashHud('★ ${_fmt(pos)}',
-                                              Icons.bookmark_added_rounded);
-                                        },
                                       ),
                                       IconButton(
                                         tooltip: t.proAspectRatio,
@@ -1376,10 +1376,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                                         icon: const Icon(
                                           Icons.screen_rotation_rounded,
                                           color: Colors.white,
-                                          size: 20,
+                                          size: 21,
                                         ),
                                         onPressed: () => unawaited(
-                                          _toggleOrientationTilt(),
+                                          _toggleRotateImmersive(),
                                         ),
                                       ),
                                       IconButton(
@@ -1395,17 +1395,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
                                           unawaited(ctrl.setVolume(
                                               _muted ? 0.0 : _volume));
                                         },
-                                      ),
-                                      IconButton(
-                                        icon: Icon(
-                                          _fullscreen
-                                              ? Icons.fullscreen_exit_rounded
-                                              : Icons.fullscreen_rounded,
-                                          color: Colors.white,
-                                          size: 22,
-                                        ),
-                                        onPressed: () =>
-                                            unawaited(_toggleFullscreen()),
                                       ),
                                     ],
                                   ),

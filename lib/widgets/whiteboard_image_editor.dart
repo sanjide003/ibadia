@@ -96,9 +96,19 @@ class WhiteboardImageItem {
 }
 
 /// Decodes raw image bytes into a Flutter [ui.Image] safely.
-Future<ui.Image?> decodeUiImageBytes(Uint8List bytes) async {
+/// When [targetWidth] or [targetHeight] is provided, the engine downscales
+/// during decode for dramatically faster previews and lower memory usage.
+Future<ui.Image?> decodeUiImageBytes(
+  Uint8List bytes, {
+  int? targetWidth,
+  int? targetHeight,
+}) async {
   try {
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: targetWidth,
+      targetHeight: targetHeight,
+    );
     final frame = await codec.getNextFrame();
     codec.dispose();
     return frame.image;

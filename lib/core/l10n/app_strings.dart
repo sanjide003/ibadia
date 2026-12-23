@@ -2955,4 +2955,33 @@ class AppStrings {
         'أدخل النص',
       );
   String get ieTextAlignLabel => _p('Align', 'അലൈൻ', 'محاذاة');
+
+  // ----- Global Unstar Confirmation -----
+  String get unstarConfirmTitle => _p(
+        'Remove Star?',
+        'സ്റ്റാർ ഒഴിവാക്കണോ?',
+        'إزالة النجمة؟',
+      );
+  String get unstarConfirmBody => _p(
+        'Are you sure you want to remove this item from Starred?',
+        'ഈ ഫയലിൽ നിന്ന് സ്റ്റാർ ഒഴിവാക്കണോ?',
+        'هل أنت متأكد من إزالة هذا العنصر من المميزة؟',
+      );
+  String get keepStarredBtn => _p('Keep', 'നിലനിർത്തുക', 'إبقاء');
+  String get unstarBtn => _p('Unstar', 'ഒഴിവാക്കുക', 'إزالة');
+
+  // ----- Updated Video Repeat & Grid Sweep & Image Swipe -----
+  String get anyFileSweepToggleHint => _p(
+        'Drag across items to select / unselect',
+        'സെലക്ട് / അൺസെലക്ട് ചെയ്യാൻ മുകളിലൂടെ വിരൽ നീക്കുക',
+        'اسحب فوق العناصر للتحديد أو الإلغاء',
+      );
+  String get vidRepeatLabel => _p('Repeat', 'റിപ്പീറ്റ്', 'تكرار');
+  String get vidRepeatOn => _p('Repeat: On', 'റിപ്പീറ്റ്: ഓൺ', 'التكرار: تشغيل');
+  String get vidRepeatOff => _p('Repeat: Off', 'റിപ്പീറ്റ്: ഓഫ്', 'التكرار: إيقاف');
+  String get ieSwipeHint => _p(
+        'Swipe left/right for next image',
+        'അടുത്ത ഇമേജിനായി ഇടത്തോ വലത്തോ സ്വൈപ്പ് ചെയ്യുക',
+        'اسحب يميناً أو يساراً للصورة التالية',
+      );
 }

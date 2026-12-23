@@ -339,9 +339,15 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen>
               color: _isStarred ? const Color(0xFFFACC15) : Colors.white,
             ),
             onPressed: () async {
-              final updated = await MediaLibraryService.instance
-                  .toggleStar(_currentItem.stableKey);
-              if (mounted) setState(() => _isStarred = updated.isStarred);
+              final updated = await confirmUnstarAndToggle(
+                context,
+                strings: t,
+                itemKey: _currentItem.stableKey,
+                currentlyStarred: _isStarred,
+              );
+              if (updated != null && mounted) {
+                setState(() => _isStarred = updated.isStarred);
+              }
             },
           ),
           if (_queue.length > 1)

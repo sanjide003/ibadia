@@ -572,6 +572,40 @@ Future<bool> confirmDiscardUnsavedChanges(
   return res == true;
 }
 
+/// Immediately stars an unstarred item; asks for confirmation before unstarring.
+/// Returns `null` if the user cancels the unstar confirmation dialog.
+Future<MediaItemMeta?> confirmUnstarAndToggle(
+  BuildContext context, {
+  required AppStrings strings,
+  required String itemKey,
+  required bool currentlyStarred,
+}) async {
+  if (currentlyStarred) {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: strings.textDirection,
+        child: AlertDialog(
+          title: Text(strings.unstarConfirmTitle),
+          content: Text(strings.unstarConfirmBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(strings.keepStarredBtn),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(strings.unstarBtn),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return null;
+  }
+  return MediaLibraryService.instance.toggleStar(itemKey);
+}
+
 Future<void> shareMediaItem(
   MediaLibraryItem item, {
   String? displayTitle,

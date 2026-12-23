@@ -2658,8 +2658,14 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   }
 
   Future<void> _toggleStar() async {
-    final next = await MediaLibraryService.instance.toggleStar(_item.stableKey);
-    if (!mounted) return;
+    final t = ref.read(stringsProvider);
+    final next = await confirmUnstarAndToggle(
+      context,
+      strings: t,
+      itemKey: _item.stableKey,
+      currentlyStarred: _meta.isStarred,
+    );
+    if (next == null || !mounted) return;
     setState(() => _meta = next);
   }
 
