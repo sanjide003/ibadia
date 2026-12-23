@@ -41,7 +41,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     with SingleTickerProviderStateMixin {
   static const List<Color> _quickColors = [
     Color(0xFF111827), // Black
-    Color(0xFFFFFFFF), // White
     Color(0xFFEF4444), // Red
   ];
   static const List<Color> _maskColors = [
@@ -129,6 +128,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   Color _highlighterColor = const Color(0xFFFACC15);
   double _penSizePx = 4.0;
   double _highlighterSizePx = 18.0;
+  bool _sizePanelExpanded = false;
+  final TextEditingController _sizeCtrl = TextEditingController();
   List<int> _savedCustomColors = const [];
   final Map<int, List<PdfPageStroke>> _allStrokes = {};
   final Map<int, List<PdfPageStroke>> _redoStacks = {};
@@ -190,6 +191,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     _transformCtrl.dispose();
     _searchCtrl.dispose();
     _passwordCtrl.dispose();
+    _sizeCtrl.dispose();
     final handle = _doc;
     _doc = null;
     if (handle != null) {
@@ -855,12 +857,39 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     });
   }
 
+  Future<bool> _saveAppOnlyLocal(AppStrings t) async {
+    _draftSaveDebounce?.cancel();
+    await MediaLibraryService.instance.clearInkDraft(_item.stableKey);
+    final pagesToSave = Set<int>.from(_allStrokes.keys);
+    for (final p in pagesToSave) {
+      await MediaLibraryService.instance
+          .savePageStrokes(_item.stableKey, p, _allStrokes[p] ?? const []);
+    }
+    _persistMasks();
+    if (mounted) {
+      setState(() => _hasUnsavedEdits = false);
+      showTopForegroundNotice(
+        context,
+        message: t.pdfSavedAppOnlyNotice,
+        textDirection: t.textDirection,
+        icon: Icons.bookmark_added_rounded,
+      );
+    }
+    return true;
+  }
+
   Future<bool> _saveFlattenedPdf(AppStrings t) async {
     if (kIsWeb) {
       if (_item.webBytes != null && _item.webBytes!.isNotEmpty) {
-        final mode =
-            await showSaveOriginalOrDuplicateDialog(context, strings: t);
+        final mode = await showSaveOriginalOrDuplicateDialog(
+          context,
+          strings: t,
+          allowAppOnly: true,
+        );
         if (mode == SaveTargetMode.cancel || !mounted) return false;
+        if (mode == SaveTargetMode.appOnly) {
+          return _saveAppOnlyLocal(t);
+        }
         final res = await saveEditedMediaBytes(
           context,
           strings: t,
@@ -875,15 +904,31 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
             await MediaLibraryService.instance
                 .savePageStrokes(_item.stableKey, entry.key, entry.value);
           }
+          _persistMasks();
           if (mounted) setState(() => _hasUnsavedEdits = false);
         }
         return res.saved;
       }
+      final mode = await showSaveOriginalOrDuplicateDialog(
+        context,
+        strings: t,
+        allowAppOnly: true,
+      );
+      if (mode == SaveTargetMode.appOnly && mounted) {
+        return _saveAppOnlyLocal(t);
+      }
       return false;
     }
 
-    final mode = await showSaveOriginalOrDuplicateDialog(context, strings: t);
+    final mode = await showSaveOriginalOrDuplicateDialog(
+      context,
+      strings: t,
+      allowAppOnly: true,
+    );
     if (mode == SaveTargetMode.cancel || !mounted) return false;
+    if (mode == SaveTargetMode.appOnly) {
+      return _saveAppOnlyLocal(t);
+    }
 
     final payload = <String, dynamic>{};
     _allStrokes.forEach((pageIdx, list) {
@@ -1445,7 +1490,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   }
 
   Future<void> _showLayersSheet(AppStrings t) async {
-    final pageIdx = _currentPage;
+    final Set<int> expandedPages = {_currentPage};
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1455,13 +1500,24 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
           builder: (ctx, setSheetState) {
             final isDark = Theme.of(ctx).brightness == Brightness.dark;
             final bg = isDark ? const Color(0xFF141D19) : Colors.white;
-            final masks = _masksFor(pageIdx);
-            final strokes = _strokesFor(pageIdx);
-            final totalLayers = masks.length + strokes.length;
-            final anyHidden = masks.any((m) => !m.revealed) ||
-                strokes.any((s) => s.hidden);
+            final pageSet = <int>{};
+            _allMasks.forEach((p, list) {
+              if (list.isNotEmpty) pageSet.add(p);
+            });
+            _allStrokes.forEach((p, list) {
+              if (list.isNotEmpty) pageSet.add(p);
+            });
+            final pages = pageSet.toList()..sort();
 
-            Future<void> renameMask(int idx, PdfMaskItem m) async {
+            int totalAllMasks = 0;
+            int totalAllStrokes = 0;
+            for (final p in pages) {
+              totalAllMasks += _masksFor(p).length;
+              totalAllStrokes += _strokesFor(p).length;
+            }
+            final totalLayersAll = totalAllMasks + totalAllStrokes;
+
+            Future<void> renameMask(int pIdx, int idx, PdfMaskItem m) async {
               final defName = '${t.pdfLayerDefaultMask} ${idx + 1}';
               final res = await showMediaRenameDialog(
                 ctx,
@@ -1472,10 +1528,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                     : defName,
               );
               if (res == null || res.trim().isEmpty || !mounted) return;
-              final list = List<PdfMaskItem>.from(_masksFor(pageIdx));
+              final list = List<PdfMaskItem>.from(_masksFor(pIdx));
               if (idx < 0 || idx >= list.length) return;
               list[idx] = list[idx].copyWith(name: res.trim());
-              setState(() => _allMasks[pageIdx] = list);
+              setState(() => _allMasks[pIdx] = list);
               setSheetState(() {});
               _persistMasks();
             }
@@ -1507,7 +1563,38 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               return res ?? false;
             }
 
-            Future<void> renameStroke(int idx, PdfPageStroke s) async {
+            Future<bool> confirmClearPage(int pIdx) async {
+              final res = await showDialog<bool>(
+                context: ctx,
+                builder: (dCtx) => Directionality(
+                  textDirection: t.textDirection,
+                  child: AlertDialog(
+                    title: Text(t.pdfLayerClearPageConfirmTitle(pIdx + 1)),
+                    content: Text(t.pdfLayerClearPageConfirmBody),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dCtx, false),
+                        child: Text(t.pdfClearConfirmCancel),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFDC2626),
+                        ),
+                        onPressed: () => Navigator.pop(dCtx, true),
+                        child: Text(t.pdfLayerDeleteAction),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              return res ?? false;
+            }
+
+            Future<void> renameStroke(
+              int pIdx,
+              int idx,
+              PdfPageStroke s,
+            ) async {
               final defName = s.tool == PdfInkTool.highlighter
                   ? '${t.pdfLayerDefaultHighlighter} ${idx + 1}'
                   : '${t.pdfLayerDefaultPen} ${idx + 1}';
@@ -1520,10 +1607,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                     : defName,
               );
               if (res == null || res.trim().isEmpty || !mounted) return;
-              final list = List<PdfPageStroke>.from(_strokesFor(pageIdx));
+              final list = List<PdfPageStroke>.from(_strokesFor(pIdx));
               if (idx < 0 || idx >= list.length) return;
               list[idx] = list[idx].copyWith(name: res.trim());
-              setState(() => _allStrokes[pageIdx] = list);
+              setState(() => _allStrokes[pIdx] = list);
               setSheetState(() {});
               _markDirty();
             }
@@ -1532,7 +1619,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
               textDirection: t.textDirection,
               child: Container(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
                 ),
                 decoration: BoxDecoration(
                   color: bg,
@@ -1554,62 +1641,49 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 10, 6),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
                         child: Row(
                           children: [
                             const Icon(Icons.layers_rounded, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                '${t.pdfLayersLabel}  •  ${pageIdx + 1}',
+                                t.pdfLayersLabel,
                                 style: const TextStyle(
-                                  fontSize: 15.5,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
-                            if (totalLayers > 0)
-                              TextButton.icon(
-                                onPressed: () {
-                                  final showAll = anyHidden;
-                                  setState(() {
-                                    if (masks.isNotEmpty) {
-                                      _allMasks[pageIdx] = masks
-                                          .map((m) => m.copyWith(revealed: showAll))
-                                          .toList();
-                                    }
-                                    if (strokes.isNotEmpty) {
-                                      _allStrokes[pageIdx] = strokes
-                                          .map((s) => s.copyWith(hidden: !showAll))
-                                          .toList();
-                                    }
-                                  });
-                                  setSheetState(() {});
-                                  if (masks.isNotEmpty) _persistMasks();
-                                  if (strokes.isNotEmpty) _markDirty();
-                                },
-                                icon: Icon(
-                                  anyHidden
-                                      ? Icons.visibility_rounded
-                                      : Icons.visibility_off_rounded,
-                                  size: 16,
+                            if (totalLayersAll > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
                                 ),
-                                label: Text(
-                                  anyHidden
-                                      ? t.pdfMaskShowAll
-                                      : t.pdfMaskHideAll,
-                                  style: const TextStyle(fontSize: 11.5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF047857)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '${totalAllMasks}M • ${totalAllStrokes}P',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF047857),
+                                  ),
                                 ),
                               ),
                           ],
                         ),
                       ),
                       const Divider(height: 1),
-                      if (totalLayers == 0)
+                      if (pages.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 24,
-                            vertical: 34,
+                            vertical: 36,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -1621,7 +1695,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                t.pdfLayersEmpty,
+                                t.pdfLayerEmptyAll,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
@@ -1635,343 +1709,875 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                         Flexible(
                           child: ListView(
                             shrinkWrap: true,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
                             children: [
-                              if (masks.isNotEmpty) ...[
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(6, 4, 6, 4),
-                                  child: Text(
-                                    '${t.pdfLayersMasksSection} (${masks.length})',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                ),
-                                for (int i = 0; i < masks.length; i++) ...[
-                                  () {
-                                    final m = masks[i];
-                                    final label =
-                                        (m.name != null && m.name!.isNotEmpty)
-                                            ? m.name!
-                                            : '${t.pdfLayerDefaultMask} ${i + 1}';
-                                    final isSelected = _selectedMaskId == m.id;
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 5),
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? const Color(0xFF38BDF8)
-                                                .withValues(alpha: 0.14)
+                              for (final pIdx in pages) ...[
+                                () {
+                                  final masks = _masksFor(pIdx);
+                                  final strokes = _strokesFor(pIdx);
+                                  final isCurrent = pIdx == _currentPage;
+                                  final isExpanded =
+                                      expandedPages.contains(pIdx);
+                                  final anyMaskRevealed =
+                                      masks.any((m) => m.revealed);
+                                  final allMasksRevealed = masks.isNotEmpty &&
+                                      masks.every((m) => m.revealed);
+                                  final allStrokesHidden =
+                                      strokes.isNotEmpty &&
+                                          strokes.every((s) => s.hidden);
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: isCurrent
+                                          ? const Color(0xFF047857)
+                                              .withValues(
+                                              alpha: isDark ? 0.16 : 0.06,
+                                            )
+                                          : Colors.grey.withValues(
+                                              alpha: isDark ? 0.10 : 0.05,
+                                            ),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: isCurrent
+                                            ? const Color(0xFF047857)
+                                                .withValues(alpha: 0.45)
                                             : Colors.grey
-                                                .withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: isSelected
-                                            ? Border.all(
-                                                color: const Color(0xFF38BDF8),
-                                              )
-                                            : null,
+                                                .withValues(alpha: 0.2),
                                       ),
-                                      child: ListTile(
-                                        dense: true,
-                                        contentPadding:
-                                            const EdgeInsets.fromLTRB(
-                                          10,
-                                          0,
-                                          4,
-                                          0,
-                                        ),
-                                        onTap: m.kind == PdfMaskKind.rect
-                                            ? () {
-                                                _selectMask(pageIdx, m.id);
-                                                Navigator.pop(ctx);
-                                              }
-                                            : null,
-                                        leading: Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color: Color(m.colorValue),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: Colors.grey
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                          ),
-                                          child: Icon(
-                                            m.style == PdfMaskStyle.solid
-                                                ? Icons.rectangle_rounded
-                                                : Icons.blur_on_rounded,
-                                            size: 16,
-                                            color: Color(m.colorValue)
-                                                        .computeLuminance() >
-                                                    0.6
-                                                ? Colors.black87
-                                                : Colors.white,
-                                          ),
-                                        ),
-                                        title: Text(
-                                          label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '${m.kind == PdfMaskKind.rect ? t.pdfLblBox : t.pdfLblBrush} • ${m.style == PdfMaskStyle.solid ? t.pdfMaskSolid : t.pdfMaskBlur}',
-                                          style:
-                                              const TextStyle(fontSize: 10.5),
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: t.pdfLayerRenameTitle,
-                                              icon: const Icon(
-                                                Icons.edit_rounded,
-                                                size: 17,
-                                              ),
-                                              onPressed: () =>
-                                                  unawaited(renameMask(i, m)),
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: m.revealed
-                                                  ? t.pdfMaskHideOne
-                                                  : t.pdfMaskRevealOne,
-                                              icon: Icon(
-                                                m.revealed
-                                                    ? Icons.visibility_rounded
-                                                    : Icons
-                                                        .visibility_off_rounded,
-                                                size: 18,
-                                                color: m.revealed
-                                                    ? const Color(0xFF047857)
-                                                    : const Color(0xFF0284C7),
-                                              ),
-                                              onPressed: () {
-                                                _toggleSingleMaskReveal(
-                                                  pageIdx,
-                                                  m.id,
-                                                );
-                                                setSheetState(() {});
-                                              },
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: t.pdfLayerDelete,
-                                              icon: const Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 18,
-                                                color: Color(0xFFDC2626),
-                                              ),
-                                              onPressed: () async {
-                                                final ok =
-                                                    await confirmDeleteLayer(
-                                                  label,
-                                                );
-                                                if (!ok || !mounted) return;
-                                                final updated =
-                                                    List<PdfMaskItem>.from(
-                                                  _masksFor(pageIdx),
-                                                );
-                                                if (i < 0 ||
-                                                    i >= updated.length) {
-                                                  return;
-                                                }
-                                                updated.removeAt(i);
-                                                setState(() {
-                                                  _allMasks[pageIdx] = updated;
-                                                  if (_selectedMaskId == m.id) {
-                                                    _selectedMaskId = null;
-                                                    _selectedMaskPage = null;
-                                                  }
-                                                });
-                                                setSheetState(() {});
-                                                _persistMasks();
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }(),
-                                ],
-                              ],
-                              if (strokes.isNotEmpty) ...[
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(6, 10, 6, 4),
-                                  child: Text(
-                                    '${t.pdfLayersDrawingsSection} (${strokes.length})',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.grey.shade600,
                                     ),
-                                  ),
-                                ),
-                                for (int i = 0; i < strokes.length; i++) ...[
-                                  () {
-                                    final s = strokes[i];
-                                    final isHl =
-                                        s.tool == PdfInkTool.highlighter;
-                                    final label =
-                                        (s.name != null && s.name!.isNotEmpty)
-                                            ? s.name!
-                                            : '${isHl ? t.pdfLayerDefaultHighlighter : t.pdfLayerDefaultPen} ${i + 1}';
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 5),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.grey.withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: ListTile(
-                                        dense: true,
-                                        contentPadding:
-                                            const EdgeInsets.fromLTRB(
-                                          10,
-                                          0,
-                                          4,
-                                          0,
-                                        ),
-                                        leading: Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color: Color(s.colorValue)
-                                                .withValues(
-                                              alpha: isHl ? 0.45 : 1.0,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          onTap: () => setSheetState(() {
+                                            if (isExpanded) {
+                                              expandedPages.remove(pIdx);
+                                            } else {
+                                              expandedPages.add(pIdx);
+                                            }
+                                          }),
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              8,
+                                              6,
+                                              4,
+                                              6,
                                             ),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: Colors.grey
-                                                  .withValues(alpha: 0.35),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  isExpanded
+                                                      ? Icons
+                                                          .keyboard_arrow_down_rounded
+                                                      : Icons
+                                                          .keyboard_arrow_right_rounded,
+                                                  size: 20,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        t.pdfLayerPageHeading(
+                                                          pIdx + 1,
+                                                        ),
+                                                        style: TextStyle(
+                                                          fontSize: 13.5,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: isCurrent
+                                                              ? (isDark
+                                                                  ? const Color(
+                                                                      0xFF6EE7B7,
+                                                                    )
+                                                                  : const Color(
+                                                                      0xFF047857,
+                                                                    ))
+                                                              : null,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        '${masks.length}M • ${strokes.length}P',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: Colors
+                                                              .grey.shade600,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                // Separate Mask Eye button on header
+                                                if (masks.isNotEmpty)
+                                                  IconButton(
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 34,
+                                                      minHeight: 34,
+                                                    ),
+                                                    tooltip: t
+                                                        .pdfLayerMasksCountTooltip(
+                                                      masks.length,
+                                                    ),
+                                                    icon: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          allMasksRevealed
+                                                              ? Icons
+                                                                  .visibility_rounded
+                                                              : anyMaskRevealed
+                                                                  ? Icons
+                                                                      .remove_red_eye_outlined
+                                                                  : Icons
+                                                                      .visibility_off_rounded,
+                                                          size: 16,
+                                                          color:
+                                                              allMasksRevealed
+                                                                  ? const Color(
+                                                                      0xFF047857,
+                                                                    )
+                                                                  : const Color(
+                                                                      0xFF0284C7,
+                                                                    ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 1,
+                                                        ),
+                                                        const Text(
+                                                          'M',
+                                                          style: TextStyle(
+                                                            fontSize: 8.5,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            color: Color(
+                                                              0xFF0284C7,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    onPressed: () {
+                                                      final revealAll =
+                                                          !allMasksRevealed;
+                                                      setState(() {
+                                                        _allMasks[pIdx] = masks
+                                                            .map(
+                                                              (m) => m.copyWith(
+                                                                revealed:
+                                                                    revealAll,
+                                                              ),
+                                                            )
+                                                            .toList();
+                                                      });
+                                                      setSheetState(() {});
+                                                      _persistMasks();
+                                                    },
+                                                  ),
+                                                // Separate Pen Eye button on header
+                                                if (strokes.isNotEmpty)
+                                                  IconButton(
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 34,
+                                                      minHeight: 34,
+                                                    ),
+                                                    tooltip: t
+                                                        .pdfLayerPensCountTooltip(
+                                                      strokes.length,
+                                                    ),
+                                                    icon: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          allStrokesHidden
+                                                              ? Icons
+                                                                  .visibility_off_rounded
+                                                              : Icons
+                                                                  .visibility_rounded,
+                                                          size: 16,
+                                                          color:
+                                                              allStrokesHidden
+                                                                  ? Colors.grey
+                                                                  : const Color(
+                                                                      0xFF047857,
+                                                                    ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 1,
+                                                        ),
+                                                        const Text(
+                                                          'P',
+                                                          style: TextStyle(
+                                                            fontSize: 8.5,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            color: Color(
+                                                              0xFF047857,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    onPressed: () {
+                                                      final showAll =
+                                                          allStrokesHidden;
+                                                      setState(() {
+                                                        _allStrokes[pIdx] =
+                                                            strokes
+                                                                .map(
+                                                                  (s) => s
+                                                                      .copyWith(
+                                                                    hidden:
+                                                                        !showAll,
+                                                                  ),
+                                                                )
+                                                                .toList();
+                                                      });
+                                                      setSheetState(() {});
+                                                      _markDirty();
+                                                    },
+                                                  ),
+                                                // Jump / Edit page
+                                                IconButton(
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                    minWidth: 32,
+                                                    minHeight: 32,
+                                                  ),
+                                                  tooltip:
+                                                      t.pdfLayerJumpEditTooltip,
+                                                  icon: const Icon(
+                                                    Icons.open_in_new_rounded,
+                                                    size: 16,
+                                                  ),
+                                                  onPressed: () {
+                                                    Navigator.pop(ctx);
+                                                    _jumpToPage(pIdx);
+                                                  },
+                                                ),
+                                                // Delete all layers on this page
+                                                IconButton(
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                    minWidth: 32,
+                                                    minHeight: 32,
+                                                  ),
+                                                  tooltip: t.pdfLayerDelete,
+                                                  icon: const Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    size: 17,
+                                                    color: Color(0xFFDC2626),
+                                                  ),
+                                                  onPressed: () async {
+                                                    final ok =
+                                                        await confirmClearPage(
+                                                      pIdx,
+                                                    );
+                                                    if (!ok || !mounted) return;
+                                                    final hadMasks =
+                                                        _masksFor(pIdx)
+                                                            .isNotEmpty;
+                                                    final hadStrokes =
+                                                        _strokesFor(pIdx)
+                                                            .isNotEmpty;
+                                                    setState(() {
+                                                      _allMasks[pIdx] = [];
+                                                      _allStrokes[pIdx] = [];
+                                                      _redoStacks.remove(pIdx);
+                                                      if (_selectedMaskPage ==
+                                                          pIdx) {
+                                                        _selectedMaskId = null;
+                                                        _selectedMaskPage =
+                                                            null;
+                                                      }
+                                                    });
+                                                    setSheetState(() {});
+                                                    if (hadMasks) {
+                                                      _persistMasks();
+                                                    }
+                                                    if (hadStrokes) {
+                                                      _markDirty();
+                                                    }
+                                                  },
+                                                ),
+                                              ],
                                             ),
                                           ),
-                                          child: Icon(
-                                            isHl
-                                                ? Icons.border_color_rounded
-                                                : Icons.edit_rounded,
-                                            size: 16,
-                                            color: Color(s.colorValue)
-                                                        .computeLuminance() >
-                                                    0.6
-                                                ? Colors.black87
-                                                : Colors.white,
+                                        ),
+                                        if (isExpanded) ...[
+                                          const Divider(height: 1),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              10,
+                                              6,
+                                              10,
+                                              8,
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                if (masks.isNotEmpty) ...[
+                                                  Padding(
+                                                    padding: const EdgeInsets
+                                                        .fromLTRB(4, 2, 4, 4),
+                                                    child: Text(
+                                                      '${t.pdfLayersMasksSection} (${masks.length})',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: Colors
+                                                            .grey.shade600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  for (int i = 0;
+                                                      i < masks.length;
+                                                      i++)
+                                                    () {
+                                                      final m = masks[i];
+                                                      final label = (m.name !=
+                                                                  null &&
+                                                              m
+                                                                  .name!
+                                                                  .isNotEmpty)
+                                                          ? m.name!
+                                                          : '${t.pdfLayerDefaultMask} ${i + 1}';
+                                                      final isSelected =
+                                                          _selectedMaskId ==
+                                                              m.id;
+                                                      return Container(
+                                                        margin: const EdgeInsets
+                                                            .only(bottom: 5),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: isSelected
+                                                              ? const Color(
+                                                                  0xFF38BDF8,
+                                                                ).withValues(
+                                                                  alpha: 0.14,
+                                                                )
+                                                              : Colors.grey
+                                                                  .withValues(
+                                                                  alpha: 0.08,
+                                                                ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(10),
+                                                          border: isSelected
+                                                              ? Border.all(
+                                                                  color: const Color(
+                                                                    0xFF38BDF8,
+                                                                  ),
+                                                                )
+                                                              : null,
+                                                        ),
+                                                        child: ListTile(
+                                                          dense: true,
+                                                          contentPadding:
+                                                              const EdgeInsets
+                                                                  .fromLTRB(
+                                                            10,
+                                                            0,
+                                                            2,
+                                                            0,
+                                                          ),
+                                                          onTap: m.kind ==
+                                                                  PdfMaskKind
+                                                                      .rect
+                                                              ? () {
+                                                                  Navigator.pop(
+                                                                    ctx,
+                                                                  );
+                                                                  _jumpToPage(
+                                                                    pIdx,
+                                                                  );
+                                                                  _selectMask(
+                                                                    pIdx,
+                                                                    m.id,
+                                                                  );
+                                                                }
+                                                              : () {
+                                                                  Navigator.pop(
+                                                                    ctx,
+                                                                  );
+                                                                  _jumpToPage(
+                                                                    pIdx,
+                                                                  );
+                                                                },
+                                                          leading: Container(
+                                                            width: 28,
+                                                            height: 28,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: Color(
+                                                                m.colorValue,
+                                                              ),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                7,
+                                                              ),
+                                                              border:
+                                                                  Border.all(
+                                                                color: Colors
+                                                                    .grey
+                                                                    .withValues(
+                                                                  alpha: 0.4,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            child: Icon(
+                                                              m.style ==
+                                                                      PdfMaskStyle
+                                                                          .solid
+                                                                  ? Icons
+                                                                      .rectangle_rounded
+                                                                  : Icons
+                                                                      .blur_on_rounded,
+                                                              size: 14,
+                                                              color: Color(
+                                                                        m.colorValue,
+                                                                      ).computeLuminance() >
+                                                                      0.6
+                                                                  ? Colors
+                                                                      .black87
+                                                                  : Colors
+                                                                      .white,
+                                                            ),
+                                                          ),
+                                                          title: Text(
+                                                            label,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style:
+                                                                const TextStyle(
+                                                              fontSize: 12.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                          subtitle: Text(
+                                                            '${m.kind == PdfMaskKind.rect ? t.pdfLblBox : t.pdfLblBrush} • ${m.style == PdfMaskStyle.solid ? t.pdfMaskSolid : t.pdfMaskBlur}',
+                                                            style:
+                                                                const TextStyle(
+                                                              fontSize: 10,
+                                                            ),
+                                                          ),
+                                                          trailing: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: t
+                                                                    .pdfLayerRenameTitle,
+                                                                icon:
+                                                                    const Icon(
+                                                                  Icons
+                                                                      .edit_rounded,
+                                                                  size: 16,
+                                                                ),
+                                                                onPressed: () =>
+                                                                    unawaited(
+                                                                  renameMask(
+                                                                    pIdx,
+                                                                    i,
+                                                                    m,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: m
+                                                                        .revealed
+                                                                    ? t.pdfMaskHideOne
+                                                                    : t.pdfMaskRevealOne,
+                                                                icon: Icon(
+                                                                  m.revealed
+                                                                      ? Icons
+                                                                          .visibility_rounded
+                                                                      : Icons
+                                                                          .visibility_off_rounded,
+                                                                  size: 17,
+                                                                  color: m
+                                                                          .revealed
+                                                                      ? const Color(
+                                                                          0xFF047857,
+                                                                        )
+                                                                      : const Color(
+                                                                          0xFF0284C7,
+                                                                        ),
+                                                                ),
+                                                                onPressed: () {
+                                                                  _toggleSingleMaskReveal(
+                                                                    pIdx,
+                                                                    m.id,
+                                                                  );
+                                                                  setSheetState(
+                                                                    () {},
+                                                                  );
+                                                                },
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: t
+                                                                    .pdfLayerDelete,
+                                                                icon:
+                                                                    const Icon(
+                                                                  Icons
+                                                                      .delete_outline_rounded,
+                                                                  size: 17,
+                                                                  color: Color(
+                                                                    0xFFDC2626,
+                                                                  ),
+                                                                ),
+                                                                onPressed:
+                                                                    () async {
+                                                                  final ok =
+                                                                      await confirmDeleteLayer(
+                                                                    label,
+                                                                  );
+                                                                  if (!ok ||
+                                                                      !mounted) {
+                                                                    return;
+                                                                  }
+                                                                  final updated =
+                                                                      List<PdfMaskItem>.from(
+                                                                    _masksFor(
+                                                                      pIdx,
+                                                                    ),
+                                                                  );
+                                                                  if (i < 0 ||
+                                                                      i >=
+                                                                          updated
+                                                                              .length) {
+                                                                    return;
+                                                                  }
+                                                                  updated
+                                                                      .removeAt(
+                                                                    i,
+                                                                  );
+                                                                  setState(() {
+                                                                    _allMasks[
+                                                                        pIdx] =
+                                                                        updated;
+                                                                    if (_selectedMaskId ==
+                                                                        m.id) {
+                                                                      _selectedMaskId =
+                                                                          null;
+                                                                      _selectedMaskPage =
+                                                                          null;
+                                                                    }
+                                                                  });
+                                                                  setSheetState(
+                                                                    () {},
+                                                                  );
+                                                                  _persistMasks();
+                                                                },
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }(),
+                                                ],
+                                                if (strokes.isNotEmpty) ...[
+                                                  Padding(
+                                                    padding: const EdgeInsets
+                                                        .fromLTRB(4, 6, 4, 4),
+                                                    child: Text(
+                                                      '${t.pdfLayersDrawingsSection} (${strokes.length})',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: Colors
+                                                            .grey.shade600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  for (int i = 0;
+                                                      i < strokes.length;
+                                                      i++)
+                                                    () {
+                                                      final s = strokes[i];
+                                                      final isHl = s.tool ==
+                                                          PdfInkTool
+                                                              .highlighter;
+                                                      final label = (s.name !=
+                                                                  null &&
+                                                              s
+                                                                  .name!
+                                                                  .isNotEmpty)
+                                                          ? s.name!
+                                                          : '${isHl ? t.pdfLayerDefaultHighlighter : t.pdfLayerDefaultPen} ${i + 1}';
+                                                      return Container(
+                                                        margin: const EdgeInsets
+                                                            .only(bottom: 5),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors.grey
+                                                              .withValues(
+                                                            alpha: 0.08,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(10),
+                                                        ),
+                                                        child: ListTile(
+                                                          dense: true,
+                                                          contentPadding:
+                                                              const EdgeInsets
+                                                                  .fromLTRB(
+                                                            10,
+                                                            0,
+                                                            2,
+                                                            0,
+                                                          ),
+                                                          onTap: () {
+                                                            Navigator.pop(ctx);
+                                                            _jumpToPage(pIdx);
+                                                          },
+                                                          leading: Container(
+                                                            width: 28,
+                                                            height: 28,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              color: Color(
+                                                                s.colorValue,
+                                                              ).withValues(
+                                                                alpha: isHl
+                                                                    ? 0.45
+                                                                    : 1.0,
+                                                              ),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                7,
+                                                              ),
+                                                              border:
+                                                                  Border.all(
+                                                                color: Colors
+                                                                    .grey
+                                                                    .withValues(
+                                                                  alpha: 0.35,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            child: Icon(
+                                                              isHl
+                                                                  ? Icons
+                                                                      .border_color_rounded
+                                                                  : Icons
+                                                                      .edit_rounded,
+                                                              size: 14,
+                                                              color: Color(
+                                                                        s.colorValue,
+                                                                      ).computeLuminance() >
+                                                                      0.6
+                                                                  ? Colors
+                                                                      .black87
+                                                                  : Colors
+                                                                      .white,
+                                                            ),
+                                                          ),
+                                                          title: Text(
+                                                            label,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 12.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                              decoration: s
+                                                                      .hidden
+                                                                  ? TextDecoration
+                                                                      .lineThrough
+                                                                  : null,
+                                                            ),
+                                                          ),
+                                                          subtitle: Text(
+                                                            isHl
+                                                                ? t.proHighlighter
+                                                                : t.pdfLblPen,
+                                                            style:
+                                                                const TextStyle(
+                                                              fontSize: 10,
+                                                            ),
+                                                          ),
+                                                          trailing: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: t
+                                                                    .pdfLayerRenameTitle,
+                                                                icon:
+                                                                    const Icon(
+                                                                  Icons
+                                                                      .edit_rounded,
+                                                                  size: 16,
+                                                                ),
+                                                                onPressed: () =>
+                                                                    unawaited(
+                                                                  renameStroke(
+                                                                    pIdx,
+                                                                    i,
+                                                                    s,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: s
+                                                                        .hidden
+                                                                    ? t.pdfLayerShow
+                                                                    : t.pdfLayerHide,
+                                                                icon: Icon(
+                                                                  s.hidden
+                                                                      ? Icons
+                                                                          .visibility_off_rounded
+                                                                      : Icons
+                                                                          .visibility_rounded,
+                                                                  size: 17,
+                                                                  color: s
+                                                                          .hidden
+                                                                      ? Colors
+                                                                          .grey
+                                                                      : const Color(
+                                                                          0xFF047857,
+                                                                        ),
+                                                                ),
+                                                                onPressed: () {
+                                                                  final updated =
+                                                                      List<PdfPageStroke>.from(
+                                                                    _strokesFor(
+                                                                      pIdx,
+                                                                    ),
+                                                                  );
+                                                                  updated[i] =
+                                                                      s.copyWith(
+                                                                    hidden: !s
+                                                                        .hidden,
+                                                                  );
+                                                                  setState(() {
+                                                                    _allStrokes[
+                                                                        pIdx] =
+                                                                        updated;
+                                                                  });
+                                                                  setSheetState(
+                                                                    () {},
+                                                                  );
+                                                                  _markDirty();
+                                                                },
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
+                                                                tooltip: t
+                                                                    .pdfLayerDelete,
+                                                                icon:
+                                                                    const Icon(
+                                                                  Icons
+                                                                      .delete_outline_rounded,
+                                                                  size: 17,
+                                                                  color: Color(
+                                                                    0xFFDC2626,
+                                                                  ),
+                                                                ),
+                                                                onPressed:
+                                                                    () async {
+                                                                  final ok =
+                                                                      await confirmDeleteLayer(
+                                                                    label,
+                                                                  );
+                                                                  if (!ok ||
+                                                                      !mounted) {
+                                                                    return;
+                                                                  }
+                                                                  final updated =
+                                                                      List<PdfPageStroke>.from(
+                                                                    _strokesFor(
+                                                                      pIdx,
+                                                                    ),
+                                                                  );
+                                                                  if (i < 0 ||
+                                                                      i >=
+                                                                          updated
+                                                                              .length) {
+                                                                    return;
+                                                                  }
+                                                                  updated
+                                                                      .removeAt(
+                                                                    i,
+                                                                  );
+                                                                  setState(() {
+                                                                    _allStrokes[
+                                                                        pIdx] =
+                                                                        updated;
+                                                                  });
+                                                                  setSheetState(
+                                                                    () {},
+                                                                  );
+                                                                  _markDirty();
+                                                                },
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }(),
+                                                ],
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        title: Text(
-                                          label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            decoration: s.hidden
-                                                ? TextDecoration.lineThrough
-                                                : null,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          isHl
-                                              ? t.proHighlighter
-                                              : t.pdfLblPen,
-                                          style:
-                                              const TextStyle(fontSize: 10.5),
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: t.pdfLayerRenameTitle,
-                                              icon: const Icon(
-                                                Icons.edit_rounded,
-                                                size: 17,
-                                              ),
-                                              onPressed: () =>
-                                                  unawaited(renameStroke(i, s)),
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: s.hidden
-                                                  ? t.pdfLayerShow
-                                                  : t.pdfLayerHide,
-                                              icon: Icon(
-                                                s.hidden
-                                                    ? Icons
-                                                        .visibility_off_rounded
-                                                    : Icons.visibility_rounded,
-                                                size: 18,
-                                                color: s.hidden
-                                                    ? Colors.grey
-                                                    : const Color(0xFF047857),
-                                              ),
-                                              onPressed: () {
-                                                final updated =
-                                                    List<PdfPageStroke>.from(
-                                                  _strokesFor(pageIdx),
-                                                );
-                                                updated[i] = s.copyWith(
-                                                  hidden: !s.hidden,
-                                                );
-                                                setState(() =>
-                                                    _allStrokes[pageIdx] =
-                                                        updated);
-                                                setSheetState(() {});
-                                                _markDirty();
-                                              },
-                                            ),
-                                            IconButton(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              tooltip: t.pdfLayerDelete,
-                                              icon: const Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 18,
-                                                color: Color(0xFFDC2626),
-                                              ),
-                                              onPressed: () async {
-                                                final ok =
-                                                    await confirmDeleteLayer(
-                                                  label,
-                                                );
-                                                if (!ok || !mounted) return;
-                                                final updated =
-                                                    List<PdfPageStroke>.from(
-                                                  _strokesFor(pageIdx),
-                                                );
-                                                if (i < 0 ||
-                                                    i >= updated.length) {
-                                                  return;
-                                                }
-                                                updated.removeAt(i);
-                                                setState(() =>
-                                                    _allStrokes[pageIdx] =
-                                                        updated);
-                                                setSheetState(() {});
-                                                _markDirty();
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }(),
-                                ],
+                                        ],
+                                      ],
+                                    ),
+                                  );
+                                }(),
                               ],
                             ],
                           ),
@@ -2612,6 +3218,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                 _maskMode = !_maskMode;
                                 if (_maskMode) {
                                   _annotateMode = false;
+                                  _sizePanelExpanded = false;
                                   _activeStroke = null;
                                 } else {
                                   _selectedMaskId = null;
@@ -2640,6 +3247,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                   _draftMask = null;
                                   _selectedMaskId = null;
                                   _selectedMaskPage = null;
+                                } else {
+                                  _sizePanelExpanded = false;
                                 }
                                 _activeInkPage = _currentPage;
                                 _activeStroke = null;
@@ -3888,222 +4497,417 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     );
   }
 
+  void _applyStrokeSize(double nextPx, {bool syncText = true}) {
+    final isHl = _inkTool == PdfInkTool.highlighter;
+    final minPx = isHl ? 6.0 : 1.0;
+    final maxPx = isHl ? 48.0 : 28.0;
+    final clamped = nextPx.clamp(minPx, maxPx).toDouble();
+    setState(() {
+      if (isHl) {
+        _highlighterSizePx = clamped;
+      } else {
+        _penSizePx = clamped;
+      }
+    });
+    if (syncText) {
+      final s = clamped.round().toString();
+      if (_sizeCtrl.text != s) {
+        _sizeCtrl.text = s;
+        _sizeCtrl.selection = TextSelection.fromPosition(
+          TextPosition(offset: s.length),
+        );
+      }
+    }
+  }
+
   Widget _buildAnnotationToolbar(AppStrings t) {
-    final activeColor =
-        _inkTool == PdfInkTool.highlighter ? _highlighterColor : _penColor;
+    final isHl = _inkTool == PdfInkTool.highlighter;
+    final activeColor = isHl ? _highlighterColor : _penColor;
     final isQuickSelected = _quickColors.any(
       (c) => (c.toARGB32() & 0xFFFFFF) == (activeColor.toARGB32() & 0xFFFFFF),
     );
-    final activeSizePx =
-        _inkTool == PdfInkTool.highlighter ? _highlighterSizePx : _penSizePx;
+    final activeSizePx = isHl ? _highlighterSizePx : _penSizePx;
+    final minPx = isHl ? 6.0 : 1.0;
+    final maxPx = isHl ? 48.0 : 28.0;
+    final dotPreview = (activeSizePx / maxPx * 18.0).clamp(4.0, 18.0);
     final activePageStrokes = _strokesFor(_activeInkPage);
     final activeRedo = _redoFor(_activeInkPage);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       color: const Color(0xFF101915),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _ToolBtn(
-              icon: Icons.edit_rounded,
-              label: t.pdfLblPen,
-              selected: !_eraserMode && _inkTool == PdfInkTool.pen,
-              tooltip: t.mediaAnnotateLabel,
-              onTap: () => setState(() {
-                _eraserMode = false;
-                _inkTool = PdfInkTool.pen;
-              }),
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.border_color_rounded,
-              label: t.pdfLblHighlight,
-              selected: !_eraserMode && _inkTool == PdfInkTool.highlighter,
-              tooltip: t.proHighlighter,
-              onTap: () => setState(() {
-                _eraserMode = false;
-                _inkTool = PdfInkTool.highlighter;
-              }),
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.cleaning_services_rounded,
-              label: t.pdfLblErase,
-              selected: _eraserMode,
-              tooltip: t.clearLabel,
-              onTap: () => setState(() => _eraserMode = !_eraserMode),
-            ),
-            const SizedBox(width: 10),
-            // Strictly 3 Quick Colors ONLY: Black, White, Red
-            for (final c in _quickColors) ...[
-              GestureDetector(
-                onTap: () => setState(() {
-                  _eraserMode = false;
-                  if (_inkTool == PdfInkTool.highlighter) {
-                    _highlighterColor = c;
-                  } else {
-                    _penColor = c;
-                  }
-                }),
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    color: c,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: !_eraserMode &&
-                              (activeColor.toARGB32() & 0xFFFFFF) ==
-                                  (c.toARGB32() & 0xFFFFFF)
-                          ? const Color(0xFF6EE7B7)
-                          : Colors.white38,
-                      width: !_eraserMode &&
-                              (activeColor.toARGB32() & 0xFFFFFF) ==
-                                  (c.toARGB32() & 0xFFFFFF)
-                          ? 2.8
-                          : 1.2,
-                    ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _ToolBtn(
+                    icon: Icons.edit_rounded,
+                    label: t.pdfLblPen,
+                    selected: !_eraserMode && _inkTool == PdfInkTool.pen,
+                    tooltip: t.mediaAnnotateLabel,
+                    onTap: () => setState(() {
+                      _eraserMode = false;
+                      _inkTool = PdfInkTool.pen;
+                      if (_sizePanelExpanded) {
+                        _sizeCtrl.text = _penSizePx.round().toString();
+                      }
+                    }),
                   ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 4),
-            // More Button -> Full Color Studio Dialog
-            InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () async {
-                final picked = await showPdfColorStudioDialog(
-                  context,
-                  strings: t,
-                  currentColor: activeColor,
-                  savedColors: _savedCustomColors,
-                  onSavedColorsChanged: (updated) {
-                    if (mounted) setState(() => _savedCustomColors = updated);
-                    unawaited(
-                      MediaLibraryService.instance.savePdfCustomColors(updated),
-                    );
-                  },
-                );
-                if (picked != null && mounted) {
-                  setState(() {
-                    _eraserMode = false;
-                    if (_inkTool == PdfInkTool.highlighter) {
-                      _highlighterColor = picked;
-                    } else {
-                      _penColor = picked;
-                    }
-                  });
-                }
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: !isQuickSelected && !_eraserMode
-                      ? activeColor.withValues(alpha: 0.25)
-                      : Colors.white12,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: !isQuickSelected && !_eraserMode
-                        ? activeColor
-                        : Colors.white30,
-                    width: !isQuickSelected && !_eraserMode ? 1.8 : 1.0,
+                  const SizedBox(width: 5),
+                  _ToolBtn(
+                    icon: Icons.border_color_rounded,
+                    label: t.pdfLblHighlight,
+                    selected:
+                        !_eraserMode && _inkTool == PdfInkTool.highlighter,
+                    tooltip: t.proHighlighter,
+                    onTap: () => setState(() {
+                      _eraserMode = false;
+                      _inkTool = PdfInkTool.highlighter;
+                      if (_sizePanelExpanded) {
+                        _sizeCtrl.text = _highlighterSizePx.round().toString();
+                      }
+                    }),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.palette_rounded,
-                      size: 15,
-                      color: !isQuickSelected && !_eraserMode
-                          ? activeColor
-                          : Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      t.pdfColorMore,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                  const SizedBox(width: 5),
+                  _ToolBtn(
+                    icon: Icons.cleaning_services_rounded,
+                    label: t.pdfLblErase,
+                    selected: _eraserMode,
+                    tooltip: t.clearLabel,
+                    onTap: () => setState(() => _eraserMode = !_eraserMode),
+                  ),
+                  const SizedBox(width: 10),
+                  // Strictly 2 Quick Colors ONLY: Black & Red
+                  for (final c in _quickColors) ...[
+                    GestureDetector(
+                      onTap: () => setState(() {
+                        _eraserMode = false;
+                        if (isHl) {
+                          _highlighterColor = c;
+                        } else {
+                          _penColor = c;
+                        }
+                      }),
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: c,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: !_eraserMode &&
+                                    (activeColor.toARGB32() & 0xFFFFFF) ==
+                                        (c.toARGB32() & 0xFFFFFF)
+                                ? const Color(0xFF6EE7B7)
+                                : Colors.white38,
+                            width: !_eraserMode &&
+                                    (activeColor.toARGB32() & 0xFFFFFF) ==
+                                        (c.toARGB32() & 0xFFFFFF)
+                                ? 2.8
+                                : 1.2,
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                ),
+                  const SizedBox(width: 4),
+                  // 3rd slot: Palette icon on top + compact 'More' label underneath
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () async {
+                      final picked = await showPdfColorStudioDialog(
+                        context,
+                        strings: t,
+                        currentColor: activeColor,
+                        savedColors: _savedCustomColors,
+                        onSavedColorsChanged: (updated) {
+                          if (mounted) {
+                            setState(() => _savedCustomColors = updated);
+                          }
+                          unawaited(
+                            MediaLibraryService.instance
+                                .savePdfCustomColors(updated),
+                          );
+                        },
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _eraserMode = false;
+                          if (isHl) {
+                            _highlighterColor = picked;
+                          } else {
+                            _penColor = picked;
+                          }
+                        });
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: !isQuickSelected && !_eraserMode
+                            ? activeColor.withValues(alpha: 0.25)
+                            : Colors.white12,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: !isQuickSelected && !_eraserMode
+                              ? activeColor
+                              : Colors.white30,
+                          width: !isQuickSelected && !_eraserMode ? 1.8 : 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.palette_rounded,
+                            size: 16,
+                            color: !isQuickSelected && !_eraserMode
+                                ? activeColor
+                                : Colors.white,
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            t.pdfColorMore,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Dot-only circular size button (toggles inline strip below toolbar)
+                  Tooltip(
+                    message: t.pdfSizeLabel,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => setState(() {
+                        _sizePanelExpanded = !_sizePanelExpanded;
+                        if (_sizePanelExpanded) {
+                          final s = activeSizePx.round().toString();
+                          _sizeCtrl.text = s;
+                          _sizeCtrl.selection = TextSelection.fromPosition(
+                            TextPosition(offset: s.length),
+                          );
+                        }
+                      }),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _sizePanelExpanded
+                              ? const Color(0xFF047857)
+                              : Colors.white12,
+                          border: Border.all(
+                            color: _sizePanelExpanded
+                                ? const Color(0xFF6EE7B7)
+                                : Colors.white30,
+                            width: _sizePanelExpanded ? 1.6 : 1.0,
+                          ),
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: dotPreview,
+                            height: dotPreview,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: activeColor,
+                              border: activeColor.computeLuminance() < 0.12
+                                  ? Border.all(color: Colors.white70, width: 1)
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _ToolBtn(
+                    icon: Icons.undo_rounded,
+                    label: t.pdfLblUndo,
+                    selected: false,
+                    enabled: activePageStrokes.isNotEmpty,
+                    tooltip: t.proUndo,
+                    onTap: _undoStroke,
+                  ),
+                  const SizedBox(width: 5),
+                  _ToolBtn(
+                    icon: Icons.redo_rounded,
+                    label: t.pdfLblRedo,
+                    selected: false,
+                    enabled: activeRedo.isNotEmpty,
+                    tooltip: t.proRedo,
+                    onTap: _redoStroke,
+                  ),
+                  const SizedBox(width: 5),
+                  _ToolBtn(
+                    icon: Icons.delete_outline_rounded,
+                    label: t.pdfLblClear,
+                    selected: false,
+                    enabled: activePageStrokes.isNotEmpty,
+                    iconColor: const Color(0xFFFCA5A5),
+                    tooltip: t.proClearPage,
+                    onTap: () => unawaited(_clearPageInk(t)),
+                  ),
+                  const SizedBox(width: 5),
+                  _ToolBtn(
+                    icon: Icons.save_alt_rounded,
+                    label: t.pdfLblSave,
+                    selected: false,
+                    enabled: _doc != null,
+                    iconColor: _hasUnsavedEdits
+                        ? const Color(0xFFFACC15)
+                        : const Color(0xFF6EE7B7),
+                    tooltip: t.anyFileSaveFlattenedPdf,
+                    onTap: () => unawaited(_saveFlattenedPdf(t)),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            PdfStrokeSizeButton(
-              strings: t,
-              sizePx: activeSizePx,
-              isHighlighter: _inkTool == PdfInkTool.highlighter,
-              activeColor: activeColor,
-              onChanged: (nextPx) => setState(() {
-                if (_inkTool == PdfInkTool.highlighter) {
-                  _highlighterSizePx = nextPx;
-                } else {
-                  _penSizePx = nextPx;
-                }
-              }),
+          ),
+          if (_sizePanelExpanded)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0C1410),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: dotPreview.clamp(3.0, 20.0),
+                      height: dotPreview.clamp(3.0, 20.0),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: activeColor,
+                        border: activeColor.computeLuminance() < 0.12
+                            ? Border.all(color: Colors.white70, width: 1)
+                            : null,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    t.pdfSizeLabel,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Expanded(
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 3,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 7,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
+                        ),
+                        activeTrackColor: const Color(0xFF6EE7B7),
+                        inactiveTrackColor: Colors.white24,
+                        thumbColor: Colors.white,
+                      ),
+                      child: Slider(
+                        min: minPx,
+                        max: maxPx,
+                        value: activeSizePx.clamp(minPx, maxPx),
+                        onChanged: (v) => _applyStrokeSize(v),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    height: 30,
+                    child: TextField(
+                      controller: _sizeCtrl,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(2),
+                      ],
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 5,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white12,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Colors.white24),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: Colors.white24),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(
+                            color: Color(0xFF6EE7B7),
+                          ),
+                        ),
+                      ),
+                      onChanged: (val) {
+                        final parsed = double.tryParse(val);
+                        if (parsed != null) {
+                          _applyStrokeSize(parsed, syncText: false);
+                        }
+                      },
+                      onSubmitted: (val) {
+                        final parsed = double.tryParse(val);
+                        _applyStrokeSize(parsed ?? activeSizePx);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: Colors.white70,
+                    ),
+                    onPressed: () => setState(() => _sizePanelExpanded = false),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 6),
-            _ToolBtn(
-              icon: Icons.undo_rounded,
-              label: t.pdfLblUndo,
-              selected: false,
-              enabled: activePageStrokes.isNotEmpty,
-              tooltip: t.proUndo,
-              onTap: _undoStroke,
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.redo_rounded,
-              label: t.pdfLblRedo,
-              selected: false,
-              enabled: activeRedo.isNotEmpty,
-              tooltip: t.proRedo,
-              onTap: _redoStroke,
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.delete_outline_rounded,
-              label: t.pdfLblClear,
-              selected: false,
-              enabled: activePageStrokes.isNotEmpty,
-              iconColor: const Color(0xFFFCA5A5),
-              tooltip: t.proClearPage,
-              onTap: () => unawaited(_clearPageInk(t)),
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.save_alt_rounded,
-              label: t.pdfLblSave,
-              selected: false,
-              enabled: _doc != null,
-              iconColor: _hasUnsavedEdits
-                  ? const Color(0xFFFACC15)
-                  : const Color(0xFF6EE7B7),
-              tooltip: t.anyFileSaveFlattenedPdf,
-              onTap: () => unawaited(_saveFlattenedPdf(t)),
-            ),
-            const SizedBox(width: 5),
-            _ToolBtn(
-              icon: Icons.check_rounded,
-              label: t.pdfMaskDone,
-              selected: true,
-              tooltip: t.mediaPanModeLabel,
-              onTap: () => setState(() {
-                _annotateMode = false;
-                _activeStroke = null;
-              }),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

@@ -17,6 +17,7 @@ import '../services/whiteboard_storage_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'audio_player_screen.dart';
+import 'document_scanner_screen.dart';
 import 'image_editor_screen.dart';
 import 'office_editor_screens.dart';
 import 'pdf_reader_screen.dart';
@@ -285,6 +286,180 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
       }
       _allItems = byKey.values.toList();
     });
+  }
+
+  Future<void> _launchDocumentScanner(
+    AppStrings t,
+    ScannerEntryMode mode,
+  ) async {
+    final created = await Navigator.of(context).push<MediaLibraryItem>(
+      MaterialPageRoute(
+        builder: (_) => DocumentScannerScreen(initialMode: mode),
+      ),
+    );
+    if (created == null || !mounted) return;
+    if (kIsWeb) {
+      MediaLibraryService.instance.rememberImportedItem(created);
+      await _reloadMetaAndFolders();
+      final byKey = <String, MediaLibraryItem>{};
+      for (final item in MediaLibraryService.instance.importedItems) {
+        byKey[item.stableKey] = item;
+      }
+      for (final item in _allItems) {
+        byKey.putIfAbsent(item.stableKey, () => item);
+      }
+      if (mounted) {
+        setState(() => _allItems = byKey.values.toList());
+      }
+    } else {
+      MediaLibraryService.instance.rememberImportedItem(created);
+      unawaited(_scanStorage());
+    }
+    if (!mounted) return;
+    await openAnyMediaItem(context, created);
+    if (mounted) {
+      await _reloadMetaAndFolders();
+    }
+  }
+
+  Future<void> _showCreateLauncherSheet(AppStrings t) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF141D19) : Colors.white;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: Container(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        t.scanMenuTitle,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF047857).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.document_scanner_rounded,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                    title: Text(
+                      t.scanMenuCamera,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      t.scanMenuCameraSub,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'camera'),
+                  ),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.photo_library_rounded,
+                        color: Color(0xFF0284C7),
+                      ),
+                    ),
+                    title: Text(
+                      t.scanMenuGallery,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      t.scanMenuGallerySub,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'gallery'),
+                  ),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F766E).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.upload_file_rounded,
+                        color: Color(0xFF0F766E),
+                      ),
+                    ),
+                    title: Text(
+                      t.scanMenuImport,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      t.scanMenuImportSub,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'import'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'camera') {
+      await _launchDocumentScanner(t, ScannerEntryMode.camera);
+    } else if (choice == 'gallery') {
+      await _launchDocumentScanner(t, ScannerEntryMode.gallery);
+    } else if (choice == 'import') {
+      await _importFiles(t);
+    }
   }
 
   Future<void> _importFiles(AppStrings t) async {
@@ -1199,12 +1374,6 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
-                    if (_view != _HubView.trash)
-                      IconButton(
-                        tooltip: t.mediaImportFiles,
-                        icon: const Icon(Icons.add_circle_outline_rounded),
-                        onPressed: () => unawaited(_importFiles(t)),
-                      ),
                     if (_view != _HubView.trash &&
                         MediaLibraryBridge.instance.isNativeAutoScanSupported)
                       IconButton(
@@ -1223,21 +1392,49 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                       ),
                   ],
                 ),
-          floatingActionButton: _view == _HubView.folders && !isSearching
-              ? FloatingActionButton.extended(
-                  backgroundColor: headerBg,
-                  foregroundColor: Colors.white,
-                  icon: const Icon(Icons.create_new_folder_rounded),
-                  label: Text(
-                    _activeFolderId != null
-                        ? t.anyFileNewSubfolder
-                        : t.mediaCreateFolder,
-                  ),
-                  onPressed: () => unawaited(
-                    _createFolder(t, parentId: _activeFolderId),
-                  ),
-                )
-              : null,
+          floatingActionButton: (_view == _HubView.trash ||
+                  _selectMode ||
+                  isSearching)
+              ? null
+              : _view == _HubView.folders
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        FloatingActionButton.small(
+                          heroTag: 'anyfile_new_folder_fab',
+                          tooltip: _activeFolderId != null
+                              ? t.anyFileNewSubfolder
+                              : t.mediaCreateFolder,
+                          backgroundColor: isDark
+                              ? const Color(0xFF1F332B)
+                              : Colors.white,
+                          foregroundColor: headerBg,
+                          onPressed: () => unawaited(
+                            _createFolder(t, parentId: _activeFolderId),
+                          ),
+                          child: const Icon(Icons.create_new_folder_rounded),
+                        ),
+                        const SizedBox(height: 10),
+                        FloatingActionButton(
+                          heroTag: 'anyfile_create_launcher_fab',
+                          tooltip: t.scanMenuTitle,
+                          backgroundColor: const Color(0xFF047857),
+                          foregroundColor: Colors.white,
+                          onPressed: () =>
+                              unawaited(_showCreateLauncherSheet(t)),
+                          child: const Icon(Icons.add_rounded, size: 28),
+                        ),
+                      ],
+                    )
+                  : FloatingActionButton(
+                      heroTag: 'anyfile_create_launcher_fab',
+                      tooltip: t.scanMenuTitle,
+                      backgroundColor: const Color(0xFF047857),
+                      foregroundColor: Colors.white,
+                      onPressed: () => unawaited(_showCreateLauncherSheet(t)),
+                      child: const Icon(Icons.add_rounded, size: 28),
+                    ),
           body: !_initialLoaded
               ? const Center(child: CircularProgressIndicator())
               : Column(

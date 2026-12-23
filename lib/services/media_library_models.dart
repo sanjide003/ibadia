@@ -5,7 +5,7 @@ import '../core/l10n/app_strings.dart';
 /// All 7 classroom formats + saved Whiteboard notes supported by the AnyFile Hub.
 enum MediaKind { pdf, video, audio, image, excel, word, ppt, whiteboard }
 
-enum SaveTargetMode { overwriteOriginal, saveDuplicate, cancel }
+enum SaveTargetMode { appOnly, overwriteOriginal, saveDuplicate, cancel }
 
 class MediaSaveResult {
   final bool saved;

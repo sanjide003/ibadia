@@ -2655,5 +2655,154 @@ class AppStrings {
         '$count ഫയലുകൾ Trash-ലേക്ക് മാറ്റി.',
         'تم نقل $count عناصر إلى المهملات.',
       );
+
+  // App-Only PDF Save & Page-Grouped Layers
+  String get anyFileSaveAppOnly => _p(
+        'Save in App Only',
+        'ആപ്പിൽ മാത്രം സേവ് ചെയ്യുക',
+        'حفظ في التطبيق فقط',
+      );
+  String get anyFileSaveAppOnlyDesc => _p(
+        'Keeps the original PDF untouched. Visible only when opened inside Ibadia.',
+        'ഒറിജിനൽ ഫയൽ മാറില്ല; ഈ ആപ്പിൽ തുറക്കുമ്പോൾ മാത്രം കാണാം.',
+        'يبقى الملف الأصلي كما هو، وتظهر التعديلات داخل التطبيق فقط.',
+      );
+  String get pdfSavedAppOnlyNotice => _p(
+        'Saved in app only. Original PDF is untouched.',
+        'ആപ്പിൽ മാത്രം സേവ് ചെയ്തു. ഒറിജിനൽ PDF സുരക്ഷിതമാണ്.',
+        'تم الحفظ داخل التطبيق فقط دون تعديل الملف الأصلي.',
+      );
+  String get pdfSizeLabel => _p('Size', 'വലിപ്പം', 'الحجم');
+  String pdfLayerPageHeading(int pageNum) =>
+      _p('Page $pageNum', 'പേജ് $pageNum', 'صفحة $pageNum');
+  String pdfLayerMasksCountTooltip(int count) =>
+      _p('Toggle $count masks', '$count മാസ്കുകൾ കാണിക്കുക/മറയ്ക്കുക', 'إظهار/إخفاء $count أقنعة');
+  String pdfLayerPensCountTooltip(int count) =>
+      _p('Toggle $count drawings', '$count വരകൾ കാണിക്കുക/മറയ്ക്കുക', 'إظهار/إخفاء $count رسومات');
+  String pdfLayerClearPageConfirmTitle(int pageNum) => _p(
+        'Delete all layers on Page $pageNum?',
+        'പേജ് $pageNum-ലെ എല്ലാ ലെയറുകളും ഡിലീറ്റ് ചെയ്യണോ?',
+        'حذف جميع الطبقات في الصفحة $pageNum؟',
+      );
+  String get pdfLayerClearPageConfirmBody => _p(
+        'This removes all masks and drawings from this page.',
+        'ഈ പേജിലെ എല്ലാ മാസ്കുകളും പെൻ വരകളും നീക്കം ചെയ്യപ്പെടും.',
+        'سيتم حذف جميع الأقنعة والرسومات من هذه الصفحة.',
+      );
+  String get pdfLayerJumpEditTooltip =>
+      _p('Jump & Edit', 'പേജിലേക്ക് പോയി എഡിറ്റ്', 'انتقال وتعديل');
+  String get pdfLayerEmptyAll => _p(
+        'No masks or drawings added on any page yet.',
+        'ഇതുവരെ ഒരു പേജിലും മാസ്കുകളോ വരകളോ ഇല്ല.',
+        'لا توجد أقنعة أو رسومات في أي صفحة بعد.',
+      );
+
+  // AnyFile Floating '+' Multitasking Menu
+  String get scanMenuTitle => _p('Add or Scan', 'ചേർക്കുക / സ്കാൻ', 'إضافة أو مسح');
+  String get scanMenuCamera => _p(
+        'Scan Document (Camera)',
+        'ക്യാമറ സ്കാൻ (PDF)',
+        'مسح مستند (كاميرا)',
+      );
+  String get scanMenuCameraSub => _p(
+        'Offline auto edge crop & filters',
+        'ഓഫ്‌ലൈൻ ഓട്ടോ ക്രോപ്പും ഫിൽട്ടറുകളും',
+        'قص تلقائي وفلاتر بدون إنترنت',
+      );
+  String get scanMenuGallery => _p(
+        'Images to PDF (Gallery)',
+        'ഗ്യാലറി ചിത്രങ്ങൾ PDF ആക്കുക',
+        'تحويل الصور إلى PDF',
+      );
+  String get scanMenuGallerySub => _p(
+        'Pick one or more images to crop & combine',
+        'ഒന്നോ അതിലധികമോ ഇമേജുകൾ ക്രോപ്പ് ചെയ്ത് ചേർക്കുക',
+        'اختر صورة أو أكثر لقصها ودمجها',
+      );
+  String get scanMenuImport => _p(
+        'Import PDF / File',
+        'PDF / ഫയൽ ഇമ്പോർട്ട് ചെയ്യുക',
+        'استيراد PDF / ملف',
+      );
+  String get scanMenuImportSub => _p(
+        'Pick existing files from device',
+        'ഫോണിലുള്ള ഫയലുകൾ ചേർക്കുക',
+        'اختر ملفات موجودة على الجهاز',
+      );
+
+  // Offline OpenCV Document Scanner Studio
+  String get scannerTitle => _p('Document Scanner', 'ഡോക്യുമെന്റ് സ്കാനർ', 'ماسح المستندات');
+  String get scannerReviewTitle => _p('Review & Export', 'പരിശോധിച്ച് PDF ആക്കുക', 'مراجعة وتصدير');
+  String get scannerCropTitle => _p('Crop & Filter', 'ക്രോപ്പ് & ഫിൽട്ടർ', 'قص وفلاتر');
+  String get scannerAutoLabel => _p('Auto', 'ഓട്ടോ', 'تلقائي');
+  String get scannerManualLabel => _p('Manual', 'മാനുവൽ', 'يدوي');
+  String get scannerHoldSteady => _p(
+        'Hold steady to auto-capture',
+        'ഓട്ടോ ക്യാപ്ച്ചറിനായി സ്ഥിരമായി പിടിക്കുക',
+        'ثبت الكاميرا للالتقاط التلقائي',
+      );
+  String get scannerAlignDoc => _p(
+        'Place document inside the frame',
+        'രേഖ ഫ്രെയിമിനുള്ളിൽ പിടിക്കുക',
+        'ضع المستند داخل الإطار',
+      );
+  String get scannerCameraUnavailable => _p(
+        'Camera is unavailable on this device. Use Gallery to create PDFs.',
+        'ഈ ഡിവൈസിൽ ക്യാമറ ലഭ്യമല്ല. ഗ്യാലറി വഴി PDF ഉണ്ടാക്കാം.',
+        'الكاميرا غير متوفرة. يمكنك استخدام المعرض لإنشاء PDF.',
+      );
+  String get scannerPermissionDenied => _p(
+        'Camera permission is required to scan documents.',
+        'രേഖകൾ സ്കാൻ ചെയ്യാൻ ക്യാമറ അനുമതി ആവശ്യമാണ്.',
+        'مطلوب إذن الكاميرا لمسح المستندات.',
+      );
+  String get scannerRetryBtn => _p('Retry', 'വീണ്ടും ശ്രമിക്കുക', 'إعادة المحاولة');
+  String get scannerFilterOriginal => _p('Original', 'ഒറിജിനൽ', 'الأصلي');
+  String get scannerFilterMagic => _p('Magic Color', 'മാജിക് കളർ', 'ألوان محسنة');
+  String get scannerFilterGray => _p('Grayscale', 'ഗ്രേസ്കെയിൽ', 'رمادي');
+  String get scannerFilterBw => _p('B&W Doc', 'B&W ഡോക്', 'أبيض وأسود');
+  String get scannerApplyAllBtn => _p('Apply to All', 'എല്ലാത്തിനും', 'تطبيق على الكل');
+  String get scannerResetCropBtn => _p('Auto Crop', 'ഓട്ടോ ക്രോപ്പ്', 'قص تلقائي');
+  String get scannerFullPageBtn => _p('Full Page', 'മുഴുവൻ', 'كامل الصفحة');
+  String get scannerRotateBtn => _p('Rotate', 'തിരിക്കുക', 'تدوير');
+  String get scannerRetakeBtn => _p('Retake', 'വീണ്ടും', 'إعادة');
+  String get scannerAddPageBtn => _p('Add Page', 'പേജ് ചേർക്കുക', 'إضافة صفحة');
+  String get scannerCreatePdfBtn => _p('Create PDF', 'PDF ഉണ്ടാക്കുക', 'إنشاء PDF');
+  String get scannerPageSizeLabel => _p('Page Size', 'പേജ് സൈസ്', 'حجم الصفحة');
+  String get scannerSizeA4 => _p('A4', 'A4', 'A4');
+  String get scannerSizeLetter => _p('Letter', 'Letter', 'Letter');
+  String get scannerSizeFit => _p('Fit Image', 'ചിത്രത്തിന് അനുസരിച്ച്', 'ملائمة الصورة');
+  String get scannerSaveNameTitle => _p('Save Scanned PDF', 'PDF പേര് നൽകുക', 'حفظ ملف PDF');
+  String get scannerSaveNameHint => _p('File name', 'ഫയലിന്റെ പേര്', 'اسم الملف');
+  String get scannerProcessing => _p('Processing...', 'പ്രോസസ് ചെയ്യുന്നു...', 'جاري المعالجة...');
+  String get scannerExportingPdf => _p('Creating PDF...', 'PDF നിർമ്മിക്കുന്നു...', 'جاري إنشاء PDF...');
+  String get scannerSavedNotice => _p(
+        'PDF saved to Ibadia Downloads.',
+        'PDF Ibadia Downloads-ൽ സേവ് ചെയ്തു.',
+        'تم حفظ PDF في تنزيلات إباديا.',
+      );
+  String get scannerExportFailed => _p(
+        'Could not create PDF. Please try again.',
+        'PDF ഉണ്ടാക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.',
+        'تعذر إنشاء ملف PDF. حاول مرة أخرى.',
+      );
+  String scannerPagesBadge(int count) =>
+      _p('$count pages', '$count പേജ്', '$count صفحات');
+  String get scannerWebFallbackNotice => _p(
+        'Browser mode: images are combined directly into PDF.',
+        'വെബ് മോഡ്: ചിത്രങ്ങൾ നേരിട്ട് PDF ആക്കി മാറ്റുന്നു.',
+        'وضع المتصفح: يتم دمج الصور مباشرة في PDF.',
+      );
+  String get scannerDragHint => _p(
+        'Drag corners to adjust crop • Long-press pages to reorder',
+        'ക്രോപ്പ് മാറ്റാൻ കോർണറുകൾ നീക്കുക',
+        'اسحب الزوايا لضبط القص',
+      );
+  String get scannerDoneEditBtn => _p('Apply', 'സെറ്റ് ചെയ്യുക', 'تطبيق');
+  String get scannerAppliedAllNotice => _p(
+        'Filter applied to all pages.',
+        'ഫിൽട്ടർ എല്ലാ പേജുകളിലും നൽകി.',
+        'تم تطبيق الفلتر على جميع الصفحات.',
+      );
 }
 

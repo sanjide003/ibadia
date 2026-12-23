@@ -178,7 +178,7 @@ jobs:
           cp android_config/MainActivity.kt android/app/src/main/kotlin/com/ibadia/ibadia/MainActivity.kt
           cp android_config/proguard-rules.pro android/app/proguard-rules.pro
 
-      - name: Add Offline PDFBox-Android Dependency & ProGuard Rules (PDF Lock/Unlock/Text)
+      - name: Add Offline PDFBox-Android, OpenCV & ProGuard Rules
         run: |
           python3 - <<'PY'
           import re
@@ -187,15 +187,37 @@ jobs:
           if not p.exists():
               raise RuntimeError("android/app/build.gradle.kts not found")
           text = p.read_text()
-          dep_line = '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n'
-          if "com.tom-roush:pdfbox-android" not in text:
-              if "dependencies {" in text:
-                  text = text.replace("dependencies {\n", "dependencies {\n" + dep_line, 1)
+          deps_to_add = [
+              ("com.tom-roush:pdfbox-android", '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n'),
+              ("org.opencv:opencv", '    implementation("org.opencv:opencv:4.14.0")\n'),
+          ]
+          for marker, dep_line in deps_to_add:
+              if marker not in text:
+                  if "dependencies {" in text:
+                      text = text.replace("dependencies {\n", "dependencies {\n" + dep_line, 1)
+                  else:
+                      text = text + "\ndependencies {\n" + dep_line + "}\n"
+                  print(f"Injected {marker} dependency into android/app/build.gradle.kts")
               else:
-                  text = text + "\ndependencies {\n" + dep_line + "}\n"
-              print("Injected PDFBox-Android dependency into android/app/build.gradle.kts")
-          else:
-              print("PDFBox-Android dependency already present")
+                  print(f"{marker} dependency already present")
+
+          if "libc++_shared.so" not in text:
+              packaging_block = (
+                  '\n    packaging {\n'
+                  '        jniLibs.pickFirsts.add("**/libc++_shared.so")\n'
+                  '    }\n'
+              )
+              if re.search(r'\nandroid\s*\{', text):
+                  text, p_count = re.subn(
+                      r'(\nandroid\s*\{)',
+                      r'\1' + packaging_block,
+                      text,
+                      count=1,
+                  )
+                  if p_count == 1:
+                      print("Injected libc++_shared.so pickFirst packaging block")
+              else:
+                  print("Warning: android { block not found for packaging block")
 
           if "proguard-rules.pro" not in text:
               proguard_block = (

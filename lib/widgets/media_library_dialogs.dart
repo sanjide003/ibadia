@@ -287,9 +287,12 @@ Future<String?> showMoveFolderDialog(
 }
 
 /// Mandatory save confirmation shown every time edits are saved inside AnyFile.
+/// When [allowAppOnly] is true (PDF drawings/layers), displays 3 choices with
+/// **Save in App Only** highlighted first as the primary default.
 Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
   BuildContext context, {
   required AppStrings strings,
+  bool allowAppOnly = false,
 }) async {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final primary = AppBranding.headerColor(isDark: isDark);
@@ -305,29 +308,102 @@ Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
             Expanded(child: Text(strings.anyFileSaveTitle)),
           ],
         ),
-        content: Text(strings.anyFileSaveQuestion),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, SaveTargetMode.cancel),
-            child: Text(strings.anyFileCancel),
-          ),
-          if (!kIsWeb)
-            OutlinedButton.icon(
-              onPressed: () =>
-                  Navigator.pop(ctx, SaveTargetMode.overwriteOriginal),
-              icon: const Icon(Icons.edit_document, size: 17),
-              label: Text(strings.anyFileOverwriteOriginal),
-            ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, SaveTargetMode.saveDuplicate),
-            icon: const Icon(Icons.file_copy_rounded, size: 17),
-            label: Text(strings.anyFileSaveDuplicate),
-          ),
-        ],
+        content: allowAppOnly
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(strings.anyFileSaveQuestion),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: () =>
+                        Navigator.pop(ctx, SaveTargetMode.appOnly),
+                    icon: const Icon(Icons.layers_rounded, size: 18),
+                    label: Text(
+                      strings.anyFileSaveAppOnly,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      strings.anyFileSaveAppOnlyDesc,
+                      style: TextStyle(
+                        fontSize: 11.2,
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (!kIsWeb) ...[
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                      ),
+                      onPressed: () =>
+                          Navigator.pop(ctx, SaveTargetMode.overwriteOriginal),
+                      icon: const Icon(Icons.edit_document, size: 17),
+                      label: Text(strings.anyFileOverwriteOriginal),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: () =>
+                        Navigator.pop(ctx, SaveTargetMode.saveDuplicate),
+                    icon: const Icon(Icons.file_copy_rounded, size: 17),
+                    label: Text(strings.anyFileSaveDuplicate),
+                  ),
+                ],
+              )
+            : Text(strings.anyFileSaveQuestion),
+        actions: allowAppOnly
+            ? [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, SaveTargetMode.cancel),
+                  child: Text(strings.anyFileCancel),
+                ),
+              ]
+            : [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, SaveTargetMode.cancel),
+                  child: Text(strings.anyFileCancel),
+                ),
+                if (!kIsWeb)
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.pop(ctx, SaveTargetMode.overwriteOriginal),
+                    icon: const Icon(Icons.edit_document, size: 17),
+                    label: Text(strings.anyFileOverwriteOriginal),
+                  ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () =>
+                      Navigator.pop(ctx, SaveTargetMode.saveDuplicate),
+                  icon: const Icon(Icons.file_copy_rounded, size: 17),
+                  label: Text(strings.anyFileSaveDuplicate),
+                ),
+              ],
       ),
     ),
   );

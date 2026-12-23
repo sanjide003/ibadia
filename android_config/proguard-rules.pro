@@ -8,3 +8,11 @@
 -dontwarn com.tom_roush.pdfbox.**
 -dontwarn com.tom_roush.harmony.**
 -dontwarn org.bouncycastle.**
+
+# Keep bundled offline OpenCV classes and JNI native methods
+-keep class org.opencv.** { *; }
+-dontwarn org.opencv.**
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-keep class * extends java.lang.ClassLoader

@@ -85,7 +85,27 @@ import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.InflaterInputStream
+import org.opencv.android.OpenCVLoader
+import org.opencv.android.Utils
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
+import org.opencv.core.Point
+import org.opencv.core.Scalar
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -93,6 +113,7 @@ class MainActivity : FlutterActivity() {
         private const val ALARM_CHANNEL = "com.ibadia/prayer_alarm"
         private const val TTS_CHANNEL = "com.ibadia/arabic_tts"
         private const val MEDIA_CHANNEL = "com.ibadia/media_library"
+        private const val SCANNER_CHANNEL = "com.ibadia/scanner"
         private const val REQ_POST_NOTIF = 4102
         private const val REQ_MEDIA_PERM = 4103
     }
@@ -1200,6 +1221,115 @@ class MainActivity : FlutterActivity() {
                         arabicTts?.stop()
                     } catch (_: Exception) {}
                     result.success(true)
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        val scannerCh = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCANNER_CHANNEL)
+        scannerCh.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "initScanner" -> {
+                    mediaExecutor.execute {
+                        val ok = OpenCvScannerHelper.ensureInitialized()
+                        mainHandler.post { result.success(ok) }
+                    }
+                }
+
+                "detectQuadFromYPlane" -> {
+                    val yBytes = call.argument<ByteArray>("yBytes")
+                    val width = call.argument<Int>("width") ?: 0
+                    val height = call.argument<Int>("height") ?: 0
+                    val rowStride = call.argument<Int>("rowStride") ?: width
+                    val sensorOrientation = call.argument<Int>("sensorOrientation") ?: 0
+                    if (yBytes == null || width <= 0 || height <= 0) {
+                        result.success(mapOf("found" to false))
+                        return@setMethodCallHandler
+                    }
+                    if (!OpenCvScannerHelper.tryAcquireFrameSlot()) {
+                        result.success(mapOf("found" to false, "busy" to true))
+                        return@setMethodCallHandler
+                    }
+                    OpenCvScannerHelper.frameExecutor.execute {
+                        try {
+                            val res = OpenCvScannerHelper.detectQuadFromYPlane(
+                                yBytes = yBytes,
+                                width = width,
+                                height = height,
+                                rowStride = rowStride,
+                                sensorOrientation = sensorOrientation
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(mapOf("found" to false)) }
+                        } finally {
+                            OpenCvScannerHelper.releaseFrameSlot()
+                        }
+                    }
+                }
+
+                "detectQuadFromFile" -> {
+                    val path = call.argument<String>("path")?.trim().orEmpty()
+                    if (path.isEmpty()) {
+                        result.success(mapOf("found" to false))
+                        return@setMethodCallHandler
+                    }
+                    mediaExecutor.execute {
+                        try {
+                            val res = OpenCvScannerHelper.detectQuadFromFile(path)
+                            mainHandler.post { result.success(res) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.success(mapOf("found" to false, "error" to (e.message ?: "error")))
+                            }
+                        }
+                    }
+                }
+
+                "processDocumentPage" -> {
+                    val sourcePath = call.argument<String>("sourcePath")?.trim().orEmpty()
+                    val outputPath = call.argument<String>("outputPath")?.trim().orEmpty()
+                    val rawCorners = call.argument<List<Number>>("corners")
+                    val filter = call.argument<String>("filter") ?: "magicColor"
+                    val quarterTurns = call.argument<Int>("quarterTurns") ?: 0
+                    val maxDim = call.argument<Int>("maxDim") ?: 2200
+                    if (sourcePath.isEmpty() || outputPath.isEmpty()) {
+                        result.success(mapOf("ok" to false, "error" to "invalid_paths"))
+                        return@setMethodCallHandler
+                    }
+                    val corners = rawCorners?.map { it.toDouble() } ?: listOf(
+                        0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0
+                    )
+                    mediaExecutor.execute {
+                        try {
+                            val res = OpenCvScannerHelper.processDocumentPage(
+                                sourcePath = sourcePath,
+                                cornersNorm = corners,
+                                filter = filter,
+                                quarterTurns = quarterTurns,
+                                outputPath = outputPath,
+                                maxDim = maxDim
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.success(mapOf("ok" to false, "error" to (e.message ?: "process_failed")))
+                            }
+                        }
+                    }
+                }
+
+                "cleanupScannerTempFiles" -> {
+                    mediaExecutor.execute {
+                        try {
+                            val dir = File(cacheDir, "ibadia_scanner")
+                            if (dir.exists()) dir.deleteRecursively()
+                            mainHandler.post { result.success(true) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(false) }
+                        }
+                    }
                 }
 
                 else -> result.notImplemented()
@@ -5516,3 +5646,444 @@ class PrayerHomeWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+private object OpenCvScannerHelper {
+    @Volatile
+    private var initialized = false
+    private val initLock = Any()
+    private val frameBusy = AtomicBoolean(false)
+    val frameExecutor = Executors.newSingleThreadExecutor()
+
+    fun ensureInitialized(): Boolean {
+        if (initialized) return true
+        synchronized(initLock) {
+            if (initialized) return true
+            return try {
+                val ok = OpenCVLoader.initLocal()
+                initialized = ok
+                ok
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    fun tryAcquireFrameSlot(): Boolean = frameBusy.compareAndSet(false, true)
+    fun releaseFrameSlot() = frameBusy.set(false)
+
+    private fun rotateMatForOrientation(src: Mat, sensorOrientation: Int): Mat {
+        val norm = ((sensorOrientation % 360) + 360) % 360
+        if (norm == 0) return src
+        val dst = Mat()
+        when (norm) {
+            90 -> Core.rotate(src, dst, Core.ROTATE_90_CLOCKWISE)
+            180 -> Core.rotate(src, dst, Core.ROTATE_180)
+            270 -> Core.rotate(src, dst, Core.ROTATE_90_COUNTERCLOCKWISE)
+            else -> return src
+        }
+        return dst
+    }
+
+    private fun orderQuadPoints(pts: Array<Point>): Array<Point> {
+        val sumSorted = pts.sortedBy { it.x + it.y }
+        val diffSorted = pts.sortedBy { it.y - it.x }
+        val tl = sumSorted.first()
+        val br = sumSorted.last()
+        val tr = diffSorted.first()
+        val bl = diffSorted.last()
+        return arrayOf(tl, tr, br, bl)
+    }
+
+    private fun isReasonableQuad(ordered: Array<Point>, frameW: Double, frameH: Double): Boolean {
+        val topW = hypot(ordered[1].x - ordered[0].x, ordered[1].y - ordered[0].y)
+        val botW = hypot(ordered[2].x - ordered[3].x, ordered[2].y - ordered[3].y)
+        val leftH = hypot(ordered[3].x - ordered[0].x, ordered[3].y - ordered[0].y)
+        val rightH = hypot(ordered[2].x - ordered[1].x, ordered[2].y - ordered[1].y)
+        val minEdge = min(min(topW, botW), min(leftH, rightH))
+        val minDim = min(frameW, frameH)
+        if (minEdge < minDim * 0.14) return false
+        val wRatio = max(topW, botW) / max(1.0, min(topW, botW))
+        val hRatio = max(leftH, rightH) / max(1.0, min(leftH, rightH))
+        if (wRatio > 3.2 || hRatio > 3.2) return false
+        val distinct = ordered.map { "${it.x.roundToInt()}_${it.y.roundToInt()}" }.toSet().size
+        return distinct == 4
+    }
+
+    private fun findBestQuadFromEdgeMat(edgeMat: Mat, frameW: Double, frameH: Double): Pair<Array<Point>, Double>? {
+        val contours = ArrayList<MatOfPoint>()
+        val hierarchy = Mat()
+        try {
+            Imgproc.findContours(edgeMat, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            val totalArea = max(1.0, frameW * frameH)
+            val sorted = contours
+                .map { it to Imgproc.contourArea(it) }
+                .filter { it.second >= totalArea * 0.10 && it.second <= totalArea * 0.985 }
+                .sortedByDescending { it.second }
+                .take(12)
+
+            for ((contour, area) in sorted) {
+                val c2f = MatOfPoint2f(*contour.toArray())
+                val approx = MatOfPoint2f()
+                try {
+                    val peri = Imgproc.arcLength(c2f, true)
+                    for (eps in doubleArrayOf(0.02, 0.03, 0.04)) {
+                        Imgproc.approxPolyDP(c2f, approx, eps * peri, true)
+                        if (approx.rows() == 4) {
+                            val pts = approx.toArray()
+                            val checkMop = MatOfPoint(*pts)
+                            val convex = try {
+                                Imgproc.isContourConvex(checkMop)
+                            } finally {
+                                checkMop.release()
+                            }
+                            if (convex) {
+                                val ordered = orderQuadPoints(pts)
+                                if (isReasonableQuad(ordered, frameW, frameH)) {
+                                    return ordered to (area / totalArea)
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    c2f.release()
+                    approx.release()
+                }
+            }
+            return null
+        } finally {
+            hierarchy.release()
+            for (c in contours) c.release()
+        }
+    }
+
+    private fun detectQuadFromGray(gray: Mat): Map<String, Any> {
+        val origW = gray.cols().toDouble()
+        val origH = gray.rows().toDouble()
+        val maxSide = max(origW, origH)
+        val scale = if (maxSide > 520.0) 520.0 / maxSide else 1.0
+        val resized = if (scale < 1.0) {
+            Mat().also {
+                Imgproc.resize(gray, it, Size(origW * scale, origH * scale), 0.0, 0.0, Imgproc.INTER_AREA)
+            }
+        } else {
+            gray
+        }
+
+        val blurred = Mat()
+        val edges = Mat()
+        val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+        val adaptive = Mat()
+        try {
+            val rw = resized.cols().toDouble()
+            val rh = resized.rows().toDouble()
+            Imgproc.GaussianBlur(resized, blurred, Size(5.0, 5.0), 0.0)
+
+            // Pass 1: Canny edge detection + dilation
+            Imgproc.Canny(blurred, edges, 50.0, 150.0)
+            Imgproc.dilate(edges, edges, kernel)
+            var found = findBestQuadFromEdgeMat(edges, rw, rh)
+
+            // Pass 2: Adaptive threshold fallback for low-contrast paper on light tables
+            if (found == null) {
+                Imgproc.adaptiveThreshold(
+                    blurred,
+                    adaptive,
+                    255.0,
+                    Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                    Imgproc.THRESH_BINARY_INV,
+                    15,
+                    4.0
+                )
+                Imgproc.dilate(adaptive, adaptive, kernel)
+                found = findBestQuadFromEdgeMat(adaptive, rw, rh)
+            }
+
+            if (found == null) {
+                return mapOf("found" to false)
+            }
+            val (pts, areaRatio) = found
+            val normCorners = ArrayList<Double>(8)
+            for (p in pts) {
+                normCorners.add((p.x / max(1.0, rw)).coerceIn(0.0, 1.0))
+                normCorners.add((p.y / max(1.0, rh)).coerceIn(0.0, 1.0))
+            }
+            return mapOf(
+                "found" to true,
+                "corners" to normCorners,
+                "areaRatio" to areaRatio
+            )
+        } finally {
+            if (resized !== gray) resized.release()
+            blurred.release()
+            edges.release()
+            kernel.release()
+            adaptive.release()
+        }
+    }
+
+    fun detectQuadFromYPlane(
+        yBytes: ByteArray,
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        sensorOrientation: Int
+    ): Map<String, Any> {
+        if (!ensureInitialized()) return mapOf("found" to false, "error" to "opencv_init_failed")
+        val rawGray = Mat(height, width, CvType.CV_8UC1)
+        var rotated: Mat? = null
+        try {
+            if (rowStride == width && yBytes.size >= width * height) {
+                rawGray.put(0, 0, yBytes, 0, width * height)
+            } else {
+                val tight = ByteArray(width * height)
+                var dstOff = 0
+                for (r in 0 until height) {
+                    val srcOff = r * rowStride
+                    val copyLen = min(width, max(0, yBytes.size - srcOff))
+                    if (copyLen > 0) {
+                        System.arraycopy(yBytes, srcOff, tight, dstOff, copyLen)
+                    }
+                    dstOff += width
+                }
+                rawGray.put(0, 0, tight)
+            }
+            rotated = rotateMatForOrientation(rawGray, sensorOrientation)
+            return detectQuadFromGray(rotated)
+        } finally {
+            if (rotated != null && rotated !== rawGray) rotated.release()
+            rawGray.release()
+        }
+    }
+
+    private fun decodeUprightBitmap(path: String, maxDim: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxDim * 1.6) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val raw = BitmapFactory.decodeFile(path, opts) ?: return null
+
+        var rotationDeg = 0f
+        try {
+            val exif = ExifInterface(path)
+            rotationDeg = when (
+                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            ) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (_: Exception) {}
+
+        var upright = raw
+        if (rotationDeg != 0f) {
+            val matrix = Matrix().apply { postRotate(rotationDeg) }
+            val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (rotated !== raw) raw.recycle()
+            upright = rotated
+        }
+
+        val curMax = max(upright.width, upright.height)
+        if (curMax > maxDim) {
+            val s = maxDim.toFloat() / curMax.toFloat()
+            val tw = max(1, (upright.width * s).roundToInt())
+            val th = max(1, (upright.height * s).roundToInt())
+            val scaled = Bitmap.createScaledBitmap(upright, tw, th, true)
+            if (scaled !== upright) upright.recycle()
+            upright = scaled
+        }
+        return upright
+    }
+
+    fun detectQuadFromFile(path: String): Map<String, Any> {
+        if (!ensureInitialized()) return mapOf("found" to false, "error" to "opencv_init_failed")
+        val bmp = decodeUprightBitmap(path, 960) ?: return mapOf("found" to false)
+        val rgba = Mat()
+        val gray = Mat()
+        try {
+            Utils.bitmapToMat(bmp, rgba)
+            Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+            val res = HashMap<String, Any>(detectQuadFromGray(gray))
+            res["width"] = bmp.width
+            res["height"] = bmp.height
+            return res
+        } finally {
+            rgba.release()
+            gray.release()
+            bmp.recycle()
+        }
+    }
+
+    private fun applyDocumentFilter(warpedRgba: Mat, filter: String): Mat {
+        when (filter) {
+            "original" -> return warpedRgba.clone()
+            "grayscale" -> {
+                val gray = Mat()
+                val out = Mat()
+                try {
+                    Imgproc.cvtColor(warpedRgba, gray, Imgproc.COLOR_RGBA2GRAY)
+                    Core.normalize(gray, gray, 0.0, 255.0, Core.NORM_MINMAX)
+                    Imgproc.cvtColor(gray, out, Imgproc.COLOR_GRAY2RGBA)
+                    return out
+                } finally {
+                    gray.release()
+                }
+            }
+            "bwDocument" -> {
+                val gray = Mat()
+                val bg = Mat()
+                val norm = Mat()
+                val bw = Mat()
+                val out = Mat()
+                try {
+                    Imgproc.cvtColor(warpedRgba, gray, Imgproc.COLOR_RGBA2GRAY)
+                    Imgproc.GaussianBlur(gray, bg, Size(41.0, 41.0), 0.0)
+                    Core.divide(gray, bg, norm, 255.0)
+                    Imgproc.adaptiveThreshold(
+                        norm,
+                        bw,
+                        255.0,
+                        Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                        Imgproc.THRESH_BINARY,
+                        25,
+                        12.0
+                    )
+                    Imgproc.cvtColor(bw, out, Imgproc.COLOR_GRAY2RGBA)
+                    return out
+                } finally {
+                    gray.release()
+                    bg.release()
+                    norm.release()
+                    bw.release()
+                }
+            }
+            else -> {
+                // "magicColor": LAB local contrast (CLAHE) + gentle brightness/shadow cleanup
+                val rgb = Mat()
+                val lab = Mat()
+                val channels = ArrayList<Mat>()
+                val lOut = Mat()
+                val enhancedRgb = Mat()
+                val out = Mat()
+                try {
+                    Imgproc.cvtColor(warpedRgba, rgb, Imgproc.COLOR_RGBA2RGB)
+                    Imgproc.cvtColor(rgb, lab, Imgproc.COLOR_RGB2Lab)
+                    Core.split(lab, channels)
+                    val clahe = Imgproc.createCLAHE(2.1, Size(8.0, 8.0))
+                    clahe.apply(channels[0], lOut)
+                    channels[0].release()
+                    channels[0] = lOut
+                    Core.merge(channels, lab)
+                    Imgproc.cvtColor(lab, enhancedRgb, Imgproc.COLOR_Lab2RGB)
+                    Core.convertScaleAbs(enhancedRgb, enhancedRgb, 1.12, 8.0)
+                    Imgproc.cvtColor(enhancedRgb, out, Imgproc.COLOR_RGB2RGBA)
+                    return out
+                } finally {
+                    rgb.release()
+                    lab.release()
+                    for (c in channels) {
+                        if (c !== lOut) c.release()
+                    }
+                    lOut.release()
+                    enhancedRgb.release()
+                }
+            }
+        }
+    }
+
+    fun processDocumentPage(
+        sourcePath: String,
+        cornersNorm: List<Double>,
+        filter: String,
+        quarterTurns: Int,
+        outputPath: String,
+        maxDim: Int
+    ): Map<String, Any> {
+        if (!ensureInitialized()) return mapOf("ok" to false, "error" to "opencv_init_failed")
+        val bmp = decodeUprightBitmap(sourcePath, maxDim)
+            ?: return mapOf("ok" to false, "error" to "decode_failed")
+        val srcRgba = Mat()
+        var warped: Mat? = null
+        var rotated: Mat? = null
+        var filtered: Mat? = null
+        var transform: Mat? = null
+        var srcPts: MatOfPoint2f? = null
+        var dstPts: MatOfPoint2f? = null
+        var outBmp: Bitmap? = null
+        try {
+            Utils.bitmapToMat(bmp, srcRgba)
+            val w = srcRgba.cols().toDouble()
+            val h = srcRgba.rows().toDouble()
+
+            val orderedPts = if (cornersNorm.size >= 8) {
+                arrayOf(
+                    Point(cornersNorm[0].coerceIn(0.0, 1.0) * w, cornersNorm[1].coerceIn(0.0, 1.0) * h),
+                    Point(cornersNorm[2].coerceIn(0.0, 1.0) * w, cornersNorm[3].coerceIn(0.0, 1.0) * h),
+                    Point(cornersNorm[4].coerceIn(0.0, 1.0) * w, cornersNorm[5].coerceIn(0.0, 1.0) * h),
+                    Point(cornersNorm[6].coerceIn(0.0, 1.0) * w, cornersNorm[7].coerceIn(0.0, 1.0) * h)
+                )
+            } else {
+                arrayOf(Point(0.0, 0.0), Point(w, 0.0), Point(w, h), Point(0.0, h))
+            }
+
+            val topW = hypot(orderedPts[1].x - orderedPts[0].x, orderedPts[1].y - orderedPts[0].y)
+            val botW = hypot(orderedPts[2].x - orderedPts[3].x, orderedPts[2].y - orderedPts[3].y)
+            val leftH = hypot(orderedPts[3].x - orderedPts[0].x, orderedPts[3].y - orderedPts[0].y)
+            val rightH = hypot(orderedPts[2].x - orderedPts[1].x, orderedPts[2].y - orderedPts[1].y)
+
+            val outW = max(120, max(topW, botW).roundToInt()).coerceAtMost(maxDim)
+            val outH = max(120, max(leftH, rightH).roundToInt()).coerceAtMost(maxDim)
+
+            srcPts = MatOfPoint2f(*orderedPts)
+            dstPts = MatOfPoint2f(
+                Point(0.0, 0.0),
+                Point((outW - 1).toDouble(), 0.0),
+                Point((outW - 1).toDouble(), (outH - 1).toDouble()),
+                Point(0.0, (outH - 1).toDouble())
+            )
+            transform = Imgproc.getPerspectiveTransform(srcPts, dstPts)
+            warped = Mat()
+            Imgproc.warpPerspective(srcRgba, warped, transform, Size(outW.toDouble(), outH.toDouble()))
+
+            val turns = ((quarterTurns % 4) + 4) % 4
+            rotated = when (turns) {
+                1 -> rotateMatForOrientation(warped, 90)
+                2 -> rotateMatForOrientation(warped, 180)
+                3 -> rotateMatForOrientation(warped, 270)
+                else -> warped
+            }
+
+            filtered = applyDocumentFilter(rotated, filter)
+            outBmp = Bitmap.createBitmap(filtered.cols(), filtered.rows(), Bitmap.Config.ARGB_8888)
+            Utils.matToBitmap(filtered, outBmp)
+
+            val outFile = File(outputPath)
+            outFile.parentFile?.mkdirs()
+            FileOutputStream(outFile).use { fos ->
+                outBmp.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+            }
+            return mapOf(
+                "ok" to true,
+                "path" to outFile.absolutePath,
+                "width" to outBmp.width,
+                "height" to outBmp.height
+            )
+        } finally {
+            srcRgba.release()
+            transform?.release()
+            srcPts?.release()
+            dstPts?.release()
+            if (rotated != null && rotated !== warped) rotated.release()
+            warped?.release()
+            filtered?.release()
+            outBmp?.recycle()
+            bmp.recycle()
+        }
+    }
+}
+
