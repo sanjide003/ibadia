@@ -1134,111 +1134,131 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           ),
           const SizedBox(height: 8),
 
-          // Slim Ibadia Downloads Bar
-          Material(
-            color: isDark ? const Color(0xFF15201D) : const Color(0xFFECFDF5),
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => setState(() => _view = _HubView.downloads),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(
+          // Single-Line Ibadia Downloads + Trash Row
+          Row(
+            children: [
+              Expanded(
+                flex: kIsWeb ? 1 : 6,
+                child: Material(
+                  color: isDark
+                      ? const Color(0xFF15201D)
+                      : const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFF047857).withValues(alpha: 0.32),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _view = _HubView.downloads),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF047857).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: const Icon(
-                        Icons.download_for_offline_rounded,
-                        color: Color(0xFF047857),
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${t.anyFileDownloads}  •  $_downloadsCount',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: cs.onSurface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFF047857)
+                              .withValues(alpha: 0.32),
                         ),
                       ),
-                    ),
-                    Text(
-                      t.anyFileDownloadsSubtitle,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: cs.onSurfaceVariant,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF047857)
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.download_for_offline_rounded,
+                              color: Color(0xFF047857),
+                              size: 16,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${t.anyFileDownloads} • $_downloadsCount',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.2,
+                                fontWeight: FontWeight.w800,
+                                color: cs.onSurface,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, size: 17),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded, size: 18),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Compact Trash Shortcut Bar (hidden only on Web where local Trash isn't used)
-          if (!kIsWeb) ...[
-            Material(
-              color: isDark ? const Color(0xFF1F1616) : const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _view = _HubView.trash),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
+              if (!kIsWeb) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 4,
+                  child: Material(
+                    color: isDark
+                        ? const Color(0xFF1F1616)
+                        : const Color(0xFFFEF2F2),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFDC2626).withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Color(0xFFDC2626),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '${t.anyFileTrashTitle}  •  ${_trashItems.length}',
-                          style: TextStyle(
-                            fontSize: 12.8,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() => _view = _HubView.trash),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFDC2626)
+                                .withValues(alpha: 0.28),
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDC2626)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: Color(0xFFDC2626),
+                                size: 16,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                '${t.anyFileTrashTitle} • ${_trashItems.length}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right_rounded, size: 17),
+                          ],
+                        ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, size: 18),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
 
           // Compact 3-column Format Grid (7 formats + Whiteboard = 8 tiles)
           GridView.builder(
@@ -1897,6 +1917,15 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                   }
                 } else if (act == 'trash') {
                   await _moveItemToTrash(t, item);
+                } else if (act == 'print') {
+                  if (item.isPdf) {
+                    await showPdfPrintFlow(
+                      context,
+                      strings: t,
+                      item: item,
+                      displayTitle: title,
+                    );
+                  }
                 } else if (act == 'share') {
                   if (item.isPdf) {
                     await showPdfShareOptionsSheet(
@@ -1965,6 +1994,17 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     ],
                   ),
                 ),
+                if (item.isPdf)
+                  PopupMenuItem(
+                    value: 'print',
+                    child: Row(
+                      children: [
+                        const Icon(Icons.print_rounded, size: 18),
+                        const SizedBox(width: 8),
+                        Text(t.pdfPrintLabel),
+                      ],
+                    ),
+                  ),
                 if (!item.isWhiteboard)
                   PopupMenuItem(
                     value: 'share',

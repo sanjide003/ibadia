@@ -622,19 +622,43 @@ class PdfPageStroke {
   final int colorValue;
   final double widthNorm; // fraction of page width
   final List<List<double>> points; // normalized [x, y] in 0..1
+  final String? name;
+  final bool hidden;
 
   const PdfPageStroke({
     required this.tool,
     required this.colorValue,
     required this.widthNorm,
     required this.points,
+    this.name,
+    this.hidden = false,
   });
+
+  PdfPageStroke copyWith({
+    PdfInkTool? tool,
+    int? colorValue,
+    double? widthNorm,
+    List<List<double>>? points,
+    String? name,
+    bool? hidden,
+  }) {
+    return PdfPageStroke(
+      tool: tool ?? this.tool,
+      colorValue: colorValue ?? this.colorValue,
+      widthNorm: widthNorm ?? this.widthNorm,
+      points: points ?? this.points,
+      name: name ?? this.name,
+      hidden: hidden ?? this.hidden,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'tool': tool.name,
         'colorValue': colorValue,
         'widthNorm': widthNorm,
         'points': points,
+        if (name != null && name!.isNotEmpty) 'name': name,
+        if (hidden) 'hidden': true,
       };
 
   Map<String, dynamic> toNativeJson() => {
@@ -660,8 +684,11 @@ class PdfPageStroke {
           ? PdfInkTool.highlighter
           : PdfInkTool.pen,
       colorValue: ((json['colorValue'] as num?) ?? 0xFFEF4444).toInt(),
-      widthNorm: ((json['widthNorm'] as num?) ?? 0.006).toDouble().clamp(0.001, 0.08),
+      widthNorm:
+          ((json['widthNorm'] as num?) ?? 0.006).toDouble().clamp(0.001, 0.08),
       points: pts,
+      name: json['name'] as String?,
+      hidden: (json['hidden'] as bool?) ?? false,
     );
   }
 }
@@ -856,6 +883,9 @@ class PdfMaskItem {
   final List<List<double>> points;
   final double widthNorm;
 
+  // Optional user-assigned layer name
+  final String? name;
+
   const PdfMaskItem({
     required this.id,
     required this.kind,
@@ -868,6 +898,7 @@ class PdfMaskItem {
     this.bottom = 0,
     this.points = const [],
     this.widthNorm = 0.055,
+    this.name,
   });
 
   /// Normalized bounding box `[left, top, right, bottom]` for eye-button placement & hit testing.
@@ -906,6 +937,7 @@ class PdfMaskItem {
     double? bottom,
     List<List<double>>? points,
     double? widthNorm,
+    String? name,
   }) {
     return PdfMaskItem(
       id: id,
@@ -919,6 +951,7 @@ class PdfMaskItem {
       bottom: bottom ?? this.bottom,
       points: points ?? this.points,
       widthNorm: widthNorm ?? this.widthNorm,
+      name: name ?? this.name,
     );
   }
 
@@ -928,11 +961,28 @@ class PdfMaskItem {
         'style': style.name,
         'colorValue': colorValue,
         'revealed': revealed,
+        if (name != null && name!.isNotEmpty) 'name': name,
         if (kind == PdfMaskKind.rect) ...{
           'l': left,
           't': top,
           'r': right,
           'b': bottom,
+        } else ...{
+          'pts': points,
+          'w': widthNorm,
+        },
+      };
+
+  Map<String, dynamic> toNativeJson() => {
+        'kind': kind.name,
+        'style': style.name,
+        'color': colorValue,
+        'revealed': revealed,
+        if (kind == PdfMaskKind.rect) ...{
+          'l': normalizedBounds.left,
+          't': normalizedBounds.top,
+          'r': normalizedBounds.right,
+          'b': normalizedBounds.bottom,
         } else ...{
           'pts': points,
           'w': widthNorm,
@@ -969,6 +1019,90 @@ class PdfMaskItem {
       bottom: ((json['b'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
       points: pts,
       widthNorm: ((json['w'] as num?) ?? 0.055).toDouble().clamp(0.015, 0.16),
+      name: json['name'] as String?,
     );
   }
 }
+
+/// Parsed result of a flexible page-range expression such as `1`, `2-5`, `1, 3, 7`, or `1, 3-5, 8`.
+class PdfPageSelectionResult {
+  final List<int> indices; // sorted, deduplicated 0-based page indices
+  final bool isValid;
+  final bool isOutOfRange;
+
+  const PdfPageSelectionResult({
+    required this.indices,
+    required this.isValid,
+    this.isOutOfRange = false,
+  });
+}
+
+/// Parses 1-based page selection expressions (`1`, `2-5`, `1, 3, 7`, `1, 3-5, 8`) into sorted,
+/// deduplicated 0-based indices. When [raw] is blank, selects all pages when [totalPages] is known.
+PdfPageSelectionResult parsePdfPageSelection(String raw, {int? totalPages}) {
+  final cleaned = raw.trim();
+  if (cleaned.isEmpty) {
+    if (totalPages != null && totalPages > 0) {
+      return PdfPageSelectionResult(
+        indices: List<int>.generate(totalPages, (i) => i),
+        isValid: true,
+      );
+    }
+    return const PdfPageSelectionResult(indices: [], isValid: true);
+  }
+
+  final parts = cleaned.split(',');
+  final chosen = <int>{};
+  final rangeRe = RegExp(r'^(\d+)\s*-\s*(\d+)$');
+  final singleRe = RegExp(r'^(\d+)$');
+
+  for (final p in parts) {
+    final token = p.trim();
+    if (token.isEmpty) continue;
+    final rm = rangeRe.firstMatch(token);
+    if (rm != null) {
+      final start = int.tryParse(rm.group(1)!);
+      final end = int.tryParse(rm.group(2)!);
+      if (start == null || end == null || start < 1 || end < start) {
+        return const PdfPageSelectionResult(indices: [], isValid: false);
+      }
+      if (totalPages != null && totalPages > 0 && end > totalPages) {
+        return const PdfPageSelectionResult(
+          indices: [],
+          isValid: false,
+          isOutOfRange: true,
+        );
+      }
+      for (int page = start; page <= end; page++) {
+        chosen.add(page - 1);
+      }
+      continue;
+    }
+
+    final sm = singleRe.firstMatch(token);
+    if (sm != null) {
+      final page = int.tryParse(sm.group(1)!);
+      if (page == null || page < 1) {
+        return const PdfPageSelectionResult(indices: [], isValid: false);
+      }
+      if (totalPages != null && totalPages > 0 && page > totalPages) {
+        return const PdfPageSelectionResult(
+          indices: [],
+          isValid: false,
+          isOutOfRange: true,
+        );
+      }
+      chosen.add(page - 1);
+      continue;
+    }
+
+    return const PdfPageSelectionResult(indices: [], isValid: false);
+  }
+
+  if (chosen.isEmpty) {
+    return const PdfPageSelectionResult(indices: [], isValid: false);
+  }
+  final sorted = chosen.toList()..sort();
+  return PdfPageSelectionResult(indices: sorted, isValid: true);
+}
+

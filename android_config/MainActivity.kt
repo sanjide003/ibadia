@@ -50,18 +50,26 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
+import android.os.CancellationSignal
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.database.ContentObserver
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -530,6 +538,72 @@ class MainActivity : FlutterActivity() {
                             mainHandler.post { result.success(paths) }
                         } catch (_: Exception) {
                             mainHandler.post { result.success(emptyList<String>()) }
+                        }
+                    }
+                }
+
+                "exportPdfPagesToFile" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val rawIndices = call.argument<List<Any>>("pageIndices")
+                    val pageIndices = rawIndices?.mapNotNull { (it as? Number)?.toInt() }
+                    val strokesJson = call.argument<String>("strokesByPageJson") ?: "{}"
+                    val masksJson = call.argument<String>("masksByPageJson") ?: "{}"
+                    val includeEdits = call.argument<Boolean>("includeEdits") ?: false
+                    val baseName = call.argument<String>("baseName") ?: "document"
+                    mediaExecutor.execute {
+                        try {
+                            val outPath = MediaLibraryHelper.exportPdfPagesToFile(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                pageIndices,
+                                strokesJson,
+                                masksJson,
+                                includeEdits,
+                                baseName
+                            )
+                            mainHandler.post { result.success(outPath) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
+                "printPdfDocument" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val jobName = call.argument<String>("jobName") ?: "Ibadia PDF"
+                    val strokesJson = call.argument<String>("strokesByPageJson") ?: "{}"
+                    val masksJson = call.argument<String>("masksByPageJson") ?: "{}"
+                    val includeEdits = call.argument<Boolean>("includeEdits") ?: false
+                    mediaExecutor.execute {
+                        try {
+                            val preparedPath = if (includeEdits) {
+                                MediaLibraryHelper.exportPdfPagesToFile(
+                                    applicationContext,
+                                    filePath,
+                                    contentUri,
+                                    null,
+                                    strokesJson,
+                                    masksJson,
+                                    true,
+                                    jobName
+                                )
+                            } else {
+                                null
+                            }
+                            mainHandler.post {
+                                val ok = MediaLibraryHelper.launchPdfPrint(
+                                    this@MainActivity,
+                                    preparedPath ?: filePath,
+                                    if (preparedPath != null) null else contentUri,
+                                    jobName
+                                )
+                                result.success(ok)
+                            }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(false) }
                         }
                     }
                 }
@@ -2395,6 +2469,288 @@ internal object MediaLibraryHelper {
             try { pfd.close() } catch (_: Exception) {}
         }
         return outPaths
+    }
+
+    // ----- Custom PDF Page Export (with optional Ink & Hidden Masks) + System PrintManager -----
+
+    private fun drawStrokesAndMasksOnCanvas(
+        canvas: Canvas,
+        pageW: Float,
+        pageH: Float,
+        pageIndex: Int,
+        strokesObj: JSONObject?,
+        masksObj: JSONObject?
+    ) {
+        val pageStrokes = strokesObj?.optJSONArray(pageIndex.toString())
+        if (pageStrokes != null) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            for (s in 0 until pageStrokes.length()) {
+                val st = pageStrokes.optJSONObject(s) ?: continue
+                val pts = st.optJSONArray("pts") ?: continue
+                if (pts.length() == 0) continue
+                val colorVal = st.optLong("color", 0xFFDC2626L).toInt()
+                val widthNorm = st.optDouble("w", 0.004).toFloat()
+                val highlighter = st.optBoolean("hl", false)
+                paint.color = if (highlighter) {
+                    Color.argb(92, Color.red(colorVal), Color.green(colorVal), Color.blue(colorVal))
+                } else {
+                    colorVal
+                }
+                paint.strokeWidth = (widthNorm * pageW).coerceAtLeast(1.0f)
+                if (pts.length() == 1) {
+                    val p0 = pts.optJSONArray(0) ?: continue
+                    val cx = p0.optDouble(0, 0.0).toFloat() * pageW
+                    val cy = p0.optDouble(1, 0.0).toFloat() * pageH
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(cx, cy, paint.strokeWidth / 2f, paint)
+                    paint.style = Paint.Style.STROKE
+                    continue
+                }
+                val path = Path()
+                for (p in 0 until pts.length()) {
+                    val pt = pts.optJSONArray(p) ?: continue
+                    val x = pt.optDouble(0, 0.0).toFloat() * pageW
+                    val y = pt.optDouble(1, 0.0).toFloat() * pageH
+                    if (p == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+
+        val pageMasks = masksObj?.optJSONArray(pageIndex.toString())
+        if (pageMasks != null) {
+            for (m in 0 until pageMasks.length()) {
+                val mk = pageMasks.optJSONObject(m) ?: continue
+                if (mk.optBoolean("revealed", false)) continue
+                val kind = mk.optString("kind", "rect")
+                val style = mk.optString("style", "solid")
+                val colorVal = mk.optLong("color", 0xFF1F2937L).toInt()
+                val isSolid = style != "veil"
+                val alpha = if (isSolid) 255 else 224
+                val fillColor = Color.argb(alpha, Color.red(colorVal), Color.green(colorVal), Color.blue(colorVal))
+                if (kind == "rect") {
+                    val l = mk.optDouble("l", 0.0).toFloat() * pageW
+                    val t = mk.optDouble("t", 0.0).toFloat() * pageH
+                    val r = mk.optDouble("r", 0.0).toFloat() * pageW
+                    val b = mk.optDouble("b", 0.0).toFloat() * pageH
+                    if (r <= l || b <= t) continue
+                    val rect = RectF(l, t, r, b)
+                    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        this.color = fillColor
+                        this.style = Paint.Style.FILL
+                    }
+                    canvas.drawRoundRect(rect, 6f, 6f, fillPaint)
+                    if (!isSolid) {
+                        val lum = (0.299f * Color.red(colorVal) + 0.587f * Color.green(colorVal) + 0.114f * Color.blue(colorVal)) / 255f
+                        val hatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            this.color = if (lum > 0.6f) Color.argb(38, 0, 0, 0) else Color.argb(38, 255, 255, 255)
+                            this.strokeWidth = 2f
+                        }
+                        canvas.save()
+                        val clip = Path().apply { addRoundRect(rect, 6f, 6f, Path.Direction.CW) }
+                        canvas.clipPath(clip)
+                        var x = rect.left - rect.height()
+                        while (x < rect.right + 12f) {
+                            canvas.drawLine(x, rect.top, x + rect.height(), rect.bottom, hatchPaint)
+                            x += 12f
+                        }
+                        canvas.restore()
+                    }
+                } else {
+                    val pts = mk.optJSONArray("pts") ?: continue
+                    if (pts.length() == 0) continue
+                    val wNorm = mk.optDouble("w", 0.055).toFloat()
+                    val strokeW = (wNorm * pageW).coerceIn(10f, 72f)
+                    val bPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        this.color = fillColor
+                        this.strokeWidth = strokeW
+                        this.strokeCap = Paint.Cap.ROUND
+                        this.strokeJoin = Paint.Join.ROUND
+                        this.style = Paint.Style.STROKE
+                    }
+                    val path = Path()
+                    for (p in 0 until pts.length()) {
+                        val pt = pts.optJSONArray(p) ?: continue
+                        val x = pt.optDouble(0, 0.0).toFloat() * pageW
+                        val y = pt.optDouble(1, 0.0).toFloat() * pageH
+                        if (p == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    if (pts.length() == 1) {
+                        val pt = pts.optJSONArray(0) ?: continue
+                        val cx = pt.optDouble(0, 0.0).toFloat() * pageW
+                        val cy = pt.optDouble(1, 0.0).toFloat() * pageH
+                        bPaint.style = Paint.Style.FILL
+                        canvas.drawCircle(cx, cy, strokeW / 2f, bPaint)
+                    } else {
+                        canvas.drawPath(path, bPaint)
+                    }
+                }
+            }
+        }
+    }
+
+    fun exportPdfPagesToFile(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        pageIndices: List<Int>?,
+        strokesByPageJson: String,
+        masksByPageJson: String,
+        includeEdits: Boolean,
+        baseName: String
+    ): String? {
+        val pfd: ParcelFileDescriptor = openPdfPfd(context, filePath, contentUri)
+            ?: return null
+        val safeBase = baseName
+            .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
+            .trim('_')
+            .ifBlank { "document" }
+        val outDir = File(context.cacheDir, "ibadia_share_pdf")
+        if (!outDir.exists()) outDir.mkdirs()
+        try {
+            val cutoff = System.currentTimeMillis() - 2L * 60L * 60L * 1000L
+            outDir.listFiles()?.forEach { f ->
+                if (f.lastModified() < cutoff) f.delete()
+            }
+        } catch (_: Exception) {}
+
+        val strokesObj = if (includeEdits) try { JSONObject(strokesByPageJson) } catch (_: Exception) { null } else null
+        val masksObj = if (includeEdits) try { JSONObject(masksByPageJson) } catch (_: Exception) { null } else null
+
+        var renderer: PdfRenderer? = null
+        val outDoc = PdfDocument()
+        try {
+            renderer = PdfRenderer(pfd)
+            val total = renderer.pageCount
+            val indices = if (pageIndices.isNullOrEmpty()) {
+                (0 until total).toList()
+            } else {
+                pageIndices.filter { it in 0 until total }.distinct()
+            }
+            if (indices.isEmpty()) return null
+
+            var outNum = 1
+            for (idx in indices) {
+                var srcPage: PdfRenderer.Page? = null
+                try {
+                    srcPage = renderer.openPage(idx)
+                    val pw = srcPage.width.coerceAtLeast(1)
+                    val ph = srcPage.height.coerceAtLeast(1)
+                    val renderScale = (2000f / pw.toFloat()).coerceIn(1.5f, 3.0f)
+                    val bmpW = (pw * renderScale).toInt().coerceIn(400, 2800)
+                    val bmpH = (ph * renderScale).toInt().coerceIn(400, 4000)
+                    val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                    val bmpCanvas = Canvas(bitmap)
+                    bmpCanvas.drawColor(Color.WHITE)
+                    srcPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    srcPage.close()
+                    srcPage = null
+
+                    val pageInfo = PdfDocument.PageInfo.Builder(pw, ph, outNum++).create()
+                    val outPage = outDoc.startPage(pageInfo)
+                    val c = outPage.canvas
+                    c.drawBitmap(bitmap, null, RectF(0f, 0f, pw.toFloat(), ph.toFloat()), null)
+                    bitmap.recycle()
+                    if (includeEdits) {
+                        drawStrokesAndMasksOnCanvas(c, pw.toFloat(), ph.toFloat(), idx, strokesObj, masksObj)
+                    }
+                    outDoc.finishPage(outPage)
+                } finally {
+                    try { srcPage?.close() } catch (_: Exception) {}
+                }
+            }
+            val stamp = System.currentTimeMillis() % 100000
+            val outFile = File(outDir, "${safeBase}_$stamp.pdf")
+            FileOutputStream(outFile).use { fos -> outDoc.writeTo(fos) }
+            return if (outFile.exists() && outFile.length() > 0) outFile.absolutePath else null
+        } catch (_: Exception) {
+            return null
+        } finally {
+            try { outDoc.close() } catch (_: Exception) {}
+            try { renderer?.close() } catch (_: Exception) {}
+            try { pfd.close() } catch (_: Exception) {}
+        }
+    }
+
+    fun launchPdfPrint(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        jobName: String
+    ): Boolean {
+        return try {
+            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                ?: return false
+            val safeJob = jobName.ifBlank { "Ibadia PDF" }
+            val adapter = object : PrintDocumentAdapter() {
+                override fun onLayout(
+                    oldAttributes: PrintAttributes?,
+                    newAttributes: PrintAttributes?,
+                    cancellationSignal: CancellationSignal?,
+                    callback: LayoutResultCallback?,
+                    extras: Bundle?
+                ) {
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback?.onLayoutCancelled()
+                        return
+                    }
+                    val info = PrintDocumentInfo.Builder("$safeJob.pdf")
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                        .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                        .build()
+                    callback?.onLayoutFinished(info, true)
+                }
+
+                override fun onWrite(
+                    pages: Array<out PageRange>?,
+                    destination: ParcelFileDescriptor?,
+                    cancellationSignal: CancellationSignal?,
+                    callback: WriteResultCallback?
+                ) {
+                    if (destination == null) {
+                        callback?.onWriteFailed("No destination descriptor")
+                        return
+                    }
+                    try {
+                        val inputStream = when {
+                            !filePath.isNullOrBlank() && File(filePath).exists() ->
+                                FileInputStream(File(filePath))
+                            !contentUri.isNullOrBlank() ->
+                                context.contentResolver.openInputStream(Uri.parse(contentUri))
+                            else -> null
+                        }
+                        if (inputStream == null) {
+                            callback?.onWriteFailed("Source PDF unavailable")
+                            return
+                        }
+                        inputStream.use { inp ->
+                            FileOutputStream(destination.fileDescriptor).use { out ->
+                                val buf = ByteArray(8192)
+                                var read: Int
+                                while (inp.read(buf).also { read = it } != -1) {
+                                    if (cancellationSignal?.isCanceled == true) {
+                                        callback?.onWriteCancelled()
+                                        return
+                                    }
+                                    out.write(buf, 0, read)
+                                }
+                            }
+                        }
+                        callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    } catch (e: Exception) {
+                        callback?.onWriteFailed(e.message ?: "Print failed")
+                    }
+                }
+            }
+            printManager.print(safeJob, adapter, PrintAttributes.Builder().build())
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     // ----- Accurate Offline PDF Text Search (Object Table + ObjStm + ToUnicode CMap + Hex/Literal + Kerning) -----

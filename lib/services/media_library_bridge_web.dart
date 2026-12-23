@@ -339,6 +339,60 @@ Future<List<String>> renderPdfPagesToPngFilesImpl({
 }) async =>
     const [];
 
+Future<String?> exportPdfPagesToFileImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+  String strokesByPageJson = '{}',
+  String masksByPageJson = '{}',
+  bool includeEdits = false,
+  String baseName = 'document',
+}) async =>
+    null;
+
+Future<bool> printPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  Uint8List? webBytes,
+  String jobName = 'Ibadia PDF',
+  String strokesByPageJson = '{}',
+  String masksByPageJson = '{}',
+  bool includeEdits = false,
+}) async {
+  if (webBytes == null || webBytes.isEmpty) return false;
+  try {
+    final blob = web.Blob(
+      <JSAny>[webBytes.toJS].toJS,
+      web.BlobPropertyBag(type: 'application/pdf'),
+    );
+    final url = web.URL.createObjectURL(blob);
+    final iframe = web.document.createElement('iframe') as web.HTMLIFrameElement
+      ..src = url
+      ..style.position = 'fixed'
+      ..style.right = '0'
+      ..style.bottom = '0'
+      ..style.width = '0'
+      ..style.height = '0'
+      ..style.border = '0';
+    web.document.body?.appendChild(iframe);
+    iframe.onload = (web.Event _) {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (_) {}
+      Future<void>.delayed(const Duration(seconds: 60), () {
+        try {
+          iframe.remove();
+          web.URL.revokeObjectURL(url);
+        } catch (_) {}
+      });
+    }.toJS;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<MediaRenameResult> renameDeviceFileImpl({
   String? filePath,
   String? contentUri,

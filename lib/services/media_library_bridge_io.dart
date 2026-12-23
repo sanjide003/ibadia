@@ -432,6 +432,63 @@ Future<List<String>> renderPdfPagesToPngFilesImpl({
   return const [];
 }
 
+Future<String?> exportPdfPagesToFileImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+  String strokesByPageJson = '{}',
+  String masksByPageJson = '{}',
+  bool includeEdits = false,
+  String baseName = 'document',
+}) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    final path = await _channel.invokeMethod<String>(
+      'exportPdfPagesToFile',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'pageIndices': pageIndices,
+        'strokesByPageJson': strokesByPageJson,
+        'masksByPageJson': masksByPageJson,
+        'includeEdits': includeEdits,
+        'baseName': baseName,
+      },
+    );
+    return (path != null && path.isNotEmpty) ? path : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> printPdfDocumentImpl({
+  String? filePath,
+  String? contentUri,
+  Uint8List? webBytes,
+  String jobName = 'Ibadia PDF',
+  String strokesByPageJson = '{}',
+  String masksByPageJson = '{}',
+  bool includeEdits = false,
+}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>(
+      'printPdfDocument',
+      {
+        'filePath': filePath,
+        'contentUri': contentUri,
+        'jobName': jobName,
+        'strokesByPageJson': strokesByPageJson,
+        'masksByPageJson': masksByPageJson,
+        'includeEdits': includeEdits,
+      },
+    );
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<MediaRenameResult> renameDeviceFileImpl({
   String? filePath,
   String? contentUri,

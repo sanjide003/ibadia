@@ -2388,4 +2388,139 @@ class AppStrings {
   String get pdfMaskHideOne => _p('Hide area again', 'വീണ്ടും മറയ്ക്കുക', 'إعادة الإخفاء');
   String get pdfMaskErase => _p('Erase Mask', 'മാസ്ക് മായ്ക്കുക', 'مسح جزء');
   String get pdfMaskDone => _p('Done', 'കഴിഞ്ഞു', 'تم');
+
+  // PDF Print, Custom Page Range Share, Layers Panel & Clear Confirmations
+  String get pdfPrintLabel => _p('Print', 'പ്രിന്റ്', 'طباعة');
+  String get pdfPrintDialogTitle => _p('Print PDF', 'PDF പ്രിന്റ് ചെയ്യുക', 'طباعة PDF');
+  String get pdfPrintOriginal => _p('Original PDF', 'ഒറിജിനൽ PDF', 'PDF الأصلي');
+  String get pdfPrintOriginalSub => _p(
+        'Print without drawings or masks',
+        'വരകളും മാസ്കുകളും ഇല്ലാതെ പ്രിന്റ് ചെയ്യുക',
+        'الطباعة بدون رسومات أو إخفاء',
+      );
+  String get pdfPrintWithEdits => _p(
+        'With Edits & Masks',
+        'വരകളും മാസ്കുകളും ഉൾപ്പെടെ',
+        'مع الرسومات والإخفاء',
+      );
+  String get pdfPrintWithEditsSub => _p(
+        'Includes visible ink and hidden masks',
+        'കാണുന്ന വരകളും മറച്ച മാസ്കുകളും ഉൾപ്പെടുത്തും',
+        'يشمل الرسومات الظاهرة ومناطق الإخفاء',
+      );
+  String get pdfPrintPreparing => _p(
+        'Preparing print document…',
+        'പ്രിന്റ് ഡോക്യുമെന്റ് തയ്യാറാക്കുന്നു…',
+        'جارٍ تجهيز مستند الطباعة…',
+      );
+  String get pdfPrintFailed => _p(
+        'Could not start printing.',
+        'പ്രിന്റ് ആരംഭിക്കാനായില്ല.',
+        'تعذر بدء الطباعة.',
+      );
+
+  String get pdfSharePagesLabel => _p(
+        'Pages to share (optional)',
+        'ഷെയർ ചെയ്യേണ്ട പേജുകൾ',
+        'الصفحات المراد مشاركتها',
+      );
+  String get pdfSharePagesHint => _p(
+        'e.g. 1, 3-5, 8',
+        'ഉദാ: 1, 3-5, 8',
+        'مثال: 1, 3-5, 8',
+      );
+  String get pdfShareAllChip => _p('All', 'എല്ലാം', 'الكل');
+  String get pdfShareCurrentChip => _p('Current', 'ഈ പേജ്', 'الحالية');
+  String get pdfShareInvalidRange => _p(
+        'Enter valid page numbers (e.g. 1, 3-5, 8).',
+        'ശരിയായ പേജ് നമ്പറുകൾ നൽകുക (ഉദാ: 1, 3-5, 8).',
+        'أدخل أرقام صفحات صحيحة (مثال: 1, 3-5, 8).',
+      );
+  String pdfSharePagesOutOfRange(int max) => _p(
+        'Page numbers must be between 1 and $max.',
+        'പേജ് നമ്പർ 1 മുതൽ $max വരെയായിരിക്കണം.',
+        'يجب أن تكون الصفحات بين 1 و $max.',
+      );
+  String pdfShareSelectedCount(int count) => _p(
+        count == 1 ? '1 page selected' : '$count pages selected',
+        '$count പേജ് തിരഞ്ഞെടുത്തു',
+        'تم تحديد $count صفحة',
+      );
+  String get pdfShareExportingPdf => _p(
+        'Preparing selected PDF pages…',
+        'തിരഞ്ഞെടുത്ത PDF പേജുകൾ തയ്യാറാക്കുന്നു…',
+        'جارٍ تجهيز صفحات PDF المحددة…',
+      );
+  String get pdfSharePdfFailed => _p(
+        'Could not export selected PDF pages.',
+        'തിരഞ്ഞെടുത്ത PDF പേജുകൾ ഉണ്ടാക്കാനായില്ല.',
+        'تعذر تصدير صفحات PDF المحددة.',
+      );
+
+  // Unified Layers Panel
+  String get pdfLayersLabel => _p('Layers', 'ലെയറുകൾ', 'الطبقات');
+  String get pdfLayersEmpty => _p(
+        'No masks or drawings on this page yet.',
+        'ഈ പേജിൽ മാസ്കുകളോ വരകളോ ഇല്ല.',
+        'لا توجد طبقات إخفاء أو رسومات في هذه الصفحة.',
+      );
+  String get pdfLayersMasksSection => _p('Masks', 'മാസ്കുകൾ', 'الإخفاء');
+  String get pdfLayersDrawingsSection => _p('Drawings', 'വരകൾ', 'الرسومات');
+  String get pdfLayerRenameTitle => _p('Rename Layer', 'ലെയറിന് പേര് നൽകുക', 'إعادة تسمية الطبقة');
+  String get pdfLayerShow => _p('Show layer', 'ലെയർ കാണിക്കുക', 'إظهار الطبقة');
+  String get pdfLayerHide => _p('Hide layer', 'ലെയർ മറയ്ക്കുക', 'إخفاء الطبقة');
+  String get pdfLayerDelete => _p('Delete layer', 'ലെയർ നീക്കുക', 'حذف الطبقة');
+  String get pdfLayerDefaultMask => _p('Mask', 'മാസ്ക്', 'إخفاء');
+  String get pdfLayerDefaultPen => _p('Pen', 'പെൻ', 'قلم');
+  String get pdfLayerDefaultHighlighter => _p('Highlight', 'ഹൈലൈറ്റ്', 'تمييز');
+
+  // Clear Confirmation Dialogs
+  String get pdfClearConfirmCancel => _p('Cancel', 'വേണ്ട', 'إلغاء');
+  String get pdfClearConfirmAction => _p('Clear', 'ക്ലിയർ ചെയ്യുക', 'مسح');
+  String pdfClearInkConfirmTitle(int count) => _p(
+        'Clear all drawings ($count)?',
+        'എല്ലാ വരകളും ($count) മായ്ക്കണോ?',
+        'مسح جميع الرسومات ($count)؟',
+      );
+  String get pdfClearInkConfirmBody => _p(
+        'This removes all pen and highlighter strokes on the current page.',
+        'ഈ പേജിലെ എല്ലാ പെൻ, ഹൈലൈറ്റർ വരകളും നീക്കം ചെയ്യപ്പെടും.',
+        'سيؤدي هذا إلى إزالة جميع رسومات الصفحة الحالية.',
+      );
+  String pdfClearMasksConfirmTitle(int count) => _p(
+        'Clear all masks ($count)?',
+        'എല്ലാ മാസ്കുകളും ($count) നീക്കണോ?',
+        'مسح جميع مناطق الإخفاء ($count)؟',
+      );
+  String get pdfClearMasksConfirmBody => _p(
+        'This removes all mask boxes and brush covers on the current page.',
+        'ഈ പേജിലെ എല്ലാ മാസ്ക് ബോക്സുകളും ബ്രഷ് കവറുകളും നീക്കം ചെയ്യപ്പെടും.',
+        'سيؤدي هذا إلى إزالة جميع مناطق الإخفاء في الصفحة الحالية.',
+      );
+
+  // Compact icon captions (Header, Draw, Mask)
+  String get pdfLblBack => _p('Back', 'തിരികെ', 'رجوع');
+  String get pdfLblPages => _p('Pages', 'പേജ്', 'صفحات');
+  String get pdfLblMark => _p('Mark', 'സേവ്', 'علامة');
+  String get pdfLblFind => _p('Find', 'തിരയുക', 'بحث');
+  String get pdfLblRotate => _p('Rotate', 'തിരിക്കുക', 'تدوير');
+  String get pdfLblDraw => _p('Draw', 'വര', 'رسم');
+  String get pdfLblMore => _p('More', 'കൂടുതൽ', 'المزيد');
+  String get pdfLblPen => _p('Pen', 'പെൻ', 'قلم');
+  String get pdfLblHighlight => _p('Mark', 'ഹൈലൈറ്റ്', 'تمييز');
+  String get pdfLblErase => _p('Erase', 'മായ്ക്കുക', 'ممحاة');
+  String get pdfLblUndo => _p('Undo', 'പിന്നോട്ട്', 'تراجع');
+  String get pdfLblRedo => _p('Redo', 'മുന്നോട്ട്', 'إعادة');
+  String get pdfLblClear => _p('Clear', 'ക്ലിയർ', 'مسح');
+  String get pdfLblSave => _p('Save', 'സേവ്', 'حفظ');
+  String get pdfLblBox => _p('Box', 'ബോക്സ്', 'مربع');
+  String get pdfLblBrush => _p('Brush', 'ബ്രഷ്', 'فرشاة');
+  String get pdfLblShow => _p('Show', 'കാണുക', 'إظهار');
+  String get pdfLblHide => _p('Hide', 'മറയ്ക്കുക', 'إخفاء');
+  String get pdfMaskResizeHint => _p(
+        'Drag edges or corners to resize • Tap outside to finish',
+        'സൈസ് മാറ്റാൻ വശങ്ങൾ/കോണുകൾ വലിക്കുക',
+        'اسحب الحواف أو الزوايا لتغيير الحجم',
+      );
 }
+

@@ -211,6 +211,48 @@ class MediaLibraryBridge {
         baseName: baseName,
       );
 
+  /// Exports selected PDF pages (or all when [pageIndices] is null/empty) into a temporary PDF file,
+  /// optionally baking in visible ink strokes and currently hidden masks.
+  Future<String?> exportPdfPagesToFile({
+    String? filePath,
+    String? contentUri,
+    List<int>? pageIndices,
+    String strokesByPageJson = '{}',
+    String masksByPageJson = '{}',
+    bool includeEdits = false,
+    String baseName = 'document',
+  }) =>
+      impl.exportPdfPagesToFileImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        pageIndices: pageIndices,
+        strokesByPageJson: strokesByPageJson,
+        masksByPageJson: masksByPageJson,
+        includeEdits: includeEdits,
+        baseName: baseName,
+      );
+
+  /// Launches the platform print dialog (Android PrintManager or Web browser print)
+  /// for either the original PDF or a version containing visible ink & hidden masks.
+  Future<bool> printPdfDocument({
+    String? filePath,
+    String? contentUri,
+    Uint8List? webBytes,
+    String jobName = 'Ibadia PDF',
+    String strokesByPageJson = '{}',
+    String masksByPageJson = '{}',
+    bool includeEdits = false,
+  }) =>
+      impl.printPdfDocumentImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        webBytes: webBytes,
+        jobName: jobName,
+        strokesByPageJson: strokesByPageJson,
+        masksByPageJson: masksByPageJson,
+        includeEdits: includeEdits,
+      );
+
   Future<MediaRenameResult> renameDeviceFile({
     String? filePath,
     String? contentUri,
