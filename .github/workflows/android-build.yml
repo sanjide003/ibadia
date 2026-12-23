@@ -177,6 +177,26 @@ jobs:
           cp android_config/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           cp android_config/MainActivity.kt android/app/src/main/kotlin/com/ibadia/ibadia/MainActivity.kt
 
+      - name: Add On-Device ML Kit OCR Dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          if not p.exists():
+              raise RuntimeError("android/app/build.gradle.kts not found")
+          text = p.read_text()
+          dep_line = '    implementation("com.google.mlkit:text-recognition:16.0.1")\n'
+          if "com.google.mlkit:text-recognition" not in text:
+              if "dependencies {" in text:
+                  text = text.replace("dependencies {\n", "dependencies {\n" + dep_line, 1)
+              else:
+                  text = text + "\ndependencies {\n" + dep_line + "}\n"
+              p.write_text(text)
+              print("Injected ML Kit Text Recognition dependency into android/app/build.gradle.kts")
+          else:
+              print("ML Kit Text Recognition dependency already present")
+          PY
+
       - name: Configure release keystore signing if secret is present
         if: env.USE_RELEASE_KEYSTORE == 'true'
         env:

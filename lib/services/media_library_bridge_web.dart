@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:web/web.dart' as web;
 
@@ -288,21 +289,54 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
       final tcPromise =
           page.callMethod<JSPromise<JSObject>>('getTextContent'.toJS);
       final tc = await tcPromise.toDart;
+      final vp = page.callMethod<JSObject>(
+        'getViewport'.toJS,
+        <String, Object>{'scale': 1.0}.jsify(),
+      );
+      final vpW = vp.getProperty<JSNumber>('width'.toJS).toDartDouble;
+      final vpH = vp.getProperty<JSNumber>('height'.toJS).toDartDouble;
       final items = tc.getProperty<JSArray<JSObject>>('items'.toJS).toDart;
       final buf = StringBuffer();
+      final hitRects = <Rect>[];
+      int count = 0;
+      int first = -1;
       for (final item in items) {
-        final s = item.getProperty<JSString?>('str'.toJS);
-        if (s != null) {
-          buf.write(s.toDart);
-          buf.write(' ');
+        final sObj = item.getProperty<JSString?>('str'.toJS);
+        final str = sObj?.toDart ?? '';
+        if (str.isEmpty) continue;
+        final curStart = buf.length;
+        buf.write(str);
+        buf.write(' ');
+        final strLower = str.toLowerCase();
+        if (strLower.contains(needle) && vpW > 0 && vpH > 0) {
+          final tr = item.getProperty<JSArray<JSNumber>?>('transform'.toJS);
+          final wNum = item.getProperty<JSNumber?>('width'.toJS);
+          final hNum = item.getProperty<JSNumber?>('height'.toJS);
+          if (tr != null) {
+            final tList = tr.toDart;
+            if (tList.length >= 6) {
+              final tx = tList[4].toDartDouble;
+              final ty = tList[5].toDartDouble;
+              final w = (wNum?.toDartDouble ?? 0).abs();
+              final hRaw = (hNum?.toDartDouble ?? 0).abs();
+              final h = hRaw > 1 ? hRaw : tList[0].toDartDouble.abs().clamp(6.0, 48.0);
+              final l = (tx / vpW).clamp(0.0, 1.0);
+              final b = ((vpH - ty) / vpH).clamp(0.0, 1.0);
+              final t = ((vpH - ty - h) / vpH).clamp(0.0, 1.0);
+              final r = ((tx + (w > 2 ? w : 40)) / vpW).clamp(0.0, 1.0);
+              if (r > l && b > t) {
+                hitRects.add(Rect.fromLTRB(l, t, r, b));
+              }
+            }
+          }
+          if (first < 0) first = curStart + strLower.indexOf(needle);
         }
       }
       final pageText = buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
       if (pageText.isNotEmpty) hasText = true;
       final lower = pageText.toLowerCase();
-      int count = 0;
-      int first = -1;
       int from = 0;
+      first = -1;
       while (true) {
         final idx = lower.indexOf(needle, from);
         if (idx < 0) break;
@@ -315,11 +349,18 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
         final sEnd = (first + needle.length + 45) < pageText.length
             ? (first + needle.length + 45)
             : pageText.length;
+        final focusY = hitRects.isNotEmpty
+            ? ((hitRects.first.top + hitRects.first.bottom) / 2.0)
+            : (first / (pageText.isEmpty ? 1 : pageText.length))
+                .clamp(0.05, 0.90);
         hits.add(
           PdfSearchHit(
             pageIndex: i,
             snippet: pageText.substring(sStart, sEnd),
             matchCount: count,
+            focusY: focusY,
+            source: 'web',
+            rects: hitRects,
           ),
         );
       }
@@ -329,6 +370,62 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
     return {'hasText': false, 'hits': const <PdfSearchHit>[]};
   }
 }
+
+bool isOcrSupportedImpl() => false;
+
+Future<Map<String, dynamic>> extractPdfPageTextImpl({
+  String? docId,
+  String? filePath,
+  String? contentUri,
+  required int pageIndex,
+}) async {
+  if (docId == null || pageIndex < 0) {
+    return {'hasText': false, 'text': ''};
+  }
+  final doc = _openWebPdfs[docId];
+  if (doc == null) return {'hasText': false, 'text': ''};
+  try {
+    final pageCount = doc.getProperty<JSNumber>('numPages'.toJS).toDartInt;
+    if (pageIndex >= pageCount) return {'hasText': false, 'text': ''};
+    final page = await doc
+        .callMethod<JSPromise<JSObject>>('getPage'.toJS, (pageIndex + 1).toJS)
+        .toDart;
+    final tc = await page
+        .callMethod<JSPromise<JSObject>>('getTextContent'.toJS)
+        .toDart;
+    final items = tc.getProperty<JSArray<JSObject>>('items'.toJS).toDart;
+    final buf = StringBuffer();
+    double? lastY;
+    for (final item in items) {
+      final s = item.getProperty<JSString?>('str'.toJS)?.toDart ?? '';
+      if (s.isEmpty) continue;
+      final tr = item.getProperty<JSArray<JSNumber>?>('transform'.toJS);
+      double? y;
+      if (tr != null) {
+        final tList = tr.toDart;
+        if (tList.length >= 6) y = tList[5].toDartDouble;
+      }
+      if (lastY != null && y != null && (y - lastY).abs() > 4.0) {
+        buf.write('\n');
+      } else if (buf.isNotEmpty) {
+        buf.write(' ');
+      }
+      buf.write(s);
+      if (y != null) lastY = y;
+    }
+    final text = buf.toString().trim();
+    return {'hasText': text.isNotEmpty, 'text': text};
+  } catch (_) {
+    return {'hasText': false, 'text': ''};
+  }
+}
+
+Future<List<PdfOcrPageResult>> ocrPdfPagesImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+}) async =>
+    const [];
 
 Future<List<String>> renderPdfPagesToPngFilesImpl({
   String? filePath,

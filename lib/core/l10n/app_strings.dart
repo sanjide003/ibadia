@@ -2522,5 +2522,59 @@ class AppStrings {
         'സൈസ് മാറ്റാൻ വശങ്ങൾ/കോണുകൾ വലിക്കുക',
         'اسحب الحواف أو الزوايا لتغيير الحجم',
       );
+
+  // Layer Delete Confirmation
+  String get pdfLayerDeleteAction => _p('Delete', 'നീക്കം ചെയ്യുക', 'حذف');
+  String pdfLayerDeleteConfirmTitle(String name) => _p(
+        'Delete "$name"?',
+        '"$name" നീക്കം ചെയ്യണോ?',
+        'حذف "$name"؟',
+      );
+  String get pdfLayerDeleteConfirmBody => _p(
+        'This layer will be removed from the current page.',
+        'ഈ ലെയർ ഈ പേജിൽ നിന്ന് നീക്കം ചെയ്യപ്പെടും.',
+        'ستتم إزالة هذه الطبقة من الصفحة الحالية.',
+      );
+
+  // On-Device Deep OCR Scan & Copy Page Text
+  String get pdfOcrScanBtn => _p('Deep OCR', 'OCR സ്കാൻ', 'مسح OCR');
+  String get pdfOcrScanSuggestBtn =>
+      _p('Run Deep OCR Scan', 'Deep OCR സ്കാൻ ചെയ്യുക', 'تشغيل مسح OCR العميق');
+  String get pdfOcrCancelBtn => _p('Stop', 'നിർത്തുക', 'إيقاف');
+  String pdfOcrProgress(int done, int total) => _p(
+        'Scanning $done/$total…',
+        'സ്കാൻ ചെയ്യുന്നു $done/$total…',
+        'جارٍ المسح $done/$total…',
+      );
+  String get pdfOcrNoHits => _p(
+        'No matches found even after OCR scan.',
+        'OCR സ്കാനിന് ശേഷവും ഫലങ്ങൾ കണ്ടെത്താനായില്ല.',
+        'لم يتم العثور على نتائج حتى بعد مسح OCR.',
+      );
+  String get pdfOcrReadyTip => _p(
+        'Offline OCR scan complete (Latin script)',
+        'ഓഫ്‌ലൈൻ OCR സ്കാൻ പൂർത്തിയായി (Latin script)',
+        'اكتمل مسح OCR بدون إنترنت (الأحرف اللاتينية)',
+      );
+  String get pdfOcrWebUnavailable => _p(
+        'On-device OCR is available in the Android app. Web uses embedded PDF text.',
+        'ഓൺ-ഡിവൈസ് OCR Android ആപ്പിൽ ലഭ്യമാണ്. വെബിൽ PDF ടെക്സ്റ്റ് ഉപയോഗിക്കുന്നു.',
+        'يتوفر OCR على الجهاز في تطبيق أندرويد. يستخدم الويب نص PDF المدمج.',
+      );
+  String get pdfLblCopy => _p('Copy', 'കോപ്പി', 'نسخ');
+  String get pdfCopySheetTitle =>
+      _p('Copy Page Text', 'പേജ് ടെക്സ്റ്റ് കോപ്പി ചെയ്യുക', 'نسخ نص الصفحة');
+  String get pdfCopyAllBtn => _p('Copy All', 'എല്ലാം കോപ്പി', 'نسخ الكل');
+  String get pdfCopiedNotice =>
+      _p('Text copied to clipboard.', 'ടെക്സ്റ്റ് കോപ്പി ചെയ്തു.', 'تم نسخ النص.');
+  String get pdfCopyEmptyText => _p(
+        'No embedded text on this page. Try OCR scan if it is a scanned page.',
+        'ഈ പേജിൽ ടെക്സ്റ്റ് ഇല്ല. സ്കാൻ ചെയ്ത പേജാണെങ്കിൽ OCR സ്കാൻ ശ്രമിക്കുക.',
+        'لا يوجد نص مدمج في هذه الصفحة. جرّب مسح OCR إذا كانت ممسوحة ضوئيًا.',
+      );
+  String get pdfCopyRunOcrBtn =>
+      _p('Scan Page with OCR', 'OCR ഉപയോഗിച്ച് സ്കാൻ ചെയ്യുക', 'مسح الصفحة بـ OCR');
+  String get pdfCopyScanningOcr =>
+      _p('Scanning page with OCR…', 'OCR സ്കാൻ ചെയ്യുന്നു…', 'جارٍ المسح بـ OCR…');
 }
 

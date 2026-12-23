@@ -194,6 +194,32 @@ class MediaLibraryBridge {
         query: query,
       );
 
+  bool get isOcrSupported => impl.isOcrSupportedImpl();
+
+  Future<Map<String, dynamic>> extractPdfPageText({
+    String? docId,
+    String? filePath,
+    String? contentUri,
+    required int pageIndex,
+  }) =>
+      impl.extractPdfPageTextImpl(
+        docId: docId,
+        filePath: filePath,
+        contentUri: contentUri,
+        pageIndex: pageIndex,
+      );
+
+  Future<List<PdfOcrPageResult>> ocrPdfPages({
+    String? filePath,
+    String? contentUri,
+    List<int>? pageIndices,
+  }) =>
+      impl.ocrPdfPagesImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        pageIndices: pageIndices,
+      );
+
   /// Renders the specified PDF pages (or all pages when [pageIndices] is null/empty)
   /// into high-quality lossless PNG files in the app cache directory for sharing.
   Future<List<String>> renderPdfPagesToPngFiles({

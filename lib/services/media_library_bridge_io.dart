@@ -406,6 +406,52 @@ Future<Map<String, dynamic>> searchPdfTextImpl({
   return {'hasText': false, 'hits': const <PdfSearchHit>[]};
 }
 
+bool isOcrSupportedImpl() => Platform.isAndroid;
+
+Future<Map<String, dynamic>> extractPdfPageTextImpl({
+  String? docId,
+  String? filePath,
+  String? contentUri,
+  required int pageIndex,
+}) async {
+  if (!Platform.isAndroid || pageIndex < 0) {
+    return {'hasText': false, 'text': ''};
+  }
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('extractPdfPageText', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'pageIndex': pageIndex,
+    });
+    if (raw is Map) {
+      return {
+        'hasText': (raw['hasText'] as bool?) ?? false,
+        'text': (raw['text'] as String?) ?? '',
+      };
+    }
+  } catch (_) {}
+  return {'hasText': false, 'text': ''};
+}
+
+Future<List<PdfOcrPageResult>> ocrPdfPagesImpl({
+  String? filePath,
+  String? contentUri,
+  List<int>? pageIndices,
+}) async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('ocrPdfPages', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'pageIndices': pageIndices,
+    });
+    if (raw is List) {
+      return raw.whereType<Map>().map(PdfOcrPageResult.fromMap).toList();
+    }
+  } catch (_) {}
+  return const [];
+}
+
 Future<List<String>> renderPdfPagesToPngFilesImpl({
   String? filePath,
   String? contentUri,

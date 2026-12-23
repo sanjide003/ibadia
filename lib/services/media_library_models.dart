@@ -720,18 +720,113 @@ class PdfSearchHit {
   final int pageIndex;
   final String snippet;
   final int matchCount;
+  final double? focusY;
+  final String source;
+  final List<Rect> rects;
 
   const PdfSearchHit({
     required this.pageIndex,
     required this.snippet,
     this.matchCount = 1,
+    this.focusY,
+    this.source = 'offline',
+    this.rects = const [],
   });
 
   factory PdfSearchHit.fromMap(Map<dynamic, dynamic> map) {
+    final rawRects = map['rects'];
+    final rects = <Rect>[];
+    if (rawRects is List) {
+      for (final r in rawRects) {
+        if (r is Map) {
+          final l = ((r['l'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+          final t = ((r['t'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+          final ri = ((r['r'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+          final b = ((r['b'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+          if (ri > l && b > t) {
+            rects.add(Rect.fromLTRB(l, t, ri, b));
+          }
+        }
+      }
+    }
+    final rawFocusY = map['focusY'];
     return PdfSearchHit(
       pageIndex: ((map['pageIndex'] as num?) ?? 0).toInt(),
       snippet: (map['snippet'] as String?) ?? '',
       matchCount: ((map['matchCount'] as num?) ?? 1).toInt(),
+      focusY: rawFocusY is num ? rawFocusY.toDouble().clamp(0.0, 1.0) : null,
+      source: (map['source'] as String?) ?? 'offline',
+      rects: rects,
+    );
+  }
+}
+
+class PdfOcrWord {
+  final String text;
+  final Rect rect;
+
+  const PdfOcrWord({required this.text, required this.rect});
+
+  factory PdfOcrWord.fromMap(Map<dynamic, dynamic> map) {
+    final l = ((map['l'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final t = ((map['t'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final r = ((map['r'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final b = ((map['b'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    return PdfOcrWord(
+      text: (map['text'] as String?) ?? '',
+      rect: Rect.fromLTRB(l, t, r < l ? l : r, b < t ? t : b),
+    );
+  }
+}
+
+class PdfOcrLine {
+  final String text;
+  final Rect rect;
+  final List<PdfOcrWord> words;
+
+  const PdfOcrLine({
+    required this.text,
+    required this.rect,
+    this.words = const [],
+  });
+
+  factory PdfOcrLine.fromMap(Map<dynamic, dynamic> map) {
+    final l = ((map['l'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final t = ((map['t'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final r = ((map['r'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final b = ((map['b'] as num?) ?? 0).toDouble().clamp(0.0, 1.0);
+    final rawWords = map['words'];
+    final words = rawWords is List
+        ? rawWords.whereType<Map>().map(PdfOcrWord.fromMap).toList()
+        : const <PdfOcrWord>[];
+    return PdfOcrLine(
+      text: (map['text'] as String?) ?? '',
+      rect: Rect.fromLTRB(l, t, r < l ? l : r, b < t ? t : b),
+      words: words,
+    );
+  }
+}
+
+class PdfOcrPageResult {
+  final int pageIndex;
+  final String text;
+  final List<PdfOcrLine> lines;
+
+  const PdfOcrPageResult({
+    required this.pageIndex,
+    required this.text,
+    this.lines = const [],
+  });
+
+  factory PdfOcrPageResult.fromMap(Map<dynamic, dynamic> map) {
+    final rawLines = map['lines'];
+    final lines = rawLines is List
+        ? rawLines.whereType<Map>().map(PdfOcrLine.fromMap).toList()
+        : const <PdfOcrLine>[];
+    return PdfOcrPageResult(
+      pageIndex: ((map['pageIndex'] as num?) ?? 0).toInt(),
+      text: (map['text'] as String?) ?? '',
+      lines: lines,
     );
   }
 }

@@ -79,6 +79,10 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.zip.InflaterInputStream
 
 class MainActivity : FlutterActivity() {
@@ -513,6 +517,49 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                             mainHandler.post {
                                 result.success(mapOf("hasText" to false, "hits" to emptyList<Map<String, Any>>()))
+                            }
+                        }
+                    }
+                }
+
+                "extractPdfPageText" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val pageIndex = call.argument<Number>("pageIndex")?.toInt() ?: 0
+                    mediaExecutor.execute {
+                        try {
+                            val res = MediaLibraryHelper.extractPdfPageText(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                pageIndex
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (_: Exception) {
+                            mainHandler.post {
+                                result.success(mapOf("hasText" to false, "text" to ""))
+                            }
+                        }
+                    }
+                }
+
+                "ocrPdfPages" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val contentUri = call.argument<String>("contentUri")
+                    val rawIndices = call.argument<List<Any>>("pageIndices")
+                    val pageIndices = rawIndices?.mapNotNull { (it as? Number)?.toInt() }
+                    mediaExecutor.execute {
+                        try {
+                            val res = MediaLibraryHelper.ocrPdfPages(
+                                applicationContext,
+                                filePath,
+                                contentUri,
+                                pageIndices
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.success(emptyList<Map<String, Any>>())
                             }
                         }
                     }
@@ -3427,16 +3474,185 @@ internal object MediaLibraryHelper {
                 val sStart = (firstHit - 38).coerceAtLeast(0)
                 val sEnd = (firstHit + needle.length + 48).coerceAtMost(text.length)
                 val snippet = text.substring(sStart, sEnd).trim()
+                val estY = (firstHit.toDouble() / text.length.coerceAtLeast(1).toDouble())
+                    .coerceIn(0.05, 0.90)
                 hits.add(
                     mapOf(
                         "pageIndex" to idx,
                         "snippet" to snippet,
-                        "matchCount" to count
+                        "matchCount" to count,
+                        "focusY" to estY,
+                        "source" to "offline",
+                        "rects" to emptyList<Map<String, Double>>()
                     )
                 )
             }
         }
         return mapOf("hasText" to anyTextFound, "hits" to hits)
+    }
+
+    fun extractPdfPageText(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        pageIndex: Int
+    ): Map<String, Any> {
+        if (pageIndex < 0) {
+            return mapOf("hasText" to false, "text" to "")
+        }
+        val raw = try {
+            readFileBytes(context, filePath, contentUri, 45 * 1024 * 1024)
+        } catch (_: Exception) {
+            return mapOf("hasText" to false, "text" to "")
+        }
+        if (raw.isEmpty()) {
+            return mapOf("hasText" to false, "text" to "")
+        }
+        try {
+            val objs = parsePdfObjects(raw)
+            val pages = findOrderedPageObjs(objs)
+            if (pageIndex >= pages.size) {
+                return mapOf("hasText" to false, "text" to "")
+            }
+            val cmapCache = HashMap<Int, Pair<Int, Map<Int, String>>>()
+            val globalFonts = HashMap<String, Pair<Int, Map<Int, String>>>()
+            for (o in objs.values) {
+                if (Regex("/Type\\s*/Pages\\b").containsMatchIn(o.body) || o.body.contains("/Font")) {
+                    globalFonts.putAll(resolveFontsForDict(o.body, objs, cmapCache))
+                }
+            }
+            val page = pages[pageIndex]
+            val pageFonts = HashMap<String, Pair<Int, Map<Int, String>>>(globalFonts)
+            pageFonts.putAll(resolveFontsForDict(page.body, objs, cmapCache))
+            val sb = StringBuilder()
+            val contentIds = extractRefList(page.body, "Contents")
+            for (cid in contentIds) {
+                val cObj = objs[cid] ?: continue
+                val cBytes = decodeStreamBytes(cObj) ?: continue
+                val txt = extractTextFromPdfStream(String(cBytes, Charsets.ISO_8859_1), pageFonts)
+                if (txt.isNotBlank()) {
+                    sb.append(txt).append('\n')
+                }
+            }
+            val resRef = Regex("/Resources\\s+(\\d+)\\s+\\d+\\s+R").find(page.body)?.groupValues?.get(1)?.toIntOrNull()
+            val resBody = if (resRef != null) objs[resRef]?.body ?: "" else page.body
+            val xoRef = Regex("/XObject\\s+(\\d+)\\s+\\d+\\s+R").find(resBody)?.groupValues?.get(1)?.toIntOrNull()
+            val xoBody = if (xoRef != null) objs[xoRef]?.body ?: "" else Regex("/XObject\\s*<<([\\s\\S]*?)>>").find(resBody)?.groupValues?.get(1) ?: ""
+            if (xoBody.isNotEmpty()) {
+                for (xm in Regex("(\\d+)\\s+\\d+\\s+R").findAll(xoBody)) {
+                    val xId = xm.groupValues[1].toIntOrNull() ?: continue
+                    val xObj = objs[xId] ?: continue
+                    if (xObj.dict.contains("/Form") && xObj.rawStream != null) {
+                        val xBytes = decodeStreamBytes(xObj) ?: continue
+                        val xFonts = HashMap<String, Pair<Int, Map<Int, String>>>(pageFonts)
+                        xFonts.putAll(resolveFontsForDict(xObj.dict, objs, cmapCache))
+                        val xTxt = extractTextFromPdfStream(String(xBytes, Charsets.ISO_8859_1), xFonts)
+                        if (xTxt.isNotBlank()) sb.append(xTxt).append('\n')
+                    }
+                }
+            }
+            val cleaned = sb.toString()
+                .replace(Regex("[ \\t]+"), " ")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
+            return mapOf("hasText" to cleaned.isNotEmpty(), "text" to cleaned)
+        } catch (_: Exception) {
+            return mapOf("hasText" to false, "text" to "")
+        }
+    }
+
+    fun ocrPdfPages(
+        context: Context,
+        filePath: String?,
+        contentUri: String?,
+        pageIndices: List<Int>?
+    ): List<Map<String, Any>> {
+        val pfd = openPdfPfd(context, filePath, contentUri) ?: return emptyList()
+        val results = ArrayList<Map<String, Any>>()
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            PdfRenderer(pfd).use { renderer ->
+                val targets = if (pageIndices != null && pageIndices.isNotEmpty()) {
+                    pageIndices.filter { it in 0 until renderer.pageCount }.distinct()
+                } else {
+                    (0 until renderer.pageCount.coerceAtMost(60)).toList()
+                }
+                for (idx in targets) {
+                    var bmp: Bitmap? = null
+                    try {
+                        renderer.openPage(idx).use { page ->
+                            val targetW = 1400
+                            val rawH = (targetW.toFloat() * page.height.toFloat() / page.width.coerceAtLeast(1).toFloat()).toInt()
+                            val clampedH = rawH.coerceIn(200, 2200)
+                            val clampedW = if (rawH > 2200) {
+                                (2200.toFloat() * page.width.toFloat() / page.height.coerceAtLeast(1).toFloat()).toInt().coerceIn(200, 1800)
+                            } else {
+                                targetW
+                            }
+                            val created = Bitmap.createBitmap(clampedW, clampedH, Bitmap.Config.ARGB_8888)
+                            bmp = created
+                            val canvas = Canvas(created)
+                            canvas.drawColor(Color.WHITE)
+                            page.render(created, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            val input = InputImage.fromBitmap(created, 0)
+                            val visionText = Tasks.await(recognizer.process(input))
+                            val wF = clampedW.toDouble().coerceAtLeast(1.0)
+                            val hF = clampedH.toDouble().coerceAtLeast(1.0)
+                            val lineList = ArrayList<Map<String, Any>>()
+                            for (block in visionText.textBlocks) {
+                                for (line in block.lines) {
+                                    val lb = line.boundingBox ?: continue
+                                    val wordList = ArrayList<Map<String, Any>>()
+                                    for (el in line.elements) {
+                                        val eb = el.boundingBox ?: continue
+                                        wordList.add(
+                                            mapOf(
+                                                "text" to el.text,
+                                                "l" to (eb.left / wF).coerceIn(0.0, 1.0),
+                                                "t" to (eb.top / hF).coerceIn(0.0, 1.0),
+                                                "r" to (eb.right / wF).coerceIn(0.0, 1.0),
+                                                "b" to (eb.bottom / hF).coerceIn(0.0, 1.0)
+                                            )
+                                        )
+                                    }
+                                    lineList.add(
+                                        mapOf(
+                                            "text" to line.text,
+                                            "l" to (lb.left / wF).coerceIn(0.0, 1.0),
+                                            "t" to (lb.top / hF).coerceIn(0.0, 1.0),
+                                            "r" to (lb.right / wF).coerceIn(0.0, 1.0),
+                                            "b" to (lb.bottom / hF).coerceIn(0.0, 1.0),
+                                            "words" to wordList
+                                        )
+                                    )
+                                }
+                            }
+                            results.add(
+                                mapOf(
+                                    "pageIndex" to idx,
+                                    "text" to visionText.text.trim(),
+                                    "lines" to lineList
+                                )
+                            )
+                        }
+                    } catch (_: Exception) {
+                        results.add(
+                            mapOf(
+                                "pageIndex" to idx,
+                                "text" to "",
+                                "lines" to emptyList<Map<String, Any>>()
+                            )
+                        )
+                    } finally {
+                        try { bmp?.recycle() } catch (_: Exception) {}
+                    }
+                }
+            }
+        } finally {
+            try { recognizer.close() } catch (_: Exception) {}
+            try { pfd.close() } catch (_: Exception) {}
+        }
+        return results
     }
 
     // ----- Real Device File Rename & Safe Trash Bin -----
