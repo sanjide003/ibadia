@@ -1652,7 +1652,7 @@ Future<bool> showPdfLockFlow(
   );
   if (mode == SaveTargetMode.cancel || !context.mounted) return false;
 
-  final outMode = mode == SaveTargetMode.overwrite ? 'overwrite' : 'duplicate';
+  final outMode = mode == SaveTargetMode.overwriteOriginal ? 'overwrite' : 'duplicate';
   final outName = _safePdfOutputName(displayTitle, 'locked');
 
   bool progressOpen = true;
@@ -1815,7 +1815,7 @@ Future<bool> showPdfRemovePasswordFlow(
   );
   if (mode == SaveTargetMode.cancel || !context.mounted) return false;
 
-  final outMode = mode == SaveTargetMode.overwrite ? 'overwrite' : 'duplicate';
+  final outMode = mode == SaveTargetMode.overwriteOriginal ? 'overwrite' : 'duplicate';
   final outName = _safePdfOutputName(displayTitle, 'unlocked');
 
   bool progressOpen = true;
