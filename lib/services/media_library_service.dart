@@ -12,6 +12,11 @@ class MediaLibraryService {
   static const String _foldersKey = 'media_folders_v1';
   static const String _metaKey = 'media_item_meta_v1';
   static const String _annotationsKey = 'pdf_annotations_v1';
+  static const String _indexCacheKey = 'media_index_cache_v1';
+  static const String _indexSyncMsKey = 'media_index_sync_ms_v1';
+  static const String _trashKey = 'media_trash_v1';
+  static const String _pdfCustomColorsKey = 'pdf_custom_colors_v1';
+  static const String _pdfInkDraftsKey = 'pdf_ink_drafts_v1';
 
   // Web session memory cache for manually imported PDFs & Videos.
   final List<MediaLibraryItem> _importedItems = [];
@@ -264,6 +269,20 @@ class MediaLibraryService {
     );
   }
 
+  Future<void> saveLastPdfScroll(
+    String itemKey,
+    int pageIndex,
+    double scrollOffset,
+  ) async {
+    await updateMeta(
+      itemKey,
+      (m) => m.copyWith(
+        lastPdfPage: pageIndex < 0 ? 0 : pageIndex,
+        lastPdfScrollOffset: scrollOffset < 0 ? 0.0 : scrollOffset,
+      ),
+    );
+  }
+
   Future<void> saveLastVideoPosition(String itemKey, int positionMs) async {
     await updateMeta(
       itemKey,
@@ -346,5 +365,230 @@ class MediaLibraryService {
     });
     await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
     await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  /// Atomically migrates metadata and saved PDF strokes when a file is renamed on disk.
+  Future<void> migrateItemKey(String oldKey, String newKey) async {
+    if (oldKey.isEmpty || newKey.isEmpty || oldKey == newKey) return;
+    final allMeta = Map<String, MediaItemMeta>.from(await loadAllMeta());
+    final existing = allMeta.remove(oldKey);
+    if (existing != null) {
+      allMeta[newKey] = existing.copyWith(
+        clearCustomTitle: true,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      await _saveAllMeta(allMeta);
+    }
+
+    final allInk = await _loadAllAnnotations();
+    final oldPrefix = '$oldKey::p';
+    final moves = <String, List<PdfPageStroke>>{};
+    for (final entry in allInk.entries.toList()) {
+      if (entry.key.startsWith(oldPrefix)) {
+        final pagePart = entry.key.substring(oldPrefix.length);
+        moves['$newKey::p$pagePart'] = entry.value;
+        allInk.remove(entry.key);
+      }
+    }
+    if (moves.isNotEmpty) {
+      allInk.addAll(moves);
+      final encoded = <String, dynamic>{};
+      allInk.forEach((k, v) {
+        encoded[k] = v.map((s) => s.toJson()).toList();
+      });
+      await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
+      await HiveDb.instance.appPrefsBox.flush();
+    }
+  }
+
+  Future<void> removeItemData(String itemKey) async {
+    final allMeta = Map<String, MediaItemMeta>.from(await loadAllMeta());
+    if (allMeta.remove(itemKey) != null) {
+      await _saveAllMeta(allMeta);
+    }
+    final allInk = await _loadAllAnnotations();
+    final prefix = '$itemKey::p';
+    final before = allInk.length;
+    allInk.removeWhere((k, _) => k.startsWith(prefix));
+    if (allInk.length != before) {
+      final encoded = <String, dynamic>{};
+      allInk.forEach((k, v) {
+        encoded[k] = v.map((s) => s.toJson()).toList();
+      });
+      await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
+      await HiveDb.instance.appPrefsBox.flush();
+    }
+    await clearInkDraft(itemKey);
+  }
+
+  // ----- Instant Cached Media Index -----
+
+  Future<List<MediaLibraryItem>> loadCachedIndex() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_indexCacheKey);
+      if (raw is! String || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => MediaLibraryItem.fromCacheJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCachedIndex(List<MediaLibraryItem> items) async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final nonWb = items.where((e) => !e.isWhiteboard).toList();
+      await HiveDb.instance.appPrefsBox.put(
+        _indexCacheKey,
+        jsonEncode(nonWb.map((e) => e.toCacheJson()).toList()),
+      );
+      await HiveDb.instance.appPrefsBox.put(
+        _indexSyncMsKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      await HiveDb.instance.appPrefsBox.flush();
+    } catch (_) {}
+  }
+
+  Future<int> getLastIndexSyncMs() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_indexSyncMsKey);
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+    } catch (_) {}
+    return 0;
+  }
+
+  // ----- Trash Registry -----
+
+  Future<List<TrashMediaItem>> loadTrash() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_trashKey);
+      if (raw is! String || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final list = decoded
+          .whereType<Map>()
+          .map((e) => TrashMediaItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      list.sort((a, b) => b.deletedAtMs.compareTo(a.deletedAtMs));
+      return list;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveTrash(List<TrashMediaItem> items) async {
+    await HiveDb.instance.ensureInitialized();
+    await HiveDb.instance.appPrefsBox.put(
+      _trashKey,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+    await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  Future<List<TrashMediaItem>> addTrashItem(TrashMediaItem item) async {
+    final list = List<TrashMediaItem>.from(await loadTrash());
+    list.removeWhere((e) => e.id == item.id || e.trashPath == item.trashPath);
+    list.insert(0, item);
+    await saveTrash(list);
+    return list;
+  }
+
+  Future<List<TrashMediaItem>> removeTrashItem(String id) async {
+    final list = List<TrashMediaItem>.from(await loadTrash());
+    list.removeWhere((e) => e.id == id);
+    await saveTrash(list);
+    return list;
+  }
+
+  // ----- Saved Custom PDF Annotation Colors -----
+
+  Future<List<int>> loadPdfCustomColors() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_pdfCustomColorsKey);
+      if (raw is! String || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded.whereType<num>().map((e) => e.toInt()).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePdfCustomColors(List<int> colors) async {
+    await HiveDb.instance.ensureInitialized();
+    await HiveDb.instance.appPrefsBox.put(
+      _pdfCustomColorsKey,
+      jsonEncode(colors),
+    );
+    await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  // ----- Auto-Saved Unsaved Ink Draft Recovery -----
+
+  Future<Map<String, dynamic>> _loadDraftMap() async {
+    try {
+      await HiveDb.instance.ensureInitialized();
+      final raw = HiveDb.instance.appPrefsBox.get(_pdfInkDraftsKey);
+      if (raw is! String || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> saveInkDraft(
+    String itemKey,
+    Map<int, List<PdfPageStroke>> strokesByPage,
+  ) async {
+    final map = await _loadDraftMap();
+    final docObj = <String, dynamic>{};
+    strokesByPage.forEach((p, list) {
+      if (list.isNotEmpty) {
+        docObj[p.toString()] = list.map((s) => s.toJson()).toList();
+      }
+    });
+    if (docObj.isEmpty) {
+      map.remove(itemKey);
+    } else {
+      map[itemKey] = docObj;
+    }
+    await HiveDb.instance.ensureInitialized();
+    await HiveDb.instance.appPrefsBox.put(_pdfInkDraftsKey, jsonEncode(map));
+  }
+
+  Future<Map<int, List<PdfPageStroke>>?> loadInkDraft(String itemKey) async {
+    final map = await _loadDraftMap();
+    final raw = map[itemKey];
+    if (raw is! Map) return null;
+    final out = <int, List<PdfPageStroke>>{};
+    raw.forEach((k, v) {
+      final pIdx = int.tryParse(k.toString());
+      if (pIdx != null && v is List) {
+        final list = v
+            .whereType<Map>()
+            .map((e) => PdfPageStroke.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (list.isNotEmpty) out[pIdx] = list;
+      }
+    });
+    return out.isEmpty ? null : out;
+  }
+
+  Future<void> clearInkDraft(String itemKey) async {
+    final map = await _loadDraftMap();
+    if (map.remove(itemKey) != null) {
+      await HiveDb.instance.ensureInitialized();
+      await HiveDb.instance.appPrefsBox.put(_pdfInkDraftsKey, jsonEncode(map));
+    }
   }
 }

@@ -2234,4 +2234,135 @@ class AppStrings {
   String get proSlideBodyHint => _p('Slide content (one bullet per line)', 'ഉള്ളടക്കം (ഓരോ വരിയും ഓരോ പോയിന്റ്)', 'محتوى الشريحة');
   String get proNoTimer => _p('Off', 'ഓഫ്', 'إيقاف');
   String get proMinutes => _p('min', 'മിനിറ്റ്', 'دقيقة');
+
+  // PDF Vertical HiDPI Studio, Color Studio, Instant AnyFile & Trash
+  String get pdfSearchHint => _p(
+        'Find in PDF...',
+        'PDF-ൽ തിരയുക...',
+        'ابحث في PDF...',
+      );
+  String get pdfSearchingLabel => _p('Searching...', 'തിരയുന്നു...', 'جارٍ البحث...');
+  String get pdfNoMatches => _p('No matches found', 'കണ്ടെത്താനായില്ല', 'لا توجد نتائج');
+  String get pdfNoTextNotice => _p(
+        'Scanned/image PDF — no searchable text found',
+        'സ്കാൻ ചെയ്ത PDF ആണ് — ടെക്സ്റ്റ് കണ്ടെത്താനായില്ല',
+        'ملف ممسوح ضوئياً — لا يوجد نص قابل للبحث',
+      );
+  String get pdfColorMore => _p('More', 'കൂടുതൽ', 'المزيد');
+  String get pdfColorStudioTitle => _p('Colors', 'നിറങ്ങൾ തിരഞ്ഞെടുക്കുക', 'الألوان');
+  String get pdfHexColorLabel => _p('Hex Code', 'കളർ കോഡ് (Hex)', 'رمز اللون');
+  String get pdfAddCustomColor => _p('Add Color', 'നിറം ചേർക്കുക', 'إضافة لون');
+  String get pdfSavedColorsLabel => _p('Saved Colors', 'സേവ് ചെയ്ത നിറങ്ങൾ', 'الألوان المحفوظة');
+  String get pdfDefaultColorsLabel => _p('Preset Colors', 'ഡിഫോൾട്ട് നിറങ്ങൾ', 'ألوان جاهزة');
+  String get pdfStrokeSizeLabel => _p('Stroke Size', 'വരയുടെ കട്ടി (Size)', 'سماكة الخط');
+  String get pdfStrokeSizeHint => _p('1 – 40', '1 – 40', '1 – 40');
+  String get pdfApplyLabel => _p('Apply', 'ഉപയോഗിക്കുക', 'تطبيق');
+  String get pdfSaveAndExitBtn => _p('Save & Exit', 'സേവ് ചെയ്ത് പുറത്തുപോകുക', 'حفظ وخروج');
+  String get pdfDraftRestoredNotice => _p(
+        'Recovered unsaved draft notes',
+        'സേവ് ചെയ്യാത്ത വരകൾ തിരികെ കൊണ്ടുവന്നു',
+        'تمت استعادة المسودة غير المحفوظة',
+      );
+  String get pdfSavedOkNotice => _p(
+        'PDF saved successfully',
+        'PDF വിജയകരമായി സേവ് ചെയ്തു',
+        'تم حفظ PDF بنجاح',
+      );
+  String get pdfColorBlack => _p('Black', 'കറുപ്പ്', 'أسود');
+  String get pdfColorWhite => _p('White', 'വെള്ള', 'أبيض');
+  String get pdfColorRed => _p('Red', 'ചുവപ്പ്', 'أحمر');
+
+  String get anyFileInfoTitle => _p('File Info', 'ഫയൽ വിവരങ്ങൾ', 'معلومات الملف');
+  String get anyFileInfoName => _p('Name', 'പേര്', 'الاسم');
+  String get anyFileInfoLocation => _p('Location', 'ലൊക്കേഷൻ', 'الموقع');
+  String get anyFileInfoFormat => _p('Format', 'ഫോർമാറ്റ്', 'الصيغة');
+  String get anyFileInfoSize => _p('Size', 'വലിപ്പം', 'الحجم');
+  String get anyFileInfoModified => _p('Modified', 'മാറ്റിയ സമയം', 'تاريخ التعديل');
+  String get anyFileInfoDuration => _p('Duration', 'ദൈർഘ്യം', 'المدة');
+  String get anyFileExtensionLocked => _p(
+        'Extension is locked to keep this file valid',
+        'ഫയൽ സുരക്ഷിതമായിരിക്കാൻ എക്സ്റ്റൻഷൻ ലോക്ക് ചെയ്തിരിക്കുന്നു',
+        'الامتداد مقفل للحفاظ على سلامة الملف',
+      );
+  String get anyFileRenamedOk => _p(
+        'File renamed successfully',
+        'ഫയലിന്റെ പേര് മാറ്റി',
+        'تمت إعادة تسمية الملف',
+      );
+  String get anyFileRenameFallbackMeta => _p(
+        'Read-only file: updated display title inside Ibadia',
+        'റീഡ്-ഒൺലി ഫയലാണ്: Ibadia-യ്ക്കുള്ളിലെ പേര് മാത്രം മാറ്റി',
+        'ملف للقراءة فقط: تم تحديث الاسم المعروض فقط',
+      );
+  String get anyFileRenameFailed => _p(
+        'Could not rename file',
+        'പേര് മാറ്റാൻ കഴിഞ്ഞില്ല',
+        'تعذرت إعادة التسمية',
+      );
+  String get anyFileInvalidFileName => _p(
+        'Invalid file name',
+        'തെറ്റായ ഫയൽ പേര്',
+        'اسم ملف غير صالح',
+      );
+  String get anyFileTrashTitle => _p('Trash', 'ട്രാഷ് (Trash)', 'سلة المهملات');
+  String get anyFileMoveToTrash => _p('Delete', 'ഡിലീറ്റ് (Trash)', 'نقل إلى السلة');
+  String get anyFileMoveToTrashConfirm => _p(
+        'Move this file to Trash? You can restore it or delete it permanently later.',
+        'ഈ ഫയൽ ട്രാഷിലേക്ക് (Trash) മാറ്റണോ? പിന്നീട് അവിടെ നിന്ന് തിരികെ എടുക്കാനോ സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യാനോ സാധിക്കും.',
+        'هل تريد نقل هذا الملف إلى سلة المهملات؟ يمكنك استعادته لاحقاً.',
+      );
+  String get anyFileMovedToTrash => _p(
+        'Moved to Trash',
+        'ട്രാഷിലേക്ക് മാറ്റി',
+        'تم النقل إلى سلة المهملات',
+      );
+  String get anyFileTrashFailed => _p(
+        'Could not move this file to Trash',
+        'ഈ ഫയൽ ട്രാഷിലേക്ക് മാറ്റാൻ കഴിഞ്ഞില്ല',
+        'تعذر نقل الملف إلى السلة',
+      );
+  String get anyFileRestoreBtn => _p('Restore', 'തിരികെ എടുക്കുക', 'استعادة');
+  String get anyFileRestoredNotice => _p(
+        'File restored',
+        'ഫയൽ തിരികെ എടുത്തു',
+        'تمت استعادة الملف',
+      );
+  String get anyFileRestoreFailed => _p(
+        'Could not restore file',
+        'ഫയൽ തിരികെ എടുക്കാൻ കഴിഞ്ഞില്ല',
+        'تعذرت استعادة الملف',
+      );
+  String get anyFileDeletePermanently => _p(
+        'Delete Permanently',
+        'സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യുക',
+        'حذف نهائي',
+      );
+  String get anyFileDeletePermConfirm => _p(
+        'Permanently delete this file from your device? This cannot be undone.',
+        'ഈ ഫയൽ ഫോണിൽ നിന്നും സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യണോ? ഇത് പിന്നീട് തിരികെ എടുക്കാൻ കഴിയില്ല.',
+        'هل تريد حذف هذا الملف نهائياً؟ لا يمكن التراجع.',
+      );
+  String get anyFileDeletedPermanently => _p(
+        'Deleted permanently',
+        'സ്ഥിരമായി ഡിലീറ്റ് ചെയ്തു',
+        'تم الحذف نهائياً',
+      );
+  String get anyFileEmptyTrashBtn => _p('Empty Trash', 'ട്രാഷ് ശൂന്യമാക്കുക', 'إفراغ السلة');
+  String get anyFileEmptyTrashConfirm => _p(
+        'Permanently delete all items in Trash?',
+        'ട്രാഷിലുള്ള എല്ലാ ഫയലുകളും സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യണോ?',
+        'هل تريد حذف جميع الملفات في السلة نهائياً؟',
+      );
+  String get anyFileTrashEmptyState => _p(
+        'Trash is empty.',
+        'ട്രാഷ് ശൂന്യമാണ്.',
+        'سلة المهملات فارغة.',
+      );
+  String get anyFileNoExternalApp => _p(
+        'No compatible external app found to open this file.',
+        'ഈ ഫയൽ തുറക്കാൻ പറ്റിയ പുറത്തുള്ള ആപ്പ് കണ്ടെത്താനായില്ല.',
+        'لم يتم العثور على تطبيق خارجي لفتح هذا الملف.',
+      );
+  String get anyFileAllFoldersChip => _p('All', 'എല്ലാം', 'الكل');
+  String get anyFileTrashOriginalLocation => _p('Original:', 'പഴയ സ്ഥലം:', 'الموقع الأصلي:');
 }

@@ -379,6 +379,115 @@ class MediaLibraryItem {
     }
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
+
+  /// Base file name without trailing extension (e.g. `Notes` for `Notes.pdf`).
+  String get baseName {
+    if (isWhiteboard) return name;
+    final dot = name.lastIndexOf('.');
+    if (dot > 0) return name.substring(0, dot);
+    return name;
+  }
+
+  /// Locked extension with leading dot (e.g. `.pdf`), or empty if none.
+  String get extensionWithDot {
+    if (isWhiteboard) return '';
+    final dot = name.lastIndexOf('.');
+    if (dot > 0 && dot + 1 < name.length) {
+      return name.substring(dot);
+    }
+    return extension.isNotEmpty ? '.$extension' : '';
+  }
+
+  /// Readable parent folder location relative to device storage root.
+  String get folderLabel {
+    if (isWhiteboard) return 'Whiteboard';
+    if (path.isEmpty) {
+      return contentUri.isNotEmpty ? 'Device Storage' : 'Imported';
+    }
+    final norm = path.replaceAll('\\', '/');
+    final slash = norm.lastIndexOf('/');
+    if (slash <= 0) return 'Internal Storage';
+    var dir = norm.substring(0, slash);
+    const prefixes = [
+      '/storage/emulated/0/',
+      '/storage/self/primary/',
+      '/sdcard/',
+    ];
+    for (final p in prefixes) {
+      if (dir.toLowerCase().startsWith(p)) {
+        dir = dir.substring(p.length);
+        break;
+      }
+    }
+    if (dir == '/storage/emulated/0' || dir.isEmpty) {
+      return 'Internal Storage';
+    }
+    // Keep readable tail when paths are very deep.
+    final parts = dir.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.length > 3) {
+      return '.../${parts.sublist(parts.length - 3).join('/')}';
+    }
+    return parts.join('/');
+  }
+
+  /// Short immediate parent folder name for category filter chips.
+  String get immediateFolderName {
+    if (isWhiteboard) return 'Whiteboard';
+    if (isInIbadiaDownloads) return 'Ibadia';
+    if (path.isEmpty) return '';
+    final norm = path.replaceAll('\\', '/');
+    final parts = norm.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.length < 2) return '';
+    return parts[parts.length - 2];
+  }
+
+  MediaLibraryItem copyWith({
+    String? id,
+    String? name,
+    String? path,
+    String? contentUri,
+    String? mimeType,
+    String? extension,
+    int? sizeBytes,
+    int? dateModifiedMs,
+    int? durationMs,
+    MediaKind? kind,
+    bool? isInIbadiaDownloads,
+  }) {
+    return MediaLibraryItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      path: path ?? this.path,
+      contentUri: contentUri ?? this.contentUri,
+      mimeType: mimeType ?? this.mimeType,
+      extension: extension ?? this.extension,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      dateModifiedMs: dateModifiedMs ?? this.dateModifiedMs,
+      durationMs: durationMs ?? this.durationMs,
+      kind: kind ?? this.kind,
+      isInIbadiaDownloads: isInIbadiaDownloads ?? this.isInIbadiaDownloads,
+      whiteboardNoteId: whiteboardNoteId,
+      webBytes: webBytes,
+    );
+  }
+
+  Map<String, dynamic> toCacheJson() => {
+        'id': id,
+        'name': name,
+        'path': path,
+        'contentUri': contentUri,
+        'mimeType': mimeType,
+        'extension': extension,
+        'sizeBytes': sizeBytes,
+        'dateModifiedMs': dateModifiedMs,
+        'durationMs': durationMs,
+        'kind': kind.name,
+        'isInIbadiaDownloads': isInIbadiaDownloads,
+      };
+
+  factory MediaLibraryItem.fromCacheJson(Map<String, dynamic> json) {
+    return MediaLibraryItem.fromPlatformMap(json);
+  }
 }
 
 class MediaFolder {
@@ -437,6 +546,7 @@ class MediaItemMeta {
   final bool isStarred;
   final List<String> folderIds;
   final int lastPdfPage;
+  final double lastPdfScrollOffset;
   final int lastVideoPositionMs;
   final int lastAudioPositionMs;
   final int updatedAtMs;
@@ -446,6 +556,7 @@ class MediaItemMeta {
     this.isStarred = false,
     this.folderIds = const [],
     this.lastPdfPage = 0,
+    this.lastPdfScrollOffset = 0.0,
     this.lastVideoPositionMs = 0,
     this.lastAudioPositionMs = 0,
     this.updatedAtMs = 0,
@@ -457,6 +568,8 @@ class MediaItemMeta {
         'isStarred': isStarred,
         if (folderIds.isNotEmpty) 'folderIds': folderIds,
         if (lastPdfPage > 0) 'lastPdfPage': lastPdfPage,
+        if (lastPdfScrollOffset > 0.5)
+          'lastPdfScrollOffset': lastPdfScrollOffset,
         if (lastVideoPositionMs > 0) 'lastVideoPositionMs': lastVideoPositionMs,
         if (lastAudioPositionMs > 0) 'lastAudioPositionMs': lastAudioPositionMs,
         'updatedAtMs': updatedAtMs,
@@ -469,6 +582,8 @@ class MediaItemMeta {
       isStarred: (json['isStarred'] as bool?) ?? false,
       folderIds: rawFolders.whereType<String>().toList(),
       lastPdfPage: ((json['lastPdfPage'] as num?) ?? 0).toInt(),
+      lastPdfScrollOffset:
+          ((json['lastPdfScrollOffset'] as num?) ?? 0.0).toDouble(),
       lastVideoPositionMs: ((json['lastVideoPositionMs'] as num?) ?? 0).toInt(),
       lastAudioPositionMs: ((json['lastAudioPositionMs'] as num?) ?? 0).toInt(),
       updatedAtMs: ((json['updatedAtMs'] as num?) ?? 0).toInt(),
@@ -481,6 +596,7 @@ class MediaItemMeta {
     bool? isStarred,
     List<String>? folderIds,
     int? lastPdfPage,
+    double? lastPdfScrollOffset,
     int? lastVideoPositionMs,
     int? lastAudioPositionMs,
     int? updatedAtMs,
@@ -491,6 +607,7 @@ class MediaItemMeta {
       isStarred: isStarred ?? this.isStarred,
       folderIds: folderIds ?? this.folderIds,
       lastPdfPage: lastPdfPage ?? this.lastPdfPage,
+      lastPdfScrollOffset: lastPdfScrollOffset ?? this.lastPdfScrollOffset,
       lastVideoPositionMs: lastVideoPositionMs ?? this.lastVideoPositionMs,
       lastAudioPositionMs: lastAudioPositionMs ?? this.lastAudioPositionMs,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,
@@ -570,4 +687,147 @@ class PdfPageSize {
   const PdfPageSize({required this.width, required this.height});
 
   double get aspectRatio => height > 0 ? (width / height).clamp(0.25, 4.0) : 0.707;
+}
+
+class PdfSearchHit {
+  final int pageIndex;
+  final String snippet;
+  final int matchCount;
+
+  const PdfSearchHit({
+    required this.pageIndex,
+    required this.snippet,
+    this.matchCount = 1,
+  });
+
+  factory PdfSearchHit.fromMap(Map<dynamic, dynamic> map) {
+    return PdfSearchHit(
+      pageIndex: ((map['pageIndex'] as num?) ?? 0).toInt(),
+      snippet: (map['snippet'] as String?) ?? '',
+      matchCount: ((map['matchCount'] as num?) ?? 1).toInt(),
+    );
+  }
+}
+
+class MediaRenameResult {
+  final bool renamed;
+  final bool fallbackMetaOnly;
+  final String newPath;
+  final String newName;
+  final String contentUri;
+  final String error;
+
+  const MediaRenameResult({
+    required this.renamed,
+    this.fallbackMetaOnly = false,
+    this.newPath = '',
+    this.newName = '',
+    this.contentUri = '',
+    this.error = '',
+  });
+
+  static const MediaRenameResult failed = MediaRenameResult(renamed: false);
+
+  factory MediaRenameResult.fromMap(Map<dynamic, dynamic> map) {
+    return MediaRenameResult(
+      renamed: (map['renamed'] as bool?) ?? false,
+      fallbackMetaOnly: (map['fallbackMetaOnly'] as bool?) ?? false,
+      newPath: (map['newPath'] as String?) ?? '',
+      newName: (map['newName'] as String?) ?? '',
+      contentUri: (map['contentUri'] as String?) ?? '',
+      error: (map['error'] as String?) ?? '',
+    );
+  }
+}
+
+class TrashMediaItem {
+  final String id;
+  final String originalName;
+  final String originalPath;
+  final String trashPath;
+  final String mimeType;
+  final String extension;
+  final MediaKind kind;
+  final int sizeBytes;
+  final int deletedAtMs;
+  final MediaItemMeta? metaSnapshot;
+
+  const TrashMediaItem({
+    required this.id,
+    required this.originalName,
+    required this.originalPath,
+    required this.trashPath,
+    required this.mimeType,
+    required this.extension,
+    required this.kind,
+    required this.sizeBytes,
+    required this.deletedAtMs,
+    this.metaSnapshot,
+  });
+
+  String get originalFolderLabel {
+    final norm = originalPath.replaceAll('\\', '/');
+    final slash = norm.lastIndexOf('/');
+    if (slash <= 0) return 'Internal Storage';
+    var dir = norm.substring(0, slash);
+    for (final p in const [
+      '/storage/emulated/0/',
+      '/storage/self/primary/',
+      '/sdcard/',
+    ]) {
+      if (dir.toLowerCase().startsWith(p)) {
+        dir = dir.substring(p.length);
+        break;
+      }
+    }
+    return dir.isEmpty ? 'Internal Storage' : dir;
+  }
+
+  String get formattedSize {
+    if (sizeBytes <= 0) return '—';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    double v = sizeBytes.toDouble();
+    int i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i++;
+    }
+    return i == 0
+        ? '${v.round()} ${units[i]}'
+        : '${v.toStringAsFixed(1)} ${units[i]}';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'originalName': originalName,
+        'originalPath': originalPath,
+        'trashPath': trashPath,
+        'mimeType': mimeType,
+        'extension': extension,
+        'kind': kind.name,
+        'sizeBytes': sizeBytes,
+        'deletedAtMs': deletedAtMs,
+        if (metaSnapshot != null) 'metaSnapshot': metaSnapshot!.toJson(),
+      };
+
+  factory TrashMediaItem.fromJson(Map<String, dynamic> json) {
+    final rawMeta = json['metaSnapshot'];
+    return TrashMediaItem(
+      id: (json['id'] as String?) ?? '',
+      originalName: (json['originalName'] as String?) ?? 'File',
+      originalPath: (json['originalPath'] as String?) ?? '',
+      trashPath: (json['trashPath'] as String?) ?? '',
+      mimeType: (json['mimeType'] as String?) ?? 'application/octet-stream',
+      extension: (json['extension'] as String?) ?? '',
+      kind: MediaFormatMeta.classify(
+        kindRaw: (json['kind'] as String?) ?? '',
+        name: (json['originalName'] as String?) ?? '',
+      ),
+      sizeBytes: ((json['sizeBytes'] as num?) ?? 0).toInt(),
+      deletedAtMs: ((json['deletedAtMs'] as num?) ?? 0).toInt(),
+      metaSnapshot: rawMeta is Map
+          ? MediaItemMeta.fromJson(Map<String, dynamic>.from(rawMeta))
+          : null,
+    );
+  }
 }

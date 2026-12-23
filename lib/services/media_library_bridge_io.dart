@@ -7,6 +7,7 @@ import 'media_library_models.dart';
 
 const MethodChannel _channel = MethodChannel('com.ibadia/media_library');
 ExternalMediaHandler? _externalHandler;
+MediaLibraryChangedHandler? _mediaChangedHandler;
 bool _handlerWired = false;
 
 bool isNativeAutoScanSupportedImpl() => Platform.isAndroid;
@@ -20,12 +21,19 @@ void _ensureChannelHandler() {
       if (args is Map && _externalHandler != null) {
         _externalHandler!(MediaLibraryItem.fromPlatformMap(args));
       }
+    } else if (call.method == 'onMediaLibraryChanged') {
+      _mediaChangedHandler?.call();
     }
   });
 }
 
 void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {
   _externalHandler = handler;
+  _ensureChannelHandler();
+}
+
+void setOnMediaChangedHandlerImpl(MediaLibraryChangedHandler? handler) {
+  _mediaChangedHandler = handler;
   _ensureChannelHandler();
 }
 
@@ -149,6 +157,7 @@ Future<Uint8List?> getVideoThumbnailImpl(MediaLibraryItem item) async {
     return await _channel.invokeMethod<Uint8List>('getVideoThumbnail', {
       'filePath': item.path,
       'contentUri': item.contentUri,
+      'dateModifiedMs': item.dateModifiedMs,
     });
   } catch (_) {
     return null;
@@ -338,4 +347,128 @@ Future<void> setSystemVolumeImpl(double volume) async {
       {'volume': volume.clamp(0.0, 1.0)},
     );
   } catch (_) {}
+}
+
+Future<List<MediaLibraryItem>> scanMediaSinceImpl(int sinceEpochMs) async {
+  if (!Platform.isAndroid) return const [];
+  try {
+    final raw = await _channel.invokeMethod<dynamic>(
+      'scanMediaSince',
+      {'sinceMs': sinceEpochMs},
+    );
+    if (raw is List) {
+      return raw
+          .whereType<Map>()
+          .map(MediaLibraryItem.fromPlatformMap)
+          .toList();
+    }
+  } catch (_) {}
+  return const [];
+}
+
+Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>('getPdfThumbnail', {
+      'filePath': item.path,
+      'contentUri': item.contentUri,
+      'dateModifiedMs': item.dateModifiedMs,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<Map<String, dynamic>> searchPdfTextImpl({
+  String? filePath,
+  String? contentUri,
+  required String query,
+}) async {
+  if (!Platform.isAndroid || query.trim().isEmpty) {
+    return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+  }
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('searchPdfText', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'query': query.trim(),
+    });
+    if (raw is Map) {
+      final hasText = (raw['hasText'] as bool?) ?? false;
+      final rawHits = raw['hits'];
+      final hits = rawHits is List
+          ? rawHits.whereType<Map>().map(PdfSearchHit.fromMap).toList()
+          : const <PdfSearchHit>[];
+      return {'hasText': hasText, 'hits': hits};
+    }
+  } catch (_) {}
+  return {'hasText': false, 'hits': const <PdfSearchHit>[]};
+}
+
+Future<MediaRenameResult> renameDeviceFileImpl({
+  String? filePath,
+  String? contentUri,
+  required String newFullFileName,
+}) async {
+  if (!Platform.isAndroid) {
+    return const MediaRenameResult(renamed: false, fallbackMetaOnly: true);
+  }
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('renameDeviceFile', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'newFileName': newFullFileName,
+    });
+    if (raw is Map) return MediaRenameResult.fromMap(raw);
+  } catch (e) {
+    return MediaRenameResult(renamed: false, error: e.toString());
+  }
+  return MediaRenameResult.failed;
+}
+
+Future<Map<String, dynamic>> moveFileToTrashImpl({
+  String? filePath,
+  String? contentUri,
+  required String trashId,
+  required String originalName,
+}) async {
+  if (!Platform.isAndroid) return {'ok': false};
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('moveFileToTrash', {
+      'filePath': filePath,
+      'contentUri': contentUri,
+      'trashId': trashId,
+      'originalName': originalName,
+    });
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+  } catch (_) {}
+  return {'ok': false};
+}
+
+Future<bool> restoreFileFromTrashImpl({
+  required String trashPath,
+  required String originalPath,
+}) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('restoreFileFromTrash', {
+      'trashPath': trashPath,
+      'originalPath': originalPath,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> deleteTrashedFileImpl(String trashPath) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('deleteTrashedFile', {
+      'trashPath': trashPath,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
 }

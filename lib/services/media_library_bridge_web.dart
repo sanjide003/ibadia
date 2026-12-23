@@ -22,6 +22,8 @@ bool isNativeAutoScanSupportedImpl() => false;
 
 void setOnExternalFileHandlerImpl(ExternalMediaHandler? handler) {}
 
+void setOnMediaChangedHandlerImpl(MediaLibraryChangedHandler? handler) {}
+
 Future<MediaLibraryItem?> consumeInitialExternalFileImpl() async => null;
 
 Future<StoragePermissionInfo> getStoragePermissionStatusImpl() async =>
@@ -252,3 +254,38 @@ Future<void> setScreenBrightnessImpl(double? brightness) async {}
 Future<double?> getSystemVolumeImpl() async => null;
 
 Future<void> setSystemVolumeImpl(double volume) async {}
+
+Future<List<MediaLibraryItem>> scanMediaSinceImpl(int sinceEpochMs) async =>
+    const [];
+
+Future<Uint8List?> getPdfThumbnailImpl(MediaLibraryItem item) async => null;
+
+Future<Map<String, dynamic>> searchPdfTextImpl({
+  String? filePath,
+  String? contentUri,
+  required String query,
+}) async =>
+    {'hasText': false, 'hits': const <PdfSearchHit>[]};
+
+Future<MediaRenameResult> renameDeviceFileImpl({
+  String? filePath,
+  String? contentUri,
+  required String newFullFileName,
+}) async =>
+    const MediaRenameResult(renamed: false, fallbackMetaOnly: true);
+
+Future<Map<String, dynamic>> moveFileToTrashImpl({
+  String? filePath,
+  String? contentUri,
+  required String trashId,
+  required String originalName,
+}) async =>
+    {'ok': false};
+
+Future<bool> restoreFileFromTrashImpl({
+  required String trashPath,
+  required String originalPath,
+}) async =>
+    false;
+
+Future<bool> deleteTrashedFileImpl(String trashPath) async => false;

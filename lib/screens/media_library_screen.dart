@@ -71,12 +71,13 @@ Future<void> openAnyMediaItem(
   );
 }
 
-enum _HubView { home, starred, folders, downloads, kind }
+enum _HubView { home, starred, folders, downloads, kind, trash }
 
 enum _SortMode { recent, name, size, type }
 
-/// AnyFile — Unified Multi-Format Classroom Hub (PDF, Video, Audio, Image, Excel, Word, PPT)
-/// with Starred, unlimited nested My Folders, Ibadia Downloads shortcut, and Search.
+/// AnyFile — Unified Multi-Format Classroom Hub (PDF, Video, Audio, Image, Excel, Word, PPT, Whiteboard)
+/// with instant cached boot, live delta sync, disk thumbnails, Starred, nested My Folders,
+/// Ibadia Downloads, Trash (Restore / Delete Permanently), and full file actions.
 class MediaLibraryScreen extends ConsumerStatefulWidget {
   const MediaLibraryScreen({super.key});
 
@@ -87,11 +88,13 @@ class MediaLibraryScreen extends ConsumerStatefulWidget {
 class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     with WidgetsBindingObserver {
   final TextEditingController _searchCtrl = TextEditingController();
-  final Map<String, Uint8List?> _videoThumbs = {};
+  final Map<String, Uint8List?> _thumbs = {};
+  final Set<String> _thumbInFlight = {};
 
   List<MediaLibraryItem> _allItems = [];
   List<SavedWhiteboardNote> _wbNotes = [];
   List<MediaFolder> _folders = [];
+  List<TrashMediaItem> _trashItems = [];
   Map<String, MediaItemMeta> _metaMap = {};
   StoragePermissionInfo _perm = StoragePermissionInfo.unsupported;
 
@@ -103,27 +106,36 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
 
   _HubView _view = _HubView.home;
   MediaKind? _activeKind;
+  String? _activeFolderChip;
   String? _activeFolderId; // null => top-level My Folders
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    MediaLibraryBridge.instance.setOnMediaChangedHandler(() {
+      if (mounted) unawaited(_scanIncremental());
+    });
     unawaited(_bootstrap());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    MediaLibraryBridge.instance.setOnMediaChangedHandler(null);
     _searchCtrl.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _waitingForPerm) {
-      _waitingForPerm = false;
-      unawaited(_refreshPermissionAndScan());
+    if (state == AppLifecycleState.resumed) {
+      if (_waitingForPerm) {
+        _waitingForPerm = false;
+        unawaited(_refreshPermissionAndScan());
+      } else if (MediaLibraryBridge.instance.isNativeAutoScanSupported) {
+        unawaited(_scanIncremental());
+      }
     }
   }
 
@@ -168,18 +180,25 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
     final wbNotes = await WhiteboardStorageService.loadNotes();
+    final cached = await MediaLibraryService.instance.loadCachedIndex();
+    final trash = await MediaLibraryService.instance.loadTrash();
     final perm = await MediaLibraryBridge.instance.getStoragePermissionStatus();
     if (!mounted) return;
     setState(() {
       _folders = folders;
       _metaMap = meta;
       _wbNotes = wbNotes;
+      _trashItems = trash;
       _perm = perm;
-      _allItems = _mergeAll(wbNotes: wbNotes);
+      _allItems = _mergeAll(scanned: cached, wbNotes: wbNotes);
       _initialLoaded = true;
     });
     if (MediaLibraryBridge.instance.isNativeAutoScanSupported) {
-      unawaited(_scanStorage());
+      if (cached.isEmpty) {
+        unawaited(_scanStorage());
+      } else {
+        unawaited(_scanIncremental());
+      }
     }
   }
 
@@ -190,17 +209,50 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     await _scanStorage();
   }
 
+  Future<void> _scanIncremental() async {
+    if (_scanning || !MediaLibraryBridge.instance.isNativeAutoScanSupported) {
+      return;
+    }
+    final lastMs = await MediaLibraryService.instance.getLastIndexSyncMs();
+    if (lastMs <= 0) {
+      await _scanStorage();
+      return;
+    }
+    final sinceMs = lastMs > 5000 ? lastMs - 5000 : 0;
+    final delta = await MediaLibraryBridge.instance.scanMediaSince(sinceMs);
+    if (!mounted) return;
+    if (delta.isEmpty) return;
+
+    final byKey = <String, MediaLibraryItem>{};
+    for (final it in _allItems) {
+      if (!it.isWhiteboard) byKey[it.stableKey] = it;
+    }
+    for (final it in delta) {
+      byKey[it.stableKey] = it;
+    }
+    final wbNotes = await WhiteboardStorageService.loadNotes();
+    final merged = _mergeAll(scanned: byKey.values.toList(), wbNotes: wbNotes);
+    if (!mounted) return;
+    setState(() {
+      _wbNotes = wbNotes;
+      _allItems = merged;
+    });
+    unawaited(MediaLibraryService.instance.saveCachedIndex(merged));
+  }
+
   Future<void> _scanStorage() async {
     if (_scanning) return;
     setState(() => _scanning = true);
     try {
       final scanned = await MediaLibraryBridge.instance.scanAllDeviceMedia();
       final wbNotes = await WhiteboardStorageService.loadNotes();
+      final merged = _mergeAll(scanned: scanned, wbNotes: wbNotes);
       if (!mounted) return;
       setState(() {
         _wbNotes = wbNotes;
-        _allItems = _mergeAll(scanned: scanned, wbNotes: wbNotes);
+        _allItems = merged;
       });
+      unawaited(MediaLibraryService.instance.saveCachedIndex(merged));
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -210,11 +262,13 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final folders = await MediaLibraryService.instance.loadFolders();
     final meta = await MediaLibraryService.instance.loadAllMeta();
     final wbNotes = await WhiteboardStorageService.loadNotes();
+    final trash = await MediaLibraryService.instance.loadTrash();
     if (!mounted) return;
     setState(() {
       _folders = folders;
       _metaMap = meta;
       _wbNotes = wbNotes;
+      _trashItems = trash;
       final nonWb = _allItems.where((it) => !it.isWhiteboard).toList();
       final byKey = <String, MediaLibraryItem>{};
       for (final it in nonWb) {
@@ -367,6 +421,10 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
       case _HubView.kind:
         if (_activeKind != null) {
           source = source.where((it) => it.kind == _activeKind);
+          if (_activeFolderChip != null && _activeFolderChip!.isNotEmpty) {
+            source = source
+                .where((it) => it.immediateFolderName == _activeFolderChip);
+          }
         }
         break;
       case _HubView.folders:
@@ -376,10 +434,27 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
         source = source
             .where((it) => _metaFor(it).folderIds.contains(_activeFolderId));
         break;
+      case _HubView.trash:
       case _HubView.home:
         return const [];
     }
     return _sortItems(source.toList());
+  }
+
+  List<({String name, int count})> _folderChipsForActiveKind() {
+    if (_view != _HubView.kind || _activeKind == null) return const [];
+    final counts = <String, int>{};
+    for (final it in _allItems) {
+      if (it.kind != _activeKind) continue;
+      final folder = it.immediateFolderName;
+      if (folder.isEmpty) continue;
+      counts[folder] = (counts[folder] ?? 0) + 1;
+    }
+    final list = counts.entries
+        .map((e) => (name: e.key, count: e.value))
+        .toList()
+      ..sort((a, b) => b.count.compareTo(a.count));
+    return list.length > 12 ? list.sublist(0, 12) : list;
   }
 
   MediaFolder? _findFolder(String id) {
@@ -404,6 +479,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
       setState(() {
         _view = _HubView.home;
         _activeKind = null;
+        _activeFolderChip = null;
         _activeFolderId = null;
       });
     }
@@ -490,16 +566,21 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     });
   }
 
-  Future<Uint8List?> _ensureVideoThumb(MediaLibraryItem item) async {
-    if (!item.isVideo || kIsWeb) return null;
-    if (_videoThumbs.containsKey(item.stableKey)) {
-      return _videoThumbs[item.stableKey];
+  Future<void> _ensureThumb(MediaLibraryItem item) async {
+    if (kIsWeb || (!item.isVideo && !item.isPdf)) return;
+    final key = item.stableKey;
+    if (_thumbs.containsKey(key) || _thumbInFlight.contains(key)) return;
+    _thumbInFlight.add(key);
+    try {
+      final bytes = item.isVideo
+          ? await MediaLibraryBridge.instance.getVideoThumbnail(item)
+          : await MediaLibraryBridge.instance.getPdfThumbnail(item);
+      if (mounted) {
+        setState(() => _thumbs[key] = bytes);
+      }
+    } finally {
+      _thumbInFlight.remove(key);
     }
-    final bytes = await MediaLibraryBridge.instance.getVideoThumbnail(item);
-    if (mounted) {
-      setState(() => _videoThumbs[item.stableKey] = bytes);
-    }
-    return bytes;
   }
 
   String _currentTitle(AppStrings t) {
@@ -511,6 +592,8 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
         return t.mediaTabStarred;
       case _HubView.downloads:
         return t.anyFileDownloads;
+      case _HubView.trash:
+        return t.anyFileTrashTitle;
       case _HubView.folders:
         if (_activeFolderId == null) return t.anyFileMyFolders;
         return _findFolder(_activeFolderId!)?.name ?? t.anyFileMyFolders;
@@ -519,6 +602,297 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
             ? MediaFormatMeta.label(_activeKind!, t)
             : t.anyFileTitle;
     }
+  }
+
+  Future<void> _renameFileItem(
+    AppStrings t,
+    MediaLibraryItem item,
+    String currentTitle,
+  ) async {
+    if (item.isWhiteboard && item.whiteboardNoteId != null) {
+      final next = await showMediaRenameDialog(
+        context,
+        strings: t,
+        title: t.mediaRenameFile,
+        currentName: currentTitle,
+      );
+      if (next != null) {
+        await WhiteboardStorageService.renameNote(
+          id: item.whiteboardNoteId!,
+          newTitle: next,
+        );
+        await _reloadMetaAndFolders();
+      }
+      return;
+    }
+
+    final newFullName = await showLockedExtensionRenameDialog(
+      context,
+      strings: t,
+      item: item,
+      currentDisplayName: currentTitle,
+    );
+    if (newFullName == null || !mounted) return;
+
+    if (kIsWeb || item.path.isEmpty) {
+      await MediaLibraryService.instance
+          .setCustomTitle(item.stableKey, newFullName);
+      await _reloadMetaAndFolders();
+      return;
+    }
+
+    final oldKey = item.stableKey;
+    final res = await MediaLibraryBridge.instance.renameDeviceFile(
+      filePath: item.path,
+      contentUri: item.contentUri,
+      newFullFileName: newFullName,
+    );
+    if (!mounted) return;
+    if (res.renamed) {
+      final updated = item.copyWith(
+        name: res.newName.isNotEmpty ? res.newName : newFullName,
+        path: res.newPath.isNotEmpty ? res.newPath : item.path,
+        contentUri: res.contentUri.isNotEmpty ? res.contentUri : item.contentUri,
+      );
+      await MediaLibraryService.instance.migrateItemKey(oldKey, updated.stableKey);
+      final meta = await MediaLibraryService.instance.loadAllMeta();
+      final nextList = _allItems
+          .map((e) => e.stableKey == oldKey ? updated : e)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _metaMap = meta;
+        _allItems = nextList;
+        final cachedThumb = _thumbs.remove(oldKey);
+        if (cachedThumb != null) _thumbs[updated.stableKey] = cachedThumb;
+      });
+      unawaited(MediaLibraryService.instance.saveCachedIndex(nextList));
+      showTopForegroundNotice(
+        context,
+        message: t.anyFileRenamedOk,
+        textDirection: t.textDirection,
+        icon: Icons.check_circle_rounded,
+      );
+    } else if (res.fallbackMetaOnly) {
+      await MediaLibraryService.instance
+          .setCustomTitle(item.stableKey, newFullName);
+      await _reloadMetaAndFolders();
+      if (!mounted) return;
+      showTopForegroundNotice(
+        context,
+        message: t.anyFileRenameFallbackMeta,
+        textDirection: t.textDirection,
+        icon: Icons.info_outline_rounded,
+      );
+    } else {
+      showTopForegroundNotice(
+        context,
+        message: t.anyFileRenameFailed,
+        textDirection: t.textDirection,
+        icon: Icons.error_outline_rounded,
+      );
+    }
+  }
+
+  Future<void> _moveItemToTrash(AppStrings t, MediaLibraryItem item) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: AlertDialog(
+          title: Text(t.anyFileMoveToTrash),
+          content: Text(t.anyFileMoveToTrashConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.anyFileCancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.anyFileMoveToTrash),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final trashId = 'tr_${DateTime.now().millisecondsSinceEpoch}';
+    final res = await MediaLibraryBridge.instance.moveFileToTrash(
+      filePath: item.path.isNotEmpty ? item.path : null,
+      contentUri: item.contentUri.isNotEmpty ? item.contentUri : null,
+      trashId: trashId,
+      originalName: item.name,
+    );
+    if (!mounted) return;
+    if (res['ok'] != true) {
+      showTopForegroundNotice(
+        context,
+        message: t.anyFileTrashFailed,
+        textDirection: t.textDirection,
+        icon: Icons.error_outline_rounded,
+      );
+      return;
+    }
+
+    final entry = TrashMediaItem(
+      id: trashId,
+      originalName: item.name,
+      originalPath: (res['originalPath'] as String?) ?? item.path,
+      trashPath: (res['trashPath'] as String?) ?? '',
+      mimeType: item.mimeType,
+      extension: item.effectiveExtension,
+      kind: item.kind,
+      sizeBytes: item.sizeBytes,
+      deletedAtMs: DateTime.now().millisecondsSinceEpoch,
+      metaSnapshot: _metaMap[item.stableKey],
+    );
+    final updatedTrash = await MediaLibraryService.instance.addTrashItem(entry);
+    final nextItems =
+        _allItems.where((e) => e.stableKey != item.stableKey).toList();
+    if (!mounted) return;
+    setState(() {
+      _trashItems = updatedTrash;
+      _allItems = nextItems;
+      _thumbs.remove(item.stableKey);
+    });
+    unawaited(MediaLibraryService.instance.saveCachedIndex(nextItems));
+    showTopForegroundNotice(
+      context,
+      message: t.anyFileMovedToTrash,
+      textDirection: t.textDirection,
+      icon: Icons.delete_outline_rounded,
+    );
+  }
+
+  Future<void> _restoreTrashItem(AppStrings t, TrashMediaItem entry) async {
+    final ok = await MediaLibraryBridge.instance.restoreFileFromTrash(
+      trashPath: entry.trashPath,
+      originalPath: entry.originalPath,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      showTopForegroundNotice(
+        context,
+        message: t.anyFileRestoreFailed,
+        textDirection: t.textDirection,
+        icon: Icons.error_outline_rounded,
+      );
+      return;
+    }
+    final updatedTrash =
+        await MediaLibraryService.instance.removeTrashItem(entry.id);
+    if (entry.metaSnapshot != null && entry.originalPath.isNotEmpty) {
+      await MediaLibraryService.instance.updateMeta(
+        entry.originalPath,
+        (_) => entry.metaSnapshot!,
+      );
+    }
+    final meta = await MediaLibraryService.instance.loadAllMeta();
+    if (!mounted) return;
+    setState(() {
+      _trashItems = updatedTrash;
+      _metaMap = meta;
+    });
+    unawaited(_scanStorage());
+    showTopForegroundNotice(
+      context,
+      message: t.anyFileRestoredNotice,
+      textDirection: t.textDirection,
+      icon: Icons.restore_from_trash_rounded,
+    );
+  }
+
+  Future<void> _deleteTrashPermanently(
+    AppStrings t,
+    TrashMediaItem entry,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: AlertDialog(
+          title: Text(t.anyFileDeletePermanently),
+          content: Text(t.anyFileDeletePermConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.anyFileCancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.anyFileDeletePermanently),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    await MediaLibraryBridge.instance.deleteTrashedFile(entry.trashPath);
+    if (entry.originalPath.isNotEmpty) {
+      await MediaLibraryService.instance.removeItemData(entry.originalPath);
+    }
+    final updatedTrash =
+        await MediaLibraryService.instance.removeTrashItem(entry.id);
+    if (!mounted) return;
+    setState(() => _trashItems = updatedTrash);
+    showTopForegroundNotice(
+      context,
+      message: t.anyFileDeletedPermanently,
+      textDirection: t.textDirection,
+      icon: Icons.delete_forever_rounded,
+    );
+  }
+
+  Future<void> _emptyTrash(AppStrings t) async {
+    if (_trashItems.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: AlertDialog(
+          title: Text(t.anyFileEmptyTrashBtn),
+          content: Text(t.anyFileEmptyTrashConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.anyFileCancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.anyFileEmptyTrashBtn),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    for (final entry in _trashItems) {
+      await MediaLibraryBridge.instance.deleteTrashedFile(entry.trashPath);
+      if (entry.originalPath.isNotEmpty) {
+        await MediaLibraryService.instance.removeItemData(entry.originalPath);
+      }
+    }
+    await MediaLibraryService.instance.saveTrash(const []);
+    if (!mounted) return;
+    setState(() => _trashItems = []);
+    showTopForegroundNotice(
+      context,
+      message: t.anyFileDeletedPermanently,
+      textDirection: t.textDirection,
+      icon: Icons.delete_sweep_rounded,
+    );
   }
 
   @override
@@ -573,12 +947,24 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
               ],
             ),
             actions: [
-              IconButton(
-                tooltip: t.mediaImportFiles,
-                icon: const Icon(Icons.add_circle_outline_rounded),
-                onPressed: () => unawaited(_importFiles(t)),
-              ),
-              if (MediaLibraryBridge.instance.isNativeAutoScanSupported)
+              if (_view == _HubView.trash && _trashItems.isNotEmpty && !isSearching)
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: () => unawaited(_emptyTrash(t)),
+                  icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+                  label: Text(
+                    t.anyFileEmptyTrashBtn,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              if (_view != _HubView.trash)
+                IconButton(
+                  tooltip: t.mediaImportFiles,
+                  icon: const Icon(Icons.add_circle_outline_rounded),
+                  onPressed: () => unawaited(_importFiles(t)),
+                ),
+              if (_view != _HubView.trash &&
+                  MediaLibraryBridge.instance.isNativeAutoScanSupported)
                 IconButton(
                   tooltip: t.mediaRescan,
                   icon: _scanning
@@ -696,7 +1082,9 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                               ? _buildHomeHub(t)
                               : _view == _HubView.folders
                                   ? _buildNestedFoldersView(t)
-                                  : _buildItemsList(t, _currentItems()),
+                                  : _view == _HubView.trash
+                                      ? _buildTrashView(t)
+                                      : _buildItemsList(t, _currentItems()),
                     ),
                   ],
                 ),
@@ -806,6 +1194,52 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           ),
           const SizedBox(height: 10),
 
+          // Compact Trash Shortcut Bar (hidden only on Web where local Trash isn't used)
+          if (!kIsWeb) ...[
+            Material(
+              color: isDark ? const Color(0xFF1F1616) : const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _view = _HubView.trash),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFDC2626).withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFDC2626),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${t.anyFileTrashTitle}  •  ${_trashItems.length}',
+                          style: TextStyle(
+                            fontSize: 12.8,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
           // Compact 3-column Format Grid (7 formats + Whiteboard = 8 tiles)
           GridView.builder(
             shrinkWrap: true,
@@ -829,6 +1263,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 onTap: () => setState(() {
                   _view = _HubView.kind;
                   _activeKind = kind;
+                  _activeFolderChip = null;
                 }),
               );
             },
@@ -1038,10 +1473,167 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     );
   }
 
+  Widget _buildTrashView(AppStrings t) {
+    final cs = Theme.of(context).colorScheme;
+    if (_trashItems.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.delete_outline_rounded,
+                size: 56,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                t.anyFileTrashEmptyState,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
+      itemCount: _trashItems.length,
+      itemBuilder: (_, i) {
+        final entry = _trashItems[i];
+        final accent = MediaFormatMeta.accent(entry.kind);
+        final dt = DateTime.fromMillisecondsSinceEpoch(entry.deletedAtMs);
+        final dateStr =
+            '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    MediaFormatMeta.icon(entry.kind),
+                    color: accent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.originalName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${entry.formattedSize} • $dateStr',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        '${t.anyFileTrashOriginalLocation}: ${entry.originalFolderLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: t.anyFileRestoreBtn,
+                  icon: const Icon(
+                    Icons.restore_from_trash_rounded,
+                    color: Color(0xFF047857),
+                    size: 21,
+                  ),
+                  onPressed: () => unawaited(_restoreTrashItem(t, entry)),
+                ),
+                IconButton(
+                  tooltip: t.anyFileDeletePermanently,
+                  icon: const Icon(
+                    Icons.delete_forever_rounded,
+                    color: Color(0xFFDC2626),
+                    size: 21,
+                  ),
+                  onPressed: () => unawaited(_deleteTrashPermanently(t, entry)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildItemsList(AppStrings t, List<MediaLibraryItem> items) {
     final cs = Theme.of(context).colorScheme;
+    final folderChips = _view == _HubView.kind && _searchQuery.trim().isEmpty
+        ? _folderChipsForActiveKind()
+        : const <({String name, int count})>[];
     return Column(
       children: [
+        if (folderChips.length >= 2)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    selected: _activeFolderChip == null,
+                    label: Text(
+                      t.anyFileAllFoldersChip,
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onSelected: (_) => setState(() => _activeFolderChip = null),
+                  ),
+                ),
+                for (final chip in folderChips)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilterChip(
+                      visualDensity: VisualDensity.compact,
+                      selected: _activeFolderChip == chip.name,
+                      label: Text(
+                        '${chip.name} (${chip.count})',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      onSelected: (sel) => setState(
+                        () => _activeFolderChip = sel ? chip.name : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         // Sort bar + count
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
@@ -1128,10 +1720,13 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     final accent = MediaFormatMeta.accent(item.kind);
     final title = _displayTitleFor(item);
     final ext = item.effectiveExtension.toUpperCase();
-    final thumb = _videoThumbs[item.stableKey];
+    final thumb = _thumbs[item.stableKey];
+    final cs = Theme.of(context).colorScheme;
 
-    if (item.isVideo && !kIsWeb && !_videoThumbs.containsKey(item.stableKey)) {
-      unawaited(_ensureVideoThumb(item));
+    if ((item.isVideo || item.isPdf) &&
+        !kIsWeb &&
+        !_thumbs.containsKey(item.stableKey)) {
+      unawaited(_ensureThumb(item));
     }
 
     return Card(
@@ -1148,7 +1743,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           ),
           clipBehavior: Clip.antiAlias,
           child: thumb != null && thumb.isNotEmpty
-              ? Image.memory(thumb, fit: BoxFit.cover)
+              ? Image.memory(thumb, fit: BoxFit.cover, gaplessPlayback: true)
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -1171,16 +1766,44 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
-        subtitle: Text(
-          [
-            if (ext.isNotEmpty) ext,
-            item.formattedSize,
-            if (item.formattedDuration.isNotEmpty) item.formattedDuration,
-            if (item.isInIbadiaDownloads) 'Ibadia',
-          ].join(' • '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11.5),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              [
+                if (ext.isNotEmpty) ext,
+                item.formattedSize,
+                if (item.formattedDuration.isNotEmpty) item.formattedDuration,
+                if (item.isInIbadiaDownloads) 'Ibadia',
+              ].join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            if (!item.isWhiteboard)
+              Row(
+                children: [
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 12,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 3),
+                  Expanded(
+                    child: Text(
+                      item.folderLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
         onTap: () async {
           await openAnyMediaItem(
@@ -1217,6 +1840,13 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 if (act == 'open_wb') {
                   await openAnyMediaItem(context, item, meta: meta);
                   await _reloadMetaAndFolders();
+                } else if (act == 'info') {
+                  await showMediaInfoDialog(
+                    context,
+                    strings: t,
+                    item: item,
+                    displayTitle: title,
+                  );
                 } else if (act == 'folder') {
                   final updated = await showAssignMediaFoldersDialog(
                     context,
@@ -1251,24 +1881,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     }
                   }
                 } else if (act == 'rename') {
-                  final next = await showMediaRenameDialog(
-                    context,
-                    strings: t,
-                    title: t.mediaRenameFile,
-                    currentName: title,
-                  );
-                  if (next != null) {
-                    if (item.isWhiteboard && item.whiteboardNoteId != null) {
-                      await WhiteboardStorageService.renameNote(
-                        id: item.whiteboardNoteId!,
-                        newTitle: next,
-                      );
-                    } else {
-                      await MediaLibraryService.instance
-                          .setCustomTitle(item.stableKey, next);
-                    }
-                    await _reloadMetaAndFolders();
-                  }
+                  await _renameFileItem(t, item, title);
                 } else if (act == 'delete_wb') {
                   if (item.whiteboardNoteId != null) {
                     final ok = await confirmDiscardUnsavedChanges(
@@ -1282,14 +1895,24 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                       await _reloadMetaAndFolders();
                     }
                   }
+                } else if (act == 'trash') {
+                  await _moveItemToTrash(t, item);
                 } else if (act == 'share') {
                   await shareMediaItem(item, displayTitle: title);
                 } else if (act == 'external') {
-                  await MediaLibraryBridge.instance.openExternalApp(
+                  final ok = await MediaLibraryBridge.instance.openExternalApp(
                     filePath: item.path,
                     contentUri: item.contentUri,
                     mimeType: item.mimeType,
                   );
+                  if (!ok && mounted) {
+                    showTopForegroundNotice(
+                      context,
+                      message: t.anyFileNoExternalApp,
+                      textDirection: t.textDirection,
+                      icon: Icons.error_outline_rounded,
+                    );
+                  }
                 }
               },
               itemBuilder: (_) => [
@@ -1299,8 +1922,24 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                     child: Text(t.anyFileOpenWhiteboard),
                   ),
                 PopupMenuItem(
+                  value: 'info',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      Text(t.anyFileInfoTitle),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
                   value: 'folder',
-                  child: Text(t.anyFileAddToFolders),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.folder_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Text(t.anyFileAddToFolders),
+                    ],
+                  ),
                 ),
                 if (item.isWhiteboard)
                   PopupMenuItem(
@@ -1309,17 +1948,53 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                   ),
                 PopupMenuItem(
                   value: 'rename',
-                  child: Text(t.mediaRenameFile),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      Text(t.mediaRenameFile),
+                    ],
+                  ),
                 ),
                 if (!item.isWhiteboard)
                   PopupMenuItem(
                     value: 'share',
-                    child: Text(t.share),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.share_rounded, size: 18),
+                        const SizedBox(width: 8),
+                        Text(t.share),
+                      ],
+                    ),
                   ),
                 if (!item.isWhiteboard && !kIsWeb)
                   PopupMenuItem(
                     value: 'external',
-                    child: Text(t.anyFileOpenExternal),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.open_in_new_rounded, size: 18),
+                        const SizedBox(width: 8),
+                        Text(t.anyFileOpenExternal),
+                      ],
+                    ),
+                  ),
+                if (!item.isWhiteboard && !kIsWeb)
+                  PopupMenuItem(
+                    value: 'trash',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: Color(0xFFDC2626),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          t.anyFileMoveToTrash,
+                          style: const TextStyle(color: Color(0xFFDC2626)),
+                        ),
+                      ],
+                    ),
                   ),
                 if (item.isWhiteboard)
                   PopupMenuItem(

@@ -5,10 +5,11 @@ import 'media_library_bridge_web.dart'
 import 'media_library_models.dart';
 
 typedef ExternalMediaHandler = void Function(MediaLibraryItem item);
+typedef MediaLibraryChangedHandler = void Function();
 
 /// Cross-platform bridge for device storage scanning, Open With intents,
-/// native Android PdfRenderer / Web pdf.js rendering, video thumbnails,
-/// and Web Blob URL management.
+/// native Android PdfRenderer / Web pdf.js rendering, video/PDF thumbnails,
+/// offline PDF text search, real rename, Trash, and Web Blob URL management.
 class MediaLibraryBridge {
   MediaLibraryBridge._();
   static final MediaLibraryBridge instance = MediaLibraryBridge._();
@@ -17,6 +18,10 @@ class MediaLibraryBridge {
 
   void setOnExternalFileHandler(ExternalMediaHandler? handler) {
     impl.setOnExternalFileHandlerImpl(handler);
+  }
+
+  void setOnMediaChangedHandler(MediaLibraryChangedHandler? handler) {
+    impl.setOnMediaChangedHandlerImpl(handler);
   }
 
   Future<MediaLibraryItem?> consumeInitialExternalFile() {
@@ -169,4 +174,57 @@ class MediaLibraryBridge {
 
   Future<void> setSystemVolume(double volume) =>
       impl.setSystemVolumeImpl(volume);
+
+  Future<List<MediaLibraryItem>> scanMediaSince(int sinceEpochMs) =>
+      impl.scanMediaSinceImpl(sinceEpochMs);
+
+  Future<Uint8List?> getPdfThumbnail(MediaLibraryItem item) =>
+      impl.getPdfThumbnailImpl(item);
+
+  Future<Map<String, dynamic>> searchPdfText({
+    String? filePath,
+    String? contentUri,
+    required String query,
+  }) =>
+      impl.searchPdfTextImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        query: query,
+      );
+
+  Future<MediaRenameResult> renameDeviceFile({
+    String? filePath,
+    String? contentUri,
+    required String newFullFileName,
+  }) =>
+      impl.renameDeviceFileImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        newFullFileName: newFullFileName,
+      );
+
+  Future<Map<String, dynamic>> moveFileToTrash({
+    String? filePath,
+    String? contentUri,
+    required String trashId,
+    required String originalName,
+  }) =>
+      impl.moveFileToTrashImpl(
+        filePath: filePath,
+        contentUri: contentUri,
+        trashId: trashId,
+        originalName: originalName,
+      );
+
+  Future<bool> restoreFileFromTrash({
+    required String trashPath,
+    required String originalPath,
+  }) =>
+      impl.restoreFileFromTrashImpl(
+        trashPath: trashPath,
+        originalPath: originalPath,
+      );
+
+  Future<bool> deleteTrashedFile(String trashPath) =>
+      impl.deleteTrashedFileImpl(trashPath);
 }

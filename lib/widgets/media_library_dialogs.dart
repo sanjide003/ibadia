@@ -523,3 +523,258 @@ Future<void> shareMediaItem(
     await Share.share(name);
   } catch (_) {}
 }
+
+String _formatDateMs(int ms) {
+  if (ms <= 0) return '—';
+  final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  return '$y-$m-$d  $hh:$mm';
+}
+
+/// Shows detailed metadata for a file inside AnyFile or any viewer/editor.
+Future<void> showMediaInfoDialog(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required String displayTitle,
+}) async {
+  final ext = item.effectiveExtension.toUpperCase();
+  final formatText = [
+    if (ext.isNotEmpty) ext,
+    if (item.mimeType.isNotEmpty) item.mimeType,
+  ].join(' • ');
+
+  Widget infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Colors.grey,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SelectableText(
+              value.isNotEmpty ? value : '—',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: strings.textDirection,
+      child: AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              MediaFormatMeta.icon(item.kind),
+              color: MediaFormatMeta.accent(item.kind),
+              size: 22,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                strings.anyFileInfoTitle,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              infoRow(strings.anyFileInfoName, displayTitle),
+              infoRow(
+                strings.anyFileInfoLocation,
+                item.path.isNotEmpty ? item.folderLabel : item.contentUri,
+              ),
+              infoRow(strings.anyFileInfoFormat, formatText),
+              infoRow(strings.anyFileInfoSize, item.formattedSize),
+              infoRow(
+                strings.anyFileInfoModified,
+                _formatDateMs(item.dateModifiedMs),
+              ),
+              if (item.formattedDuration.isNotEmpty)
+                infoRow(strings.anyFileInfoDuration, item.formattedDuration),
+              if (item.path.isNotEmpty) ...[
+                const Divider(height: 16),
+                SelectableText(
+                  item.path,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(strings.closeLabel),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Rename dialog that lets the user edit ONLY the base file name while keeping
+/// the original extension (`.pdf`, `.mp4`, etc.) locked and non-editable.
+Future<String?> showLockedExtensionRenameDialog(
+  BuildContext context, {
+  required AppStrings strings,
+  required MediaLibraryItem item,
+  required String currentDisplayName,
+}) async {
+  if (item.isWhiteboard) {
+    return showMediaRenameDialog(
+      context,
+      strings: strings,
+      title: strings.mediaRenameFile,
+      currentName: currentDisplayName,
+    );
+  }
+  final extWithDot = item.extensionWithDot;
+  String initialStem = currentDisplayName;
+  if (extWithDot.isNotEmpty &&
+      initialStem.toLowerCase().endsWith(extWithDot.toLowerCase())) {
+    initialStem =
+        initialStem.substring(0, initialStem.length - extWithDot.length);
+  }
+  final ctrl = TextEditingController(text: initialStem);
+  String? errorText;
+  final illegal = RegExp(r'[\\/:*?"<>|]');
+
+  final res = await showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        void submit() {
+          final stem = ctrl.text.trim();
+          if (stem.isEmpty || illegal.hasMatch(stem)) {
+            setLocal(() => errorText = strings.anyFileInvalidFileName);
+            return;
+          }
+          Navigator.pop(ctx, '$stem$extWithDot');
+        }
+
+        return Directionality(
+          textDirection: strings.textDirection,
+          child: AlertDialog(
+            title: Text(strings.mediaRenameFile),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ctrl,
+                        autofocus: true,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) {
+                          if (errorText != null) {
+                            setLocal(() => errorText = null);
+                          }
+                        },
+                        onSubmitted: (_) => submit(),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          errorText: errorText,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (extWithDot.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.grey.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          extWithDot,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (extWithDot.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.lock_outline_rounded,
+                        size: 14,
+                        color: Colors.grey,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          strings.anyFileExtensionLocked,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(strings.anyFileCancel),
+              ),
+              FilledButton(
+                onPressed: submit,
+                child: Text(strings.whiteboardDoneLabel),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  ctrl.dispose();
+  return res;
+}
