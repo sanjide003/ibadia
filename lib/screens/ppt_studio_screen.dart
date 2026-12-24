@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -104,12 +103,10 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
 
     try {
       Uint8List? bytes = widget.initialBytes;
-      if (bytes == null) {
-        bytes = await MediaLibraryBridge.instance.readFileBytes(
-          filePath: widget.item.path,
-          contentUri: widget.item.contentUri,
-        );
-      }
+      bytes ??= await MediaLibraryBridge.instance.readFileBytes(
+        filePath: widget.item.path,
+        contentUri: widget.item.contentUri,
+      );
       final deck = (bytes == null || bytes.isEmpty)
           ? OoxmlPptxDeck.blank()
           : OoxmlPptxDeck.parsePptx(bytes);

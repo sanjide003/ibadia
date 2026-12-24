@@ -361,7 +361,13 @@ class OoxmlPptxDeck {
   factory OoxmlPptxDeck.blank() {
     final bytes = OoxmlTemplates.buildPptx(
       slides: const [
-        (title: 'Title Slide', bullets: ['Add your subtitle here']),
+        (
+          title: 'Title Slide',
+          body: 'Add your subtitle here',
+          bgHex: 'FFFFFF',
+          accentHex: 'C2410C',
+          fgHex: '111827',
+        ),
       ],
     );
     return OoxmlPptxDeck.parsePptx(bytes);
@@ -595,7 +601,7 @@ class OoxmlPptxDeck {
     bool bullets = false;
     bool rtl = false;
     String align = 'left';
-    int textColor = theme.dk1;
+    int textColor = theme.colors['dk1'] ?? 0xFF111827;
     String fontFamily = 'PlusJakartaSans';
 
     if (txBody != null) {

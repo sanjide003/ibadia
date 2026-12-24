@@ -198,12 +198,10 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
 
     try {
       Uint8List? bytes = widget.initialBytes;
-      if (bytes == null) {
-        bytes = await MediaLibraryBridge.instance.readFileBytes(
-          filePath: widget.item.path,
-          contentUri: widget.item.contentUri,
-        );
-      }
+      bytes ??= await MediaLibraryBridge.instance.readFileBytes(
+        filePath: widget.item.path,
+        contentUri: widget.item.contentUri,
+      );
       final OoxmlXlsxWorkbook wb;
       if (bytes == null || bytes.isEmpty) {
         wb = OoxmlXlsxWorkbook.blank();
@@ -1547,8 +1545,8 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   Widget _buildGrid(bool isDark, ColorScheme cs) {
     final cols = _colCount;
     final visibleRows = _visibleRowIndices();
-    final fRows = _sheet.freezeRows.clamp(0, math.min(3, visibleRows.length));
-    final fCols = _sheet.freezeCols.clamp(0, math.min(2, cols));
+    final int fRows = _sheet.freezeRows.clamp(0, math.min(3, visibleRows.length)).toInt();
+    final int fCols = _sheet.freezeCols.clamp(0, math.min(2, cols)).toInt();
 
     final gridLineColor = isDark ? const Color(0xFF28343B) : const Color(0xFFE2E8F0);
     final headerBg = isDark ? const Color(0xFF1B242A) : const Color(0xFFF1F5F9);
@@ -2020,7 +2018,7 @@ class _SimpleBarChartPainter extends CustomPainter {
     double maxVal = values.fold<double>(0.0, (m, v) => v.abs() > m ? v.abs() : m);
     if (maxVal <= 0) maxVal = 1.0;
 
-    final gap = 6.0;
+    const gap = 6.0;
     final barW = math.max(6.0, (size.width - gap * (values.length + 1)) / values.length);
     final paint = Paint()..color = color;
     final axis = Paint()

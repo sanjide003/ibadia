@@ -107,12 +107,10 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
 
     try {
       Uint8List? bytes = widget.initialBytes;
-      if (bytes == null) {
-        bytes = await MediaLibraryBridge.instance.readFileBytes(
-          filePath: widget.item.path,
-          contentUri: widget.item.contentUri,
-        );
-      }
+      bytes ??= await MediaLibraryBridge.instance.readFileBytes(
+        filePath: widget.item.path,
+        contentUri: widget.item.contentUri,
+      );
       final OoxmlDocxDocument loaded;
       if (bytes == null || bytes.isEmpty) {
         loaded = OoxmlDocxDocument.blank();

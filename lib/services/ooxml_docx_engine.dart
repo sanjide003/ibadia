@@ -465,8 +465,7 @@ class OoxmlDocxDocument {
 
   factory OoxmlDocxDocument.blank() {
     final bytes = OoxmlTemplates.buildDocx(
-      title: '',
-      paragraphs: const [''],
+      paragraphs: const [('', 'Normal')],
     );
     return OoxmlDocxDocument.parseDocx(bytes);
   }
