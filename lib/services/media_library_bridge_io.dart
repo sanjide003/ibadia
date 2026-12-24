@@ -207,6 +207,7 @@ Future<MediaSaveResult> saveFileToIbadiaDownloadsImpl({
   required Uint8List bytes,
   required String fileName,
   required String mimeType,
+  String? subfolder,
 }) async {
   if (!Platform.isAndroid) return MediaSaveResult.failed;
   try {
@@ -216,6 +217,8 @@ Future<MediaSaveResult> saveFileToIbadiaDownloadsImpl({
         'bytes': bytes,
         'fileName': fileName,
         'mimeType': mimeType,
+        if (subfolder != null && subfolder.trim().isNotEmpty)
+          'subfolder': subfolder.trim(),
       },
     );
     if (raw is Map) {

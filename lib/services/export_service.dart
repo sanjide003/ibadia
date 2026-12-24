@@ -837,12 +837,16 @@ class ExportService {
     return doc.save();
   }
 
-  /// Saves PDF directly via browser download on Web or into `Download/Ibadia` on Android.
+  /// Saves PDF directly via browser download on Web or into `Download/Ibadia(/<subfolder>)` on Android.
   static Future<bool> savePdfBytes({
     required Uint8List bytes,
     required String baseName,
+    String? subfolder,
   }) async {
     final cleanBase = _sanitizeName(baseName);
+    final cleanSub = (subfolder != null && subfolder.trim().isNotEmpty)
+        ? _sanitizeName(subfolder)
+        : null;
     if (kIsWeb) {
       await FileSaver.instance.saveFile(
         name: cleanBase,
@@ -857,6 +861,7 @@ class ExportService {
       bytes: bytes,
       fileName: '$cleanBase.pdf',
       mimeType: 'application/pdf',
+      subfolder: cleanSub,
     );
     if (nativeRes.saved) {
       return true;
@@ -871,28 +876,36 @@ class ExportService {
     return savedPath != null && savedPath.isNotEmpty;
   }
 
-  /// Saves every PNG page directly into `Download/Ibadia` on Android (scanned into Gallery),
+  /// Saves every PNG page directly into `Download/Ibadia(/<subfolder>)` on Android (scanned into Gallery),
   /// with Gal fallback on non-Android native platforms, or browser downloads on Web.
   static Future<bool> savePngPages({
     required List<Uint8List> pages,
     required String baseName,
+    String? subfolder,
+    List<String>? customBaseNames,
   }) async {
     final cleanBase = _sanitizeName(baseName);
+    final cleanSub = (subfolder != null && subfolder.trim().isNotEmpty)
+        ? _sanitizeName(subfolder)
+        : null;
     if (!kIsWeb) {
       for (int i = 0; i < pages.length; i++) {
-        final suffix = pages.length > 1 ? '_page_${i + 1}' : '';
-        final fileName = '$cleanBase$suffix.png';
+        final nameBase = (customBaseNames != null && i < customBaseNames.length)
+            ? _sanitizeName(customBaseNames[i])
+            : '$cleanBase${pages.length > 1 ? '_page_${i + 1}' : ''}';
+        final fileName = '$nameBase.png';
         final nativeRes =
             await MediaLibraryBridge.instance.saveFileToIbadiaDownloads(
           bytes: pages[i],
           fileName: fileName,
           mimeType: 'image/png',
+          subfolder: cleanSub,
         );
         if (!nativeRes.saved) {
           await Gal.putImageBytes(
             pages[i],
-            album: 'Ibadia',
-            name: '$cleanBase$suffix',
+            album: cleanSub != null ? 'Ibadia/$cleanSub' : 'Ibadia',
+            name: nameBase,
           );
         }
       }
@@ -900,9 +913,11 @@ class ExportService {
     }
 
     for (int i = 0; i < pages.length; i++) {
-      final suffix = pages.length > 1 ? '_page_${i + 1}' : '';
+      final nameBase = (customBaseNames != null && i < customBaseNames.length)
+          ? _sanitizeName(customBaseNames[i])
+          : '$cleanBase${pages.length > 1 ? '_page_${i + 1}' : ''}';
       await FileSaver.instance.saveFile(
-        name: '$cleanBase$suffix',
+        name: nameBase,
         bytes: pages[i],
         ext: 'png',
         mimeType: MimeType.png,

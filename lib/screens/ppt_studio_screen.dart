@@ -50,6 +50,18 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   int? _selectedElIndex;
   bool _cropMode = false;
   bool _isDraggingElement = false;
+  bool _focusMode = false;
+  bool _isLandscape = false;
+  bool _showNudgePad = false;
+  double _nudgeStep = 5.0;
+  double? _snapGuideX;
+  double? _snapGuideY;
+  PptxDeckSnapshot? _focusStartSnapshot;
+  final List<PptxDeckSnapshot> _undoStack = [];
+  final List<PptxDeckSnapshot> _redoStack = [];
+  static const int _maxHistory = 40;
+  PptxElement? _copiedElement;
+  bool _exportSlideNumbers = true;
   FileLayerPrefs _layerPrefs = const FileLayerPrefs();
   final TextEditingController _notesCtrl = TextEditingController();
 
@@ -195,10 +207,8 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       onSelect: (id) {
         final idx = int.tryParse(id);
         if (idx == null || idx < 0 || idx >= _slide.elements.length) return;
-        setState(() {
-          _selectedElIndex = idx;
-          _cropMode = false;
-        });
+        final el = _slide.elements[idx];
+        _enterSelection(idx, lockFocus: !_isElLocked(el));
       },
       onToggleHide: (id) {
         final idx = int.tryParse(id);
@@ -214,6 +224,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       onMoveUp: (id) {
         final idx = int.tryParse(id);
         if (idx == null || idx < 0 || idx >= _slide.elements.length - 1) return;
+        _pushUndo();
         setState(() {
           final el = _slide.elements.removeAt(idx);
           _slide.elements.insert(idx + 1, el);
@@ -225,6 +236,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       onMoveDown: (id) {
         final idx = int.tryParse(id);
         if (idx == null || idx <= 0 || idx >= _slide.elements.length) return;
+        _pushUndo();
         setState(() {
           final el = _slide.elements.removeAt(idx);
           _slide.elements.insert(idx - 1, el);
@@ -240,9 +252,13 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
           _showLockedNotice();
           return;
         }
+        _pushUndo();
         setState(() {
           _slide.elements.removeAt(idx);
           _selectedElIndex = null;
+          _focusMode = false;
+          _focusStartSnapshot = null;
+          _showNudgePad = false;
           _cropMode = false;
           _slide.isDirty = true;
           _dirty = true;
@@ -251,8 +267,151 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     );
   }
 
+  void _pushUndo([PptxDeckSnapshot? preSnapshot]) {
+    final deck = _deck;
+    if (deck == null) return;
+    final snap = preSnapshot ?? deck.captureSnapshot(_slideIndex, _selectedElIndex);
+    _undoStack.add(snap);
+    if (_undoStack.length > _maxHistory) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    final deck = _deck;
+    if (deck == null || _undoStack.isEmpty) return;
+    final current = deck.captureSnapshot(_slideIndex, _selectedElIndex);
+    _redoStack.add(current);
+    final prev = _undoStack.removeLast();
+    setState(() {
+      deck.restoreSnapshot(prev);
+      _slideIndex = prev.slideIndex.clamp(0, deck.slides.length - 1);
+      _selectedElIndex = prev.selectedElIndex != null &&
+              prev.selectedElIndex! < deck.slides[_slideIndex].elements.length
+          ? prev.selectedElIndex
+          : null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
+      _cropMode = false;
+      _showNudgePad = false;
+      _snapGuideX = null;
+      _snapGuideY = null;
+      _dirty = true;
+    });
+    _syncNotesController();
+  }
+
+  void _redo() {
+    final deck = _deck;
+    if (deck == null || _redoStack.isEmpty) return;
+    final current = deck.captureSnapshot(_slideIndex, _selectedElIndex);
+    _undoStack.add(current);
+    final next = _redoStack.removeLast();
+    setState(() {
+      deck.restoreSnapshot(next);
+      _slideIndex = next.slideIndex.clamp(0, deck.slides.length - 1);
+      _selectedElIndex = next.selectedElIndex != null &&
+              next.selectedElIndex! < deck.slides[_slideIndex].elements.length
+          ? next.selectedElIndex
+          : null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
+      _cropMode = false;
+      _showNudgePad = false;
+      _snapGuideX = null;
+      _snapGuideY = null;
+      _dirty = true;
+    });
+    _syncNotesController();
+  }
+
+  void _enterSelection(int index, {bool lockFocus = true}) {
+    final deck = _deck;
+    if (deck == null || index < 0 || index >= _slide.elements.length) return;
+    final el = _slide.elements[index];
+    final canFocus = lockFocus && !_isElLocked(el);
+    setState(() {
+      if (_selectedElIndex != index) {
+        _cropMode = false;
+      }
+      _selectedElIndex = index;
+      if (canFocus && !_focusMode) {
+        _focusStartSnapshot = deck.captureSnapshot(_slideIndex, index);
+        _focusMode = true;
+      } else if (!canFocus) {
+        _focusMode = false;
+        _focusStartSnapshot = null;
+        _showNudgePad = false;
+      }
+    });
+  }
+
+  void _confirmFocusEdit() {
+    if (!_focusMode) return;
+    final startSnap = _focusStartSnapshot;
+    if (startSnap != null) {
+      _pushUndo(startSnap);
+    }
+    setState(() {
+      _focusMode = false;
+      _focusStartSnapshot = null;
+      _cropMode = false;
+      _showNudgePad = false;
+      _snapGuideX = null;
+      _snapGuideY = null;
+    });
+  }
+
+  void _cancelFocusEdit() {
+    final deck = _deck;
+    final startSnap = _focusStartSnapshot;
+    if (deck != null && startSnap != null) {
+      setState(() {
+        deck.restoreSnapshot(startSnap);
+        _slideIndex = startSnap.slideIndex.clamp(0, deck.slides.length - 1);
+        _selectedElIndex = null;
+        _focusMode = false;
+        _focusStartSnapshot = null;
+        _cropMode = false;
+        _showNudgePad = false;
+        _snapGuideX = null;
+        _snapGuideY = null;
+      });
+      _syncNotesController();
+    } else {
+      setState(() {
+        _focusMode = false;
+        _focusStartSnapshot = null;
+        _selectedElIndex = null;
+        _cropMode = false;
+        _showNudgePad = false;
+        _snapGuideX = null;
+        _snapGuideY = null;
+      });
+    }
+  }
+
+  Future<void> _toggleLandscape() async {
+    final next = !_isLandscape;
+    setState(() => _isLandscape = next);
+    if (next) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+  }
+
   @override
   void dispose() {
+    if (_isLandscape) {
+      SystemChrome.setPreferredOrientations(const []);
+    }
     _notesCtrl.dispose();
     super.dispose();
   }
@@ -303,29 +462,39 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   }
 
   void _selectSlide(int idx) {
+    if (_focusMode) _confirmFocusEdit();
     setState(() {
       _slideIndex = idx.clamp(0, _deck!.slides.length - 1);
       _selectedElIndex = null;
       _cropMode = false;
+      _showNudgePad = false;
+      _snapGuideX = null;
+      _snapGuideY = null;
     });
     _syncNotesController();
   }
 
   void _addSlide() {
+    _pushUndo();
     setState(() {
       _deck!.addBlankSlide();
       _slideIndex = _deck!.slides.length - 1;
       _selectedElIndex = null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
       _dirty = true;
     });
     _syncNotesController();
   }
 
   void _duplicateSlide() {
+    _pushUndo();
     setState(() {
       _deck!.duplicateSlide(_slideIndex);
       _slideIndex = (_slideIndex + 1).clamp(0, _deck!.slides.length - 1);
       _selectedElIndex = null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
       _dirty = true;
     });
     _syncNotesController();
@@ -333,11 +502,14 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
 
   void _deleteSlide() {
     if (_deck!.slides.length <= 1) return;
+    _pushUndo();
     setState(() {
       _deck!.slides.removeAt(_slideIndex);
       _deck!.orderDirty = true;
       _slideIndex = _slideIndex.clamp(0, _deck!.slides.length - 1);
       _selectedElIndex = null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
       _dirty = true;
     });
     _syncNotesController();
@@ -346,6 +518,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   void _reorderSlide(int delta) {
     final target = _slideIndex + delta;
     if (target < 0 || target >= _deck!.slides.length) return;
+    _pushUndo();
     setState(() {
       final s = _deck!.slides.removeAt(_slideIndex);
       _deck!.slides.insert(target, s);
@@ -356,6 +529,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   }
 
   void _insertTextBox() {
+    _pushUndo();
     final el = PptxTextElement(
       id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
       xPt: 90,
@@ -399,6 +573,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       ),
     );
     if (chosen == null) return;
+    _pushUndo();
     final el = PptxTextElement(
       id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
       xPt: 180,
@@ -429,6 +604,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       final ext = picked.name.contains('.') ? picked.name.split('.').last : 'png';
+      _pushUndo();
       setState(() {
         _deck!.addImageToSlide(_slide, bytes, ext: ext, widthPt: 250, heightPt: 165);
         _selectedElIndex = _slide.elements.length - 1;
@@ -438,6 +614,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   }
 
   void _insertTable() {
+    _pushUndo();
     final el = PptxTableElement(
       id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
       xPt: 90,
@@ -540,6 +717,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       ),
     );
     if (ok == true) {
+      if (!_focusMode) _pushUndo();
       setState(() {
         el.text = ctrl.text;
         el.isDirty = true;
@@ -569,6 +747,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       ),
     );
     if (ok == true) {
+      if (!_focusMode) _pushUndo();
       setState(() {
         cell.text = ctrl.text;
         tbl.isDirty = true;
@@ -584,6 +763,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     if (idx == null) return;
     final target = idx + delta;
     if (target < 0 || target >= _slide.elements.length) return;
+    if (!_focusMode) _pushUndo();
     setState(() {
       final el = _slide.elements.removeAt(idx);
       _slide.elements.insert(target, el);
@@ -596,18 +776,147 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   void _duplicateSelectedElement() {
     final el = _selectedEl;
     if (el == null) return;
-    final copy = el.deepCopy()
-      ..id = '${DateTime.now().millisecondsSinceEpoch % 100000}'
-      ..xPt += 18
-      ..yPt += 18
-      ..isDirty = true
-      ..isNew = true;
-    setState(() {
+    _pushUndo();
+    final PptxElement copy;
+    if (el is PptxImageElement) {
+      copy = _deck!.pasteImageToSlide(_slide, el);
+    } else {
+      copy = el.deepCopy()
+        ..id = '${DateTime.now().millisecondsSinceEpoch % 100000}'
+        ..xPt += 18
+        ..yPt += 18
+        ..groupId = null
+        ..isDirty = true
+        ..isNew = true;
       _slide.elements.add(copy);
+    }
+    setState(() {
+      _selectedElIndex = _slide.elements.length - 1;
+      _focusMode = false;
+      _focusStartSnapshot = null;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _copySelectedElement() {
+    final el = _selectedEl;
+    if (el == null) return;
+    setState(() => _copiedElement = el.deepCopy());
+    showTopForegroundNotice(
+      context,
+      message: 'Copied! Tap Paste on any slide.',
+      textDirection: ref.read(stringsProvider).textDirection,
+      icon: Icons.content_copy_rounded,
+    );
+  }
+
+  void _pasteCopiedElement() {
+    final src = _copiedElement;
+    if (src == null || _deck == null) return;
+    _pushUndo();
+    if (src is PptxImageElement) {
+      _deck!.pasteImageToSlide(_slide, src);
+    } else {
+      final maxX = _deck!.slideWidthPt > 20 ? _deck!.slideWidthPt - 20.0 : 0.0;
+      final maxY = _deck!.slideHeightPt > 20 ? _deck!.slideHeightPt - 20.0 : 0.0;
+      final copy = src.deepCopy()
+        ..id = '${DateTime.now().millisecondsSinceEpoch % 100000}'
+        ..xPt = (src.xPt + 18.0).clamp(0.0, maxX).toDouble()
+        ..yPt = (src.yPt + 18.0).clamp(0.0, maxY).toDouble()
+        ..groupId = null
+        ..isDirty = true
+        ..isNew = true;
+      _slide.elements.add(copy);
+    }
+    setState(() {
       _selectedElIndex = _slide.elements.length - 1;
       _slide.isDirty = true;
       _dirty = true;
     });
+  }
+
+  Future<void> _editOpacityDialog(PptxElement el) async {
+    double val = el.opacity.clamp(0.05, 1.0);
+    final applied = await showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Element Opacity'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${(val * 100).round()}%',
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              Slider(
+                value: val,
+                min: 0.05,
+                max: 1.0,
+                activeColor: _accent,
+                onChanged: (v) => setDlg(() => val = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _accent),
+              onPressed: () => Navigator.pop(ctx, val),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (applied == null) return;
+    if (!_focusMode) _pushUndo();
+    setState(() {
+      el.opacity = applied;
+      el.isDirty = true;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _nudgeSelected(double dxPt, double dyPt) {
+    final el = _selectedEl;
+    if (el == null || _isElLocked(el)) return;
+    if (!_focusMode) _pushUndo();
+    setState(() {
+      el.xPt += dxPt;
+      el.yPt += dyPt;
+      _updateSnapGuides(el);
+      el.isDirty = true;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _updateSnapGuides(PptxElement el) {
+    final deck = _deck;
+    if (deck == null) return;
+    final cx = el.xPt + el.widthPt / 2.0;
+    final cy = el.yPt + el.heightPt / 2.0;
+    final slideCx = deck.slideWidthPt / 2.0;
+    final slideCy = deck.slideHeightPt / 2.0;
+    double? gx;
+    double? gy;
+    if ((cx - slideCx).abs() < 6.0) {
+      el.xPt = slideCx - el.widthPt / 2.0;
+      gx = slideCx;
+    } else if ((el.xPt - 24.0).abs() < 4.0) {
+      el.xPt = 24.0;
+      gx = 24.0;
+    }
+    if ((cy - slideCy).abs() < 6.0) {
+      el.yPt = slideCy - el.heightPt / 2.0;
+      gy = slideCy;
+    } else if ((el.yPt - 24.0).abs() < 4.0) {
+      el.yPt = 24.0;
+      gy = 24.0;
+    }
+    _snapGuideX = gx;
+    _snapGuideY = gy;
   }
 
   void _deleteSelectedElement() {
@@ -617,9 +926,13 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       _showLockedNotice();
       return;
     }
+    _pushUndo();
     setState(() {
       _slide.elements.removeAt(idx);
       _selectedElIndex = null;
+      _focusMode = false;
+      _focusStartSnapshot = null;
+      _showNudgePad = false;
       _cropMode = false;
       _slide.isDirty = true;
       _dirty = true;
@@ -674,20 +987,159 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     }
   }
 
-  Future<void> _exportPdf() async {
+  Future<void> _showExportSheet() async {
+    final deck = _deck;
+    if (deck == null) return;
+    if (_focusMode) _confirmFocusEdit();
+    bool includeNums = _exportSlideNumbers;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Export Presentation',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Saves into Download/Ibadia/${_deckFolderLabel()}/',
+                  style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeThumbColor: _accent,
+                  title: const Text('Include Slide Numbers'),
+                  subtitle: const Text('Adds crisp slide numbering (e.g. 1 / 12) when missing'),
+                  value: includeNums,
+                  onChanged: (v) => setSheet(() => includeNums = v),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.picture_as_pdf_rounded, color: _accent),
+                  title: const Text('Export PDF (All Slides)'),
+                  subtitle: Text('${deck.slides.length} slides · High-res layout & crops'),
+                  onTap: () => Navigator.pop(ctx, 'pdf_all'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.image_rounded, color: _accent),
+                  title: Text('Export Current Slide as PNG (Slide ${_slideIndex + 1})'),
+                  subtitle: const Text('Single numbered PNG inside deck folder'),
+                  onTap: () => Navigator.pop(ctx, 'png_one'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.collections_rounded, color: _accent),
+                  title: const Text('Export All Slides as PNG Images'),
+                  subtitle: Text('${deck.slides.length} numbered PNG files inside deck folder'),
+                  onTap: () => Navigator.pop(ctx, 'png_all'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _exportSlideNumbers = includeNums);
+    await _runDeckExport(choice, includeSlideNumbers: includeNums);
+  }
+
+  String _deckFolderLabel() {
+    final name = widget.item.name;
+    final dot = name.lastIndexOf('.');
+    final base = dot > 0 ? name.substring(0, dot) : name;
+    final clean = base
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    return clean.isEmpty ? 'presentation' : clean;
+  }
+
+  Future<void> _runDeckExport(String mode, {required bool includeSlideNumbers}) async {
     final deck = _deck;
     if (deck == null) return;
     final strings = ref.read(stringsProvider);
-    final ok = await StudioPdfExport.exportPptxDeck(
-      title: widget.item.name,
-      deck: deck,
+    final total = mode == 'png_one' ? 1 : deck.slides.length;
+    final progress = ValueNotifier<int>(0);
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: ValueListenableBuilder<int>(
+          valueListenable: progress,
+          builder: (_, done, __) => Row(
+            children: [
+              const CircularProgressIndicator(color: _accent),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  mode == 'pdf_all'
+                      ? 'Rendering PDF slide $done / $total...'
+                      : 'Exporting PNG slide $done / $total...',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
+
+    bool ok = false;
+    try {
+      if (mode == 'pdf_all') {
+        ok = await StudioPdfExport.exportPptxDeck(
+          title: widget.item.name,
+          deck: deck,
+          includeSlideNumbers: includeSlideNumbers,
+          hiddenLayerIds: _layerPrefs.hiddenIds,
+          onProgress: (d, _) => progress.value = d,
+        );
+      } else if (mode == 'png_one') {
+        ok = await StudioPdfExport.exportPptxSlidesAsPng(
+          title: widget.item.name,
+          deck: deck,
+          slideIndices: [_slideIndex],
+          includeSlideNumbers: includeSlideNumbers,
+          hiddenLayerIds: _layerPrefs.hiddenIds,
+          onProgress: (d, _) => progress.value = d,
+        );
+      } else {
+        ok = await StudioPdfExport.exportPptxSlidesAsPng(
+          title: widget.item.name,
+          deck: deck,
+          includeSlideNumbers: includeSlideNumbers,
+          hiddenLayerIds: _layerPrefs.hiddenIds,
+          onProgress: (d, _) => progress.value = d,
+        );
+      }
+    } finally {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      progress.dispose();
+    }
+
     if (!mounted) return;
+    final folder = 'Download/Ibadia/${_deckFolderLabel()}';
     showTopForegroundNotice(
       context,
-      message: ok ? 'PDF exported to Download/Ibadia' : strings.anyFileSaveFailed,
+      message: ok
+          ? (mode == 'pdf_all'
+              ? 'PDF saved to $folder/'
+              : 'PNG saved to $folder/')
+          : strings.anyFileSaveFailed,
       textDirection: strings.textDirection,
-      icon: ok ? Icons.picture_as_pdf_rounded : Icons.error_outline_rounded,
+      icon: ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
     );
   }
 
@@ -736,30 +1188,68 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Undo',
+              icon: const Icon(Icons.undo_rounded, size: 20),
+              onPressed: _deck == null || _undoStack.isEmpty ? null : _undo,
+            ),
+            IconButton(
+              tooltip: 'Redo',
+              icon: const Icon(Icons.redo_rounded, size: 20),
+              onPressed: _deck == null || _redoStack.isEmpty ? null : _redo,
+            ),
+            IconButton(
+              tooltip: _isLandscape ? 'Portrait View' : 'Landscape View',
+              icon: Icon(
+                _isLandscape ? Icons.stay_current_portrait_rounded : Icons.screen_rotation_rounded,
+                size: 19,
+              ),
+              onPressed: _deck == null ? null : _toggleLandscape,
+            ),
+            IconButton(
               tooltip: 'Layers',
               icon: const Icon(Icons.layers_rounded, size: 20),
               onPressed: _deck == null ? null : _openLayersSheet,
             ),
             IconButton(
-              tooltip: strings.officePresentLabel,
-              icon: const Icon(Icons.play_arrow_rounded, size: 24),
-              onPressed: _deck == null ? null : _openPresenterMode,
+              tooltip: 'Export PDF / PNG',
+              icon: const Icon(Icons.file_download_rounded, size: 21),
+              onPressed: _deck == null ? null : _showExportSheet,
             ),
-            IconButton(
-              tooltip: _meta.isStarred ? strings.mediaUnstarLabel : strings.mediaStarLabel,
-              icon: Icon(_meta.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                  color: _meta.isStarred ? const Color(0xFFFBBF24) : Colors.white),
-              onPressed: _toggleStar,
-            ),
-            IconButton(
-              tooltip: 'Export PDF',
-              icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-              onPressed: _deck == null ? null : _exportPdf,
-            ),
-            IconButton(
-              tooltip: 'Share',
-              icon: const Icon(Icons.share_rounded, size: 19),
-              onPressed: _shareFile,
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              onSelected: (v) {
+                if (v == 'present') _openPresenterMode();
+                if (v == 'star') _toggleStar();
+                if (v == 'share') _shareFile();
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'present',
+                  child: Row(children: [
+                    const Icon(Icons.play_arrow_rounded, size: 20),
+                    const SizedBox(width: 8),
+                    Text(strings.officePresentLabel),
+                  ]),
+                ),
+                PopupMenuItem(
+                  value: 'star',
+                  child: Row(children: [
+                    Icon(_meta.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                        size: 20, color: _meta.isStarred ? const Color(0xFFFBBF24) : null),
+                    const SizedBox(width: 8),
+                    Text(_meta.isStarred ? strings.mediaUnstarLabel : strings.mediaStarLabel),
+                  ]),
+                ),
+                const PopupMenuItem(
+                  value: 'share',
+                  child: Row(children: [
+                    Icon(Icons.share_rounded, size: 19),
+                    SizedBox(width: 8),
+                    Text('Share'),
+                  ]),
+                ),
+              ],
             ),
             IconButton(
               tooltip: strings.anyFileSaveTitle,
@@ -776,9 +1266,22 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                 ? _buildLegacyFallback(strings, cs)
                 : Column(
                     children: [
-                      if (_deck!.complexFeatures.isNotEmpty) _buildComplexBanner(strings, isDark),
+                      if (_focusMode && _selectedEl != null) _buildFocusEditBar(isDark),
+                      if (!_focusMode && _deck!.complexFeatures.isNotEmpty) _buildComplexBanner(strings, isDark),
                       _buildToolbar(strings, isDark, cs),
-                      Expanded(child: _buildSlideStage(isDark)),
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            _buildSlideStage(isDark),
+                            if (_showNudgePad && _selectedEl != null && !_isElLocked(_selectedEl!))
+                              Positioned(
+                                right: 12,
+                                bottom: 12,
+                                child: _buildNudgePad(isDark, cs),
+                              ),
+                          ],
+                        ),
+                      ),
                       if (_selectedEl != null) _buildSelectionBar(isDark, cs),
                       _buildThumbStrip(strings, isDark, cs),
                       if (_showNotes) _buildNotesPanel(strings, isDark, cs),
@@ -841,9 +1344,183 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     );
   }
 
+  Widget _buildFocusEditBar(bool isDark) {
+    final el = _selectedEl!;
+    final info = 'Editing · X:${el.xPt.round()} Y:${el.yPt.round()} · ${el.widthPt.round()}×${el.heightPt.round()}pt';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: Row(
+        children: [
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFFCA5A5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(0, 34),
+            ),
+            onPressed: _cancelFocusEdit,
+            icon: const Icon(Icons.close_rounded, size: 19),
+            label: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          ),
+          Expanded(
+            child: Text(
+              _cropMode ? 'Crop Mode · Drag black handles' : info,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF047857),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              minimumSize: const Size(0, 34),
+            ),
+            onPressed: _confirmFocusEdit,
+            icon: const Icon(Icons.check_rounded, size: 19),
+            label: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNudgePad(bool isDark, ColorScheme cs) {
+    final el = _selectedEl!;
+    final bg = isDark ? const Color(0xE61C1917) : const Color(0xF5FFFFFF);
+    void cycleStep() {
+      setState(() {
+        if (_nudgeStep == 1.0) {
+          _nudgeStep = 5.0;
+        } else if (_nudgeStep == 5.0) {
+          _nudgeStep = 10.0;
+        } else {
+          _nudgeStep = 1.0;
+        }
+      });
+    }
+
+    Widget dBtn(IconData icon, String tip, VoidCallback onTap) => InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: _accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 20, color: _accent),
+          ),
+        );
+
+    return Material(
+      color: bg,
+      elevation: 8,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _accent.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${el.xPt.round()}, ${el.yPt.round()} pt',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: cycleStep,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _accent,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${_nudgeStep.round()}pt',
+                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: () => setState(() => _showNudgePad = false),
+                  child: const Icon(Icons.close_rounded, size: 16),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            dBtn(Icons.keyboard_arrow_up_rounded, 'Up', () => _nudgeSelected(0, -_nudgeStep)),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                dBtn(Icons.keyboard_arrow_left_rounded, 'Left', () => _nudgeSelected(-_nudgeStep, 0)),
+                const SizedBox(width: 4),
+                dBtn(Icons.rotate_left_rounded, 'Rotate -15°', () {
+                  if (!_focusMode) _pushUndo();
+                  setState(() {
+                    el.rotationDeg = (el.rotationDeg - 15) % 360;
+                    el.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  });
+                }),
+                const SizedBox(width: 4),
+                dBtn(Icons.keyboard_arrow_right_rounded, 'Right', () => _nudgeSelected(_nudgeStep, 0)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                dBtn(Icons.center_focus_strong_rounded, 'Center Slide', () {
+                  if (!_focusMode) _pushUndo();
+                  setState(() {
+                    el.xPt = (_deck!.slideWidthPt - el.widthPt) / 2;
+                    el.yPt = (_deck!.slideHeightPt - el.heightPt) / 2;
+                    el.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  });
+                }),
+                const SizedBox(width: 4),
+                dBtn(Icons.keyboard_arrow_down_rounded, 'Down', () => _nudgeSelected(0, _nudgeStep)),
+                const SizedBox(width: 4),
+                dBtn(Icons.rotate_right_rounded, 'Rotate +15°', () {
+                  if (!_focusMode) _pushUndo();
+                  setState(() {
+                    el.rotationDeg = (el.rotationDeg + 15) % 360;
+                    el.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  });
+                }),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildToolbar(AppStrings strings, bool isDark, ColorScheme cs) {
     return Container(
-      height: 46,
+      height: _isLandscape ? 40 : 46,
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1C1714) : Colors.white,
         border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45))),
@@ -856,18 +1533,35 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
           _tbBtn(Icons.category_outlined, strings.officeInsertShapeLabel, _insertShapeDialog),
           _tbBtn(Icons.image_outlined, strings.officeInsertImageLabel, _insertImage),
           _tbBtn(Icons.table_chart_outlined, strings.officeInsertTableLabel, _insertTable),
+          if (_copiedElement != null)
+            _tbBtn(Icons.content_paste_rounded, 'Paste Element', _pasteCopiedElement, active: true),
           _tbBtn(Icons.format_color_fill_rounded, strings.officeBgColorLabel, () {
             _pickColorDialog(
               title: strings.officeBgColorLabel,
-              onPicked: (argb) => setState(() {
-                _slide.bgColor = argb;
-                _slide.bgGradientEnd = null;
-                _slide.bgDirty = true;
-                _slide.isDirty = true;
-                _dirty = true;
-              }),
+              onPicked: (argb) {
+                _pushUndo();
+                setState(() {
+                  _slide.bgColor = argb;
+                  _slide.bgGradientEnd = null;
+                  _slide.bgDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                });
+              },
             );
           }),
+          _tbBtn(
+            Icons.pin_outlined,
+            'Slide Number Footer',
+            () {
+              _pushUndo();
+              setState(() {
+                _slide.showSlideNumber = !_slide.showSlideNumber;
+                _dirty = true;
+              });
+            },
+            active: _slide.showSlideNumber,
+          ),
           _tbBtn(Icons.speaker_notes_outlined, strings.officeNotesLabel, () => setState(() => _showNotes = !_showNotes), active: _showNotes),
           _tbBtn(Icons.copy_rounded, strings.officeDuplicateSlideLabel, _duplicateSlide),
           _tbBtn(Icons.arrow_back_rounded, 'Move Slide Left', _slideIndex > 0 ? () => _reorderSlide(-1) : null),
@@ -912,10 +1606,13 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       accentColor: _accent,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: () => setState(() {
-          _selectedElIndex = null;
-          _cropMode = false;
-        }),
+        onTap: _focusMode
+            ? null
+            : () => setState(() {
+                  _selectedElIndex = null;
+                  _cropMode = false;
+                  _showNudgePad = false;
+                }),
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -925,6 +1622,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                 builder: (_, constraints) {
                   final scaleX = constraints.maxWidth / _deck!.slideWidthPt;
                   final scaleY = constraints.maxHeight / _deck!.slideHeightPt;
+                  final hasSlideNumEl = _slide.elements.any((e) => e.isSlideNumber);
                   return Container(
                     decoration: BoxDecoration(
                       color: Color(_slide.bgColor),
@@ -956,6 +1654,48 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                           for (int i = 0; i < _slide.elements.length; i++)
                             if (!_isElHidden(_slide.elements[i]))
                               _buildSlideElement(_slide.elements[i], i, scaleX, scaleY),
+                          if (_slide.showSlideNumber && !hasSlideNumEl)
+                            Positioned(
+                              right: 12 * scaleX,
+                              bottom: 8 * scaleY,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(horizontal: 6 * scaleX, vertical: 2 * scaleY),
+                                  decoration: BoxDecoration(
+                                    color: _isDarkColor(_slide.bgColor)
+                                        ? Colors.black.withValues(alpha: 0.38)
+                                        : Colors.white.withValues(alpha: 0.8),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    '${_slideIndex + 1} / ${_deck!.slides.length}',
+                                    style: TextStyle(
+                                      fontSize: (10.5 * scaleY).clamp(7.0, 14.0),
+                                      fontWeight: FontWeight.w700,
+                                      color: _isDarkColor(_slide.bgColor) ? Colors.white : const Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_snapGuideX != null)
+                            Positioned(
+                              left: _snapGuideX! * scaleX,
+                              top: 0,
+                              bottom: 0,
+                              child: IgnorePointer(
+                                child: Container(width: 1.2, color: const Color(0xFF0EA5E9)),
+                              ),
+                            ),
+                          if (_snapGuideY != null)
+                            Positioned(
+                              top: _snapGuideY! * scaleY,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(
+                                child: Container(height: 1.2, color: const Color(0xFF0EA5E9)),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -972,6 +1712,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   Widget _buildSlideElement(PptxElement el, int index, double scaleX, double scaleY) {
     final selected = index == _selectedElIndex;
     final locked = _isElLocked(el);
+    final blockedByFocus = _focusMode && !selected;
     final isCropping = selected && _cropMode && el is PptxImageElement && !locked;
     final left = el.xPt * scaleX;
     final top = el.yPt * scaleY;
@@ -1002,61 +1743,92 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       content = const SizedBox.shrink();
     }
 
+    if (el.flipH || el.flipV) {
+      content = Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.diagonal3Values(el.flipH ? -1.0 : 1.0, el.flipV ? -1.0 : 1.0, 1.0),
+        child: content,
+      );
+    }
+
+    if (el.opacity < 0.995) {
+      content = Opacity(opacity: el.opacity.clamp(0.05, 1.0), child: content);
+    }
+
+    if (blockedByFocus) {
+      content = Opacity(opacity: 0.42, child: content);
+    }
+
     return Positioned(
       left: left,
       top: top,
       width: w,
       height: h,
-      child: Transform.rotate(
-        angle: el.rotationDeg * math.pi / 180.0,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() {
-            if (_selectedElIndex != index) _cropMode = false;
-            _selectedElIndex = index;
-          }),
-          onDoubleTap: () {
-            if (locked) {
-              _showLockedNotice();
-              return;
-            }
-            if (el is PptxTextElement) {
-              _editTextElementDialog(el);
-            } else if (el is PptxImageElement) {
+      child: IgnorePointer(
+        ignoring: blockedByFocus,
+        child: Transform.rotate(
+          angle: el.rotationDeg * math.pi / 180.0,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (_focusMode) return;
+              _enterSelection(index, lockFocus: !locked);
+            },
+            onDoubleTap: () {
+              if (locked) {
+                _showLockedNotice();
+                return;
+              }
+              if (el is PptxTextElement) {
+                _editTextElementDialog(el);
+              } else if (el is PptxImageElement) {
+                if (!_focusMode) _enterSelection(index, lockFocus: true);
+                setState(() => _cropMode = !_cropMode);
+              }
+            },
+            onPanStart: (_) {
+              if (locked) {
+                _showLockedNotice();
+                return;
+              }
+              if (!selected && !_focusMode) {
+                _enterSelection(index, lockFocus: true);
+              }
+              setState(() => _isDraggingElement = true);
+            },
+            onPanUpdate: (d) {
+              if (locked || blockedByFocus) return;
               setState(() {
-                _selectedElIndex = index;
-                _cropMode = !_cropMode;
+                el.xPt += d.delta.dx / scaleX;
+                el.yPt += d.delta.dy / scaleY;
+                _updateSnapGuides(el);
+                el.isDirty = true;
+                _slide.isDirty = true;
+                _dirty = true;
               });
-            }
-          },
-          onPanStart: (_) {
-            if (locked) {
-              _showLockedNotice();
-              return;
-            }
-            setState(() => _isDraggingElement = true);
-          },
-          onPanUpdate: (d) {
-            if (locked) return;
-            setState(() {
-              _selectedElIndex = index;
-              el.xPt += d.delta.dx / scaleX;
-              el.yPt += d.delta.dy / scaleY;
-              el.isDirty = true;
-              _slide.isDirty = true;
-              _dirty = true;
-            });
-          },
-          onPanEnd: (_) {
-            if (_isDraggingElement) setState(() => _isDraggingElement = false);
-          },
-          onPanCancel: () {
-            if (_isDraggingElement) setState(() => _isDraggingElement = false);
-          },
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.expand,
-            children: [
+            },
+            onPanEnd: (_) {
+              if (_isDraggingElement || _snapGuideX != null || _snapGuideY != null) {
+                setState(() {
+                  _isDraggingElement = false;
+                  _snapGuideX = null;
+                  _snapGuideY = null;
+                });
+              }
+            },
+            onPanCancel: () {
+              if (_isDraggingElement || _snapGuideX != null || _snapGuideY != null) {
+                setState(() {
+                  _isDraggingElement = false;
+                  _snapGuideX = null;
+                  _snapGuideY = null;
+                });
+              }
+            },
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.expand,
+              children: [
               Container(
                 decoration: selected
                     ? BoxDecoration(
@@ -1084,7 +1856,8 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                   ),
                 ),
               if (selected && !locked) ..._buildResizeOrCropHandles(el, scaleX, scaleY, isCropping),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1327,9 +2100,10 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       );
     }
 
-    final displayText = el.bullets && el.text.isNotEmpty
-        ? el.text.split('\n').map((l) => l.trim().isEmpty ? '' : '• $l').join('\n')
-        : el.text;
+    final rawText = el.isSlideNumber ? '${_slideIndex + 1}' : el.text;
+    final displayText = el.bullets && rawText.isNotEmpty
+        ? rawText.split('\n').map((l) => l.trim().isEmpty ? '' : '• $l').join('\n')
+        : rawText;
 
     return Container(
       decoration: dec,
@@ -1501,15 +2275,36 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                   _dirty = true;
                 }), active: txt.bullets),
           ],
-          if (!locked)
+          if (!locked) ...[
+            _tbBtn(
+              Icons.open_with_rounded,
+              'Precision Nudge Pad',
+              () => setState(() => _showNudgePad = !_showNudgePad),
+              active: _showNudgePad,
+            ),
             _tbBtn(Icons.rotate_right_rounded, 'Rotate 15°', () => setState(() {
                   el.rotationDeg = (el.rotationDeg + 15) % 360;
                   el.isDirty = true;
                   _slide.isDirty = true;
                   _dirty = true;
                 })),
+            _tbBtn(Icons.flip_rounded, 'Flip Horizontal', () => setState(() {
+                  el.flipH = !el.flipH;
+                  el.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                }), active: el.flipH),
+            _tbBtn(Icons.swap_vert_rounded, 'Flip Vertical', () => setState(() {
+                  el.flipV = !el.flipV;
+                  el.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                }), active: el.flipV),
+            _tbBtn(Icons.opacity_rounded, 'Opacity', () => _editOpacityDialog(el)),
+          ],
           _tbBtn(Icons.flip_to_front_rounded, 'Bring Forward', () => _bringLayer(1)),
           _tbBtn(Icons.flip_to_back_rounded, 'Send Back', () => _bringLayer(-1)),
+          _tbBtn(Icons.content_copy_rounded, 'Copy Element', _copySelectedElement),
           _tbBtn(Icons.copy_rounded, 'Duplicate', _duplicateSelectedElement),
           _tbBtn(Icons.delete_outline_rounded, 'Delete Element', _deleteSelectedElement),
         ],
@@ -1522,7 +2317,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
       top: _showNotes,
       bottom: !_showNotes,
       child: Container(
-        height: 76,
+        height: _isLandscape ? 54 : 76,
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF191412) : Colors.white,
           border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45))),
@@ -1730,6 +2525,7 @@ class _PptPresenterModeState extends State<_PptPresenterMode> {
                       itemBuilder: (_, i) => _PresenterSlideView(
                         deck: widget.deck,
                         slide: widget.deck.slides[i],
+                        slideIndex: i,
                       ),
                     ),
                   ),
@@ -1836,11 +2632,17 @@ class _PptPresenterModeState extends State<_PptPresenterMode> {
 class _PresenterSlideView extends StatelessWidget {
   final OoxmlPptxDeck deck;
   final PptxSlideModel slide;
+  final int slideIndex;
 
-  const _PresenterSlideView({required this.deck, required this.slide});
+  const _PresenterSlideView({
+    required this.deck,
+    required this.slide,
+    required this.slideIndex,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final hasNumEl = slide.elements.any((e) => e.isSlideNumber);
     return Center(
       child: AspectRatio(
         aspectRatio: deck.aspectRatio,
@@ -1869,52 +2671,86 @@ class _PresenterSlideView extends StatelessWidget {
                       top: el.yPt * sy,
                       width: math.max(20.0, el.widthPt * sx),
                       height: math.max(16.0, el.heightPt * sy),
-                      child: Transform.rotate(
-                        angle: el.rotationDeg * math.pi / 180.0,
-                        child: el is PptxTextElement
-                            ? Container(
-                                color: el.fillColor != null ? Color(el.fillColor!) : null,
-                                child: Text(
-                                  el.bullets && el.text.isNotEmpty
-                                      ? el.text.split('\n').map((l) => '• $l').join('\n')
-                                      : el.text,
-                                  textAlign: el.align == 'center'
-                                      ? TextAlign.center
-                                      : (el.align == 'right' ? TextAlign.right : TextAlign.left),
-                                  style: TextStyle(
-                                    fontSize: (el.fontSizePt * sy).clamp(8.0, 72.0),
-                                    fontWeight: el.bold ? FontWeight.w700 : FontWeight.w400,
-                                    fontStyle: el.italic ? FontStyle.italic : FontStyle.normal,
-                                    color: Color(el.textColor),
-                                  ),
-                                ),
-                              )
-                            : (el is PptxImageElement
-                                ? (!el.hasCrop
-                                    ? Image.memory(el.bytes, fit: BoxFit.fill)
-                                    : LayoutBuilder(
-                                        builder: (_, b) {
-                                          final vw = (1.0 - el.cropL - el.cropR).clamp(0.08, 1.0);
-                                          final vh = (1.0 - el.cropT - el.cropB).clamp(0.08, 1.0);
-                                          final fw = b.maxWidth / vw;
-                                          final fh = b.maxHeight / vh;
-                                          return ClipRect(
-                                            child: Stack(
-                                              clipBehavior: Clip.none,
-                                              children: [
-                                                Positioned(
-                                                  left: -el.cropL * fw,
-                                                  top: -el.cropT * fh,
-                                                  width: fw,
-                                                  height: fh,
-                                                  child: Image.memory(el.bytes, width: fw, height: fh, fit: BoxFit.fill),
+                      child: Opacity(
+                        opacity: el.opacity.clamp(0.05, 1.0),
+                        child: Transform.rotate(
+                          angle: el.rotationDeg * math.pi / 180.0,
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.diagonal3Values(
+                              el.flipH ? -1.0 : 1.0,
+                              el.flipV ? -1.0 : 1.0,
+                              1.0,
+                            ),
+                            child: el is PptxTextElement
+                                ? Container(
+                                    color: el.fillColor != null ? Color(el.fillColor!) : null,
+                                    child: Text(
+                                      el.bullets && (el.isSlideNumber ? '${slideIndex + 1}' : el.text).isNotEmpty
+                                          ? (el.isSlideNumber ? '${slideIndex + 1}' : el.text)
+                                              .split('\n')
+                                              .map((l) => '• $l')
+                                              .join('\n')
+                                          : (el.isSlideNumber ? '${slideIndex + 1}' : el.text),
+                                      textAlign: el.align == 'center'
+                                          ? TextAlign.center
+                                          : (el.align == 'right' ? TextAlign.right : TextAlign.left),
+                                      style: TextStyle(
+                                        fontSize: (el.fontSizePt * sy).clamp(8.0, 72.0),
+                                        fontWeight: el.bold ? FontWeight.w700 : FontWeight.w400,
+                                        fontStyle: el.italic ? FontStyle.italic : FontStyle.normal,
+                                        color: Color(el.textColor),
+                                      ),
+                                    ),
+                                  )
+                                : (el is PptxImageElement
+                                    ? (!el.hasCrop
+                                        ? Image.memory(el.bytes, fit: BoxFit.fill)
+                                        : LayoutBuilder(
+                                            builder: (_, b) {
+                                              final vw = (1.0 - el.cropL - el.cropR).clamp(0.08, 1.0);
+                                              final vh = (1.0 - el.cropT - el.cropB).clamp(0.08, 1.0);
+                                              final fw = b.maxWidth / vw;
+                                              final fh = b.maxHeight / vh;
+                                              return ClipRect(
+                                                child: Stack(
+                                                  clipBehavior: Clip.none,
+                                                  children: [
+                                                    Positioned(
+                                                      left: -el.cropL * fw,
+                                                      top: -el.cropT * fh,
+                                                      width: fw,
+                                                      height: fh,
+                                                      child: Image.memory(el.bytes, width: fw, height: fh, fit: BoxFit.fill),
+                                                    ),
+                                                  ],
                                                 ),
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ))
-                                : const SizedBox.shrink()),
+                                              );
+                                            },
+                                          ))
+                                    : const SizedBox.shrink()),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (slide.showSlideNumber && !hasNumEl)
+                    Positioned(
+                      right: 12 * sx,
+                      bottom: 8 * sy,
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 6 * sx, vertical: 2 * sy),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '${slideIndex + 1} / ${deck.slides.length}',
+                          style: TextStyle(
+                            fontSize: (10.5 * sy).clamp(7.0, 14.0),
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                 ],

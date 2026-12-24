@@ -227,6 +227,7 @@ Future<MediaSaveResult> saveFileToIbadiaDownloadsImpl({
   required Uint8List bytes,
   required String fileName,
   required String mimeType,
+  String? subfolder,
 }) async =>
     MediaSaveResult.failed;
 

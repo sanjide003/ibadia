@@ -14,6 +14,11 @@ abstract class PptxElement {
   double widthPt;
   double heightPt;
   double rotationDeg;
+  double opacity;
+  bool flipH;
+  bool flipV;
+  String? groupId;
+  bool isSlideNumber;
   bool isDirty;
   bool isNew;
   String? originalXml;
@@ -25,6 +30,11 @@ abstract class PptxElement {
     required this.widthPt,
     required this.heightPt,
     this.rotationDeg = 0,
+    this.opacity = 1.0,
+    this.flipH = false,
+    this.flipV = false,
+    this.groupId,
+    this.isSlideNumber = false,
     this.isDirty = false,
     this.isNew = false,
     this.originalXml,
@@ -58,6 +68,11 @@ class PptxTextElement extends PptxElement {
     required super.widthPt,
     required super.heightPt,
     super.rotationDeg,
+    super.opacity,
+    super.flipH,
+    super.flipV,
+    super.groupId,
+    super.isSlideNumber,
     super.isDirty,
     super.isNew,
     super.originalXml,
@@ -85,6 +100,11 @@ class PptxTextElement extends PptxElement {
         widthPt: widthPt,
         heightPt: heightPt,
         rotationDeg: rotationDeg,
+        opacity: opacity,
+        flipH: flipH,
+        flipV: flipV,
+        groupId: groupId,
+        isSlideNumber: isSlideNumber,
         isDirty: isDirty,
         isNew: isNew,
         originalXml: originalXml,
@@ -122,6 +142,11 @@ class PptxImageElement extends PptxElement {
     required super.widthPt,
     required super.heightPt,
     super.rotationDeg,
+    super.opacity,
+    super.flipH,
+    super.flipV,
+    super.groupId,
+    super.isSlideNumber,
     super.isDirty,
     super.isNew,
     super.originalXml,
@@ -146,6 +171,11 @@ class PptxImageElement extends PptxElement {
         widthPt: widthPt,
         heightPt: heightPt,
         rotationDeg: rotationDeg,
+        opacity: opacity,
+        flipH: flipH,
+        flipV: flipV,
+        groupId: groupId,
+        isSlideNumber: isSlideNumber,
         isDirty: isDirty,
         isNew: isNew,
         originalXml: originalXml,
@@ -191,6 +221,11 @@ class PptxTableElement extends PptxElement {
     required super.widthPt,
     required super.heightPt,
     super.rotationDeg,
+    super.opacity,
+    super.flipH,
+    super.flipV,
+    super.groupId,
+    super.isSlideNumber,
     super.isDirty,
     super.isNew,
     super.originalXml,
@@ -205,6 +240,11 @@ class PptxTableElement extends PptxElement {
         widthPt: widthPt,
         heightPt: heightPt,
         rotationDeg: rotationDeg,
+        opacity: opacity,
+        flipH: flipH,
+        flipV: flipV,
+        groupId: groupId,
+        isSlideNumber: isSlideNumber,
         isDirty: isDirty,
         isNew: isNew,
         originalXml: originalXml,
@@ -221,6 +261,7 @@ class PptxUnknownElement extends PptxElement {
     required super.yPt,
     required super.widthPt,
     required super.heightPt,
+    super.groupId,
     required this.label,
     required String rawXml,
   }) : super(originalXml: rawXml);
@@ -232,6 +273,7 @@ class PptxUnknownElement extends PptxElement {
         yPt: yPt,
         widthPt: widthPt,
         heightPt: heightPt,
+        groupId: groupId,
         label: label,
         rawXml: originalXml ?? '',
       );
@@ -251,6 +293,9 @@ class PptxSlideModel {
   bool isNew;
   bool bgDirty;
   bool notesDirty;
+  bool showSlideNumber;
+  Map<String, String> originalGroupsXml;
+  Map<String, int> originalGroupCounts;
 
   PptxSlideModel({
     required this.xmlPath,
@@ -266,7 +311,11 @@ class PptxSlideModel {
     this.isNew = false,
     this.bgDirty = false,
     this.notesDirty = false,
-  });
+    this.showSlideNumber = false,
+    Map<String, String>? originalGroupsXml,
+    Map<String, int>? originalGroupCounts,
+  })  : originalGroupsXml = originalGroupsXml ?? <String, String>{},
+        originalGroupCounts = originalGroupCounts ?? <String, int>{};
 
   PptxSlideModel deepCopy() => PptxSlideModel(
         xmlPath: xmlPath,
@@ -282,15 +331,65 @@ class PptxSlideModel {
         isNew: isNew,
         bgDirty: bgDirty,
         notesDirty: notesDirty,
+        showSlideNumber: showSlideNumber,
+        originalGroupsXml: Map<String, String>.from(originalGroupsXml),
+        originalGroupCounts: Map<String, int>.from(originalGroupCounts),
       );
 
   String get summaryTitle {
     for (final e in elements) {
-      if (e is PptxTextElement && e.text.trim().isNotEmpty) {
+      if (e is PptxTextElement && !e.isSlideNumber && e.text.trim().isNotEmpty) {
         return e.text.trim().split('\n').first;
       }
     }
     return 'Slide';
+  }
+}
+
+/// Immutable snapshot of deck slide state for Undo/Redo history.
+class PptxDeckSnapshot {
+  final List<PptxSlideModel> slides;
+  final bool orderDirty;
+  final int slideIndex;
+  final int? selectedElIndex;
+
+  const PptxDeckSnapshot({
+    required this.slides,
+    required this.orderDirty,
+    required this.slideIndex,
+    this.selectedElIndex,
+  });
+}
+
+class _PptxGroupTransform {
+  final double offsetX;
+  final double offsetY;
+  final double scaleX;
+  final double scaleY;
+  final double chOffX;
+  final double chOffY;
+  final double rotDeg;
+
+  const _PptxGroupTransform({
+    this.offsetX = 0,
+    this.offsetY = 0,
+    this.scaleX = 1,
+    this.scaleY = 1,
+    this.chOffX = 0,
+    this.chOffY = 0,
+    this.rotDeg = 0,
+  });
+
+  ({double x, double y, double w, double h, double rot}) apply(
+    ({double x, double y, double w, double h, double rot, bool flipH, bool flipV}) child,
+  ) {
+    return (
+      x: offsetX + (child.x - chOffX) * scaleX,
+      y: offsetY + (child.y - chOffY) * scaleY,
+      w: child.w * scaleX,
+      h: child.h * scaleY,
+      rot: (rotDeg + child.rot) % 360.0,
+    );
   }
 }
 
@@ -347,7 +446,7 @@ class OoxmlPptxDeck {
         if (slidePath.isEmpty || !vault.hasPart(slidePath)) {
           slidePath = 'ppt/slides/slide$fallback.xml';
         }
-        slides.add(_parseSlide(vault, slidePath, rId, idAttr, theme, widthPt, heightPt));
+        slides.add(_parseSlide(vault, slidePath, rId, idAttr, theme, widthPt, heightPt, fallback));
         fallback++;
       }
     }
@@ -355,7 +454,7 @@ class OoxmlPptxDeck {
     if (slides.isEmpty) {
       final discovered = vault.listParts(prefix: 'ppt/slides/slide', suffix: '.xml');
       for (int i = 0; i < discovered.length; i++) {
-        slides.add(_parseSlide(vault, discovered[i], 'rId${i + 1}', '${256 + i}', theme, widthPt, heightPt));
+        slides.add(_parseSlide(vault, discovered[i], 'rId${i + 1}', '${256 + i}', theme, widthPt, heightPt, i + 1));
       }
     }
 
@@ -396,6 +495,7 @@ class OoxmlPptxDeck {
     OoxmlThemePalette theme,
     double slideW,
     double slideH,
+    int slideNum,
   ) {
     final doc = vault.parseXmlPart(slidePath);
     final rels = vault.parseRels(slidePath);
@@ -418,6 +518,9 @@ class OoxmlPptxDeck {
     int? bgGradientEnd;
     Uint8List? bgImage;
     final elements = <PptxElement>[];
+    final originalGroupsXml = <String, String>{};
+    final originalGroupCounts = <String, int>{};
+    bool hasSlideNumField = false;
 
     if (doc != null) {
       // Background resolution: slide -> layout -> master
@@ -427,6 +530,7 @@ class OoxmlPptxDeck {
         bgGradientEnd = bgInfo.gradEnd;
         bgImage = bgInfo.image;
       } else {
+        bool foundBg = false;
         for (final r in rels.values) {
           if (r.type.toLowerCase().contains('slidelayout')) {
             final lDoc = vault.parseXmlPart(r.resolvedPath);
@@ -437,54 +541,138 @@ class OoxmlPptxDeck {
                 bgColor = lBg.color ?? bgColor;
                 bgGradientEnd = lBg.gradEnd;
                 bgImage = lBg.image;
+                foundBg = true;
                 break;
+              }
+              if (!foundBg) {
+                for (final mr in lRels.values) {
+                  if (mr.type.toLowerCase().contains('slidemaster')) {
+                    final mDoc = vault.parseXmlPart(mr.resolvedPath);
+                    if (mDoc != null) {
+                      final mRels = vault.parseRels(mr.resolvedPath);
+                      final mBg = _parseBgFromXml(mDoc, vault, mRels, theme);
+                      if (mBg != null) {
+                        bgColor = mBg.color ?? bgColor;
+                        bgGradientEnd = mBg.gradEnd;
+                        bgImage = mBg.image;
+                        foundBg = true;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          if (foundBg) break;
+        }
+      }
+
+      // Parse slide shapes / pictures / tables / grouped shapes inside p:spTree
+      final spTreeList = doc.findAllElements('p:spTree').toList();
+      if (spTreeList.isNotEmpty) {
+        int nextId = 1;
+        int nextGroupId = 1;
+        void parseNodeList(
+          Iterable<XmlElement> nodes, {
+          _PptxGroupTransform? groupXf,
+          String? topGroupId,
+        }) {
+          for (final node in nodes) {
+            final local = node.name.local;
+            if (local == 'sp') {
+              final parsed = _parseShape(
+                node,
+                theme,
+                slideW,
+                slideH,
+                'el_${nextId++}',
+                slideNum: slideNum,
+                groupXf: groupXf,
+                groupId: topGroupId,
+              );
+              if (parsed != null) {
+                if (parsed.isSlideNumber) hasSlideNumField = true;
+                elements.add(parsed);
+                if (topGroupId != null) {
+                  originalGroupCounts[topGroupId] = (originalGroupCounts[topGroupId] ?? 0) + 1;
+                }
+              }
+            } else if (local == 'pic') {
+              final parsed = _parsePic(
+                node,
+                vault,
+                rels,
+                'el_${nextId++}',
+                groupXf: groupXf,
+                groupId: topGroupId,
+              );
+              if (parsed != null) {
+                elements.add(parsed);
+                if (topGroupId != null) {
+                  originalGroupCounts[topGroupId] = (originalGroupCounts[topGroupId] ?? 0) + 1;
+                }
+              }
+            } else if (local == 'graphicFrame') {
+              final tblList = node.findAllElements('a:tbl').toList();
+              if (tblList.isNotEmpty) {
+                final tbl = _parseGraphicTable(
+                  node,
+                  tblList.first,
+                  theme,
+                  'el_${nextId++}',
+                  groupXf: groupXf,
+                  groupId: topGroupId,
+                );
+                elements.add(tbl);
+                if (topGroupId != null) {
+                  originalGroupCounts[topGroupId] = (originalGroupCounts[topGroupId] ?? 0) + 1;
+                }
+              } else {
+                final rawXf = _readXfrm(node);
+                final xf = groupXf != null ? groupXf.apply(rawXf) : (x: rawXf.x, y: rawXf.y, w: rawXf.w, h: rawXf.h, rot: rawXf.rot);
+                elements.add(PptxUnknownElement(
+                  id: 'el_${nextId++}',
+                  xPt: xf.x,
+                  yPt: xf.y,
+                  widthPt: xf.w > 0 ? xf.w : 240,
+                  heightPt: xf.h > 0 ? xf.h : 120,
+                  groupId: topGroupId,
+                  label: 'Chart / SmartArt',
+                  rawXml: node.toXmlString(pretty: false),
+                ));
+                if (topGroupId != null) {
+                  originalGroupCounts[topGroupId] = (originalGroupCounts[topGroupId] ?? 0) + 1;
+                }
+              }
+            } else if (local == 'grpSp') {
+              final gid = topGroupId ?? 'grp_${nextGroupId++}';
+              if (topGroupId == null) {
+                originalGroupsXml[gid] = node.toXmlString(pretty: false);
+              }
+              final childXf = _composeGroupTransform(node, groupXf);
+              final beforeCount = elements.length;
+              parseNodeList(node.childElements, groupXf: childXf, topGroupId: gid);
+              // Keep opaque placeholder only if group had zero parseable child elements.
+              if (topGroupId == null && elements.length == beforeCount) {
+                final rawXf = _readXfrm(node);
+                elements.add(PptxUnknownElement(
+                  id: 'el_${nextId++}',
+                  xPt: rawXf.x,
+                  yPt: rawXf.y,
+                  widthPt: rawXf.w > 0 ? rawXf.w : 200,
+                  heightPt: rawXf.h > 0 ? rawXf.h : 120,
+                  groupId: gid,
+                  label: 'Grouped Shapes',
+                  rawXml: node.toXmlString(pretty: false),
+                ));
+                originalGroupCounts[gid] = 1;
               }
             }
           }
         }
-      }
 
-      // Parse slide shapes / pictures / tables inside p:spTree
-      final spTreeList = doc.findAllElements('p:spTree').toList();
-      if (spTreeList.isNotEmpty) {
-        int nextId = 1;
-        for (final node in spTreeList.first.childElements) {
-          final local = node.name.local;
-          if (local == 'sp') {
-            final parsed = _parseShape(node, theme, slideW, slideH, 'el_${nextId++}');
-            if (parsed != null) elements.add(parsed);
-          } else if (local == 'pic') {
-            final parsed = _parsePic(node, vault, rels, 'el_${nextId++}');
-            if (parsed != null) elements.add(parsed);
-          } else if (local == 'graphicFrame') {
-            final tblList = node.findAllElements('a:tbl').toList();
-            if (tblList.isNotEmpty) {
-              elements.add(_parseGraphicTable(node, tblList.first, theme, 'el_${nextId++}'));
-            } else {
-              final xf = _readXfrm(node);
-              elements.add(PptxUnknownElement(
-                id: 'el_${nextId++}',
-                xPt: xf.x,
-                yPt: xf.y,
-                widthPt: xf.w > 0 ? xf.w : 240,
-                heightPt: xf.h > 0 ? xf.h : 120,
-                label: 'Chart / SmartArt',
-                rawXml: node.toXmlString(pretty: false),
-              ));
-            }
-          } else if (local == 'grpSp') {
-            final xf = _readXfrm(node);
-            elements.add(PptxUnknownElement(
-              id: 'el_${nextId++}',
-              xPt: xf.x,
-              yPt: xf.y,
-              widthPt: xf.w > 0 ? xf.w : 200,
-              heightPt: xf.h > 0 ? xf.h : 120,
-              label: 'Grouped Shapes',
-              rawXml: node.toXmlString(pretty: false),
-            ));
-          }
-        }
+        parseNodeList(spTreeList.first.childElements);
       }
     }
 
@@ -498,6 +686,62 @@ class OoxmlPptxDeck {
       elements: elements,
       notes: notes,
       notesPath: notesPath,
+      showSlideNumber: hasSlideNumField,
+      originalGroupsXml: originalGroupsXml,
+      originalGroupCounts: originalGroupCounts,
+    );
+  }
+
+  static _PptxGroupTransform _composeGroupTransform(
+    XmlElement grpSp,
+    _PptxGroupTransform? parent,
+  ) {
+    final grpSpPr = grpSp.getElement('p:grpSpPr');
+    final xfrm = grpSpPr?.getElement('a:xfrm');
+    if (xfrm == null) {
+      return parent ?? const _PptxGroupTransform();
+    }
+    final off = xfrm.getElement('a:off');
+    final ext = xfrm.getElement('a:ext');
+    final chOff = xfrm.getElement('a:chOff');
+    final chExt = xfrm.getElement('a:chExt');
+
+    final offX = OoxmlVault.emuToPt(double.tryParse(off?.getAttribute('x') ?? '') ?? 0);
+    final offY = OoxmlVault.emuToPt(double.tryParse(off?.getAttribute('y') ?? '') ?? 0);
+    final extW = OoxmlVault.emuToPt(double.tryParse(ext?.getAttribute('cx') ?? '') ?? 0);
+    final extH = OoxmlVault.emuToPt(double.tryParse(ext?.getAttribute('cy') ?? '') ?? 0);
+    final chOffX = OoxmlVault.emuToPt(double.tryParse(chOff?.getAttribute('x') ?? '') ?? 0);
+    final chOffY = OoxmlVault.emuToPt(double.tryParse(chOff?.getAttribute('y') ?? '') ?? 0);
+    final chExtW = OoxmlVault.emuToPt(double.tryParse(chExt?.getAttribute('cx') ?? '') ?? 0);
+    final chExtH = OoxmlVault.emuToPt(double.tryParse(chExt?.getAttribute('cy') ?? '') ?? 0);
+    final rotDeg = (double.tryParse(xfrm.getAttribute('rot') ?? '') ?? 0) / 60000.0;
+
+    final sx = (chExtW > 0 && extW > 0) ? (extW / chExtW) : 1.0;
+    final sy = (chExtH > 0 && extH > 0) ? (extH / chExtH) : 1.0;
+
+    if (parent == null) {
+      return _PptxGroupTransform(
+        offsetX: offX,
+        offsetY: offY,
+        scaleX: sx,
+        scaleY: sy,
+        chOffX: chOffX,
+        chOffY: chOffY,
+        rotDeg: rotDeg,
+      );
+    }
+
+    // Compose child group transform inside parent group coordinate space.
+    final absOffX = parent.offsetX + (offX - parent.chOffX) * parent.scaleX;
+    final absOffY = parent.offsetY + (offY - parent.chOffY) * parent.scaleY;
+    return _PptxGroupTransform(
+      offsetX: absOffX,
+      offsetY: absOffY,
+      scaleX: parent.scaleX * sx,
+      scaleY: parent.scaleY * sy,
+      chOffX: chOffX,
+      chOffY: chOffY,
+      rotDeg: parent.rotDeg + rotDeg,
     );
   }
 
@@ -537,9 +781,11 @@ class OoxmlPptxDeck {
     return null;
   }
 
-  static ({double x, double y, double w, double h, double rot}) _readXfrm(XmlElement el) {
+  static ({double x, double y, double w, double h, double rot, bool flipH, bool flipV}) _readXfrm(XmlElement el) {
     final xfrmList = el.findAllElements('a:xfrm').toList();
-    if (xfrmList.isEmpty) return (x: 40, y: 40, w: 300, h: 80, rot: 0);
+    if (xfrmList.isEmpty) {
+      return (x: 40, y: 40, w: 300, h: 80, rot: 0, flipH: false, flipV: false);
+    }
     final xfrm = xfrmList.first;
     final off = xfrm.getElement('a:off');
     final ext = xfrm.getElement('a:ext');
@@ -550,6 +796,8 @@ class OoxmlPptxDeck {
       w: OoxmlVault.emuToPt(double.tryParse(ext?.getAttribute('cx') ?? '') ?? 0),
       h: OoxmlVault.emuToPt(double.tryParse(ext?.getAttribute('cy') ?? '') ?? 0),
       rot: rotRaw / 60000.0,
+      flipH: xfrm.getAttribute('flipH') == '1' || xfrm.getAttribute('flipH') == 'true',
+      flipV: xfrm.getAttribute('flipV') == '1' || xfrm.getAttribute('flipV') == 'true',
     );
   }
 
@@ -558,11 +806,22 @@ class OoxmlPptxDeck {
     OoxmlThemePalette theme,
     double slideW,
     double slideH,
-    String fallbackId,
-  ) {
+    String fallbackId, {
+    int slideNum = 1,
+    _PptxGroupTransform? groupXf,
+    String? groupId,
+  }) {
     final cNvPr = sp.findAllElements('p:cNvPr').toList();
     final id = cNvPr.isNotEmpty ? (cNvPr.first.getAttribute('id') ?? fallbackId) : fallbackId;
-    final xf = _readXfrm(sp);
+    final rawXf = _readXfrm(sp);
+    final xf = groupXf != null
+        ? groupXf.apply(rawXf)
+        : (x: rawXf.x, y: rawXf.y, w: rawXf.w, h: rawXf.h, rot: rawXf.rot);
+
+    // Detect placeholder type (e.g. slide number placeholder)
+    final phList = sp.findAllElements('p:ph').toList();
+    final phType = phList.isNotEmpty ? (phList.first.getAttribute('type') ?? '') : '';
+    bool isSlideNumber = phType == 'sldNum';
 
     // Geometry type
     final prstList = sp.findAllElements('a:prstGeom').toList();
@@ -589,14 +848,22 @@ class OoxmlPptxDeck {
         break;
     }
 
-    // Fill & stroke from p:spPr
+    // Fill, stroke & opacity from p:spPr
     int? fillColor;
     int? strokeColor;
     double strokeW = 1.0;
+    double opacity = 1.0;
     final spPr = sp.getElement('p:spPr');
     if (spPr != null) {
       final solid = spPr.getElement('a:solidFill');
-      if (solid != null) fillColor = theme.resolveDrawingColor(solid);
+      if (solid != null) {
+        fillColor = theme.resolveDrawingColor(solid);
+        final alphaEl = solid.findAllElements('a:alpha').toList();
+        if (alphaEl.isNotEmpty) {
+          final val = double.tryParse(alphaEl.first.getAttribute('val') ?? '');
+          if (val != null && val >= 0) opacity = (val / 100000.0).clamp(0.05, 1.0);
+        }
+      }
       final ln = spPr.getElement('a:ln');
       if (ln != null) {
         final lnSolid = ln.getElement('a:solidFill');
@@ -606,16 +873,16 @@ class OoxmlPptxDeck {
       }
     }
 
-    // Text body parsing
+    // Text body parsing (including <a:fld type="slidenum"> and <a:fld type="datetime">)
     final txBody = sp.getElement('p:txBody');
     final lines = <String>[];
-    double fontSizePt = 18;
+    double fontSizePt = isSlideNumber ? 12 : 18;
     bool bold = false;
     bool italic = false;
     bool underline = false;
     bool bullets = false;
     bool rtl = false;
-    String align = 'left';
+    String align = isSlideNumber ? 'right' : 'left';
     int textColor = theme.colors['dk1'] ?? 0xFF111827;
     String fontFamily = 'PlusJakartaSans';
 
@@ -631,24 +898,41 @@ class OoxmlPptxDeck {
             bullets = true;
           }
         }
-        final t = p.findAllElements('a:t').map((e) => e.innerText).join();
-        lines.add(t);
-        for (final rPr in p.findAllElements('a:rPr')) {
-          final sz = double.tryParse(rPr.getAttribute('sz') ?? '');
-          if (sz != null && sz > 0) fontSizePt = (sz / 100.0).clamp(8.0, 96.0);
-          if (rPr.getAttribute('b') == '1') bold = true;
-          if (rPr.getAttribute('i') == '1') italic = true;
-          final u = rPr.getAttribute('u');
-          if (u != null && u != 'none') underline = true;
-          final clr = theme.resolveDrawingColor(rPr.getElement('a:solidFill'));
-          if (clr != null) textColor = clr;
-          final latin = rPr.getElement('a:latin')?.getAttribute('typeface');
-          if (latin != null && latin.isNotEmpty) fontFamily = latin;
+        final lineBuf = StringBuffer();
+        for (final child in p.childElements) {
+          if (child.name.local == 'r' || child.name.local == 'fld') {
+            final fldType = child.name.local == 'fld' ? (child.getAttribute('type') ?? '') : '';
+            if (fldType.toLowerCase().contains('slidenum')) {
+              isSlideNumber = true;
+              lineBuf.write('$slideNum');
+            } else {
+              for (final tEl in child.findElements('a:t')) {
+                lineBuf.write(tEl.innerText);
+              }
+            }
+            final rPr = child.getElement('a:rPr');
+            if (rPr != null) {
+              final sz = double.tryParse(rPr.getAttribute('sz') ?? '');
+              if (sz != null && sz > 0) fontSizePt = (sz / 100.0).clamp(8.0, 96.0);
+              if (rPr.getAttribute('b') == '1') bold = true;
+              if (rPr.getAttribute('i') == '1') italic = true;
+              final u = rPr.getAttribute('u');
+              if (u != null && u != 'none') underline = true;
+              final clr = theme.resolveDrawingColor(rPr.getElement('a:solidFill'));
+              if (clr != null) textColor = clr;
+              final latin = rPr.getElement('a:latin')?.getAttribute('typeface');
+              if (latin != null && latin.isNotEmpty) fontFamily = latin;
+            }
+          }
         }
+        lines.add(lineBuf.toString());
       }
     }
 
-    final text = lines.join('\n').trimRight();
+    String text = lines.join('\n').trimRight();
+    if (isSlideNumber && text.trim().isEmpty) {
+      text = '$slideNum';
+    }
     if (text.isEmpty && fillColor == null && strokeColor == null) {
       return null;
     }
@@ -660,6 +944,11 @@ class OoxmlPptxDeck {
       widthPt: xf.w > 0 ? xf.w : (slideW * 0.7),
       heightPt: xf.h > 0 ? xf.h : 60,
       rotationDeg: xf.rot,
+      opacity: opacity,
+      flipH: rawXf.flipH,
+      flipV: rawXf.flipV,
+      groupId: groupId,
+      isSlideNumber: isSlideNumber,
       originalXml: sp.toXmlString(pretty: false),
       text: text,
       fontSizePt: fontSizePt,
@@ -684,8 +973,10 @@ class OoxmlPptxDeck {
     XmlElement pic,
     OoxmlVault vault,
     Map<String, OoxmlRel> rels,
-    String fallbackId,
-  ) {
+    String fallbackId, {
+    _PptxGroupTransform? groupXf,
+    String? groupId,
+  }) {
     final blip = pic.findAllElements('a:blip').toList();
     if (blip.isEmpty) return null;
     final embed = blip.first.getAttribute('r:embed') ?? '';
@@ -693,10 +984,20 @@ class OoxmlPptxDeck {
     final path = rels[embed]!.resolvedPath;
     final bytes = vault.readBytes(path);
     if (bytes == null || bytes.isEmpty) return null;
-    final xf = _readXfrm(pic);
+    final rawXf = _readXfrm(pic);
+    final xf = groupXf != null
+        ? groupXf.apply(rawXf)
+        : (x: rawXf.x, y: rawXf.y, w: rawXf.w, h: rawXf.h, rot: rawXf.rot);
     final cNvPr = pic.findAllElements('p:cNvPr').toList();
     final id = cNvPr.isNotEmpty ? (cNvPr.first.getAttribute('id') ?? fallbackId) : fallbackId;
     final ext = path.contains('.') ? path.split('.').last.toLowerCase() : 'png';
+
+    double opacity = 1.0;
+    final alphaMod = blip.first.findAllElements('a:alphaModFix').toList();
+    if (alphaMod.isNotEmpty) {
+      final amt = double.tryParse(alphaMod.first.getAttribute('amt') ?? '');
+      if (amt != null && amt >= 0) opacity = (amt / 100000.0).clamp(0.05, 1.0);
+    }
 
     double cropL = 0.0;
     double cropT = 0.0;
@@ -722,6 +1023,10 @@ class OoxmlPptxDeck {
       widthPt: xf.w > 0 ? xf.w : 220,
       heightPt: xf.h > 0 ? xf.h : 150,
       rotationDeg: xf.rot,
+      opacity: opacity,
+      flipH: rawXf.flipH,
+      flipV: rawXf.flipV,
+      groupId: groupId,
       originalXml: pic.toXmlString(pretty: false),
       bytes: bytes,
       mediaPath: path,
@@ -738,9 +1043,14 @@ class OoxmlPptxDeck {
     XmlElement frame,
     XmlElement tbl,
     OoxmlThemePalette theme,
-    String fallbackId,
-  ) {
-    final xf = _readXfrm(frame);
+    String fallbackId, {
+    _PptxGroupTransform? groupXf,
+    String? groupId,
+  }) {
+    final rawXf = _readXfrm(frame);
+    final xf = groupXf != null
+        ? groupXf.apply(rawXf)
+        : (x: rawXf.x, y: rawXf.y, w: rawXf.w, h: rawXf.h, rot: rawXf.rot);
     final rows = <List<PptxTableCell>>[];
     for (final tr in tbl.findElements('a:tr')) {
       final cells = <PptxTableCell>[];
@@ -759,6 +1069,9 @@ class OoxmlPptxDeck {
       widthPt: xf.w > 0 ? xf.w : 440,
       heightPt: xf.h > 0 ? xf.h : 180,
       rotationDeg: xf.rot,
+      flipH: rawXf.flipH,
+      flipV: rawXf.flipV,
+      groupId: groupId,
       originalXml: frame.toXmlString(pretty: false),
       rows: rows.isEmpty ? [[PptxTableCell(text: '')]] : rows,
     );
@@ -882,6 +1195,47 @@ class OoxmlPptxDeck {
     return el;
   }
 
+  PptxDeckSnapshot captureSnapshot(int slideIndex, int? selectedElIndex) {
+    return PptxDeckSnapshot(
+      slides: slides.map((s) => s.deepCopy()).toList(),
+      orderDirty: orderDirty,
+      slideIndex: slideIndex,
+      selectedElIndex: selectedElIndex,
+    );
+  }
+
+  void restoreSnapshot(PptxDeckSnapshot snap) {
+    slides = snap.slides.map((s) => s.deepCopy()).toList();
+    orderDirty = snap.orderDirty;
+  }
+
+  /// Registers an image copied from another slide onto [targetSlide] with a valid relationship ID.
+  PptxImageElement pasteImageToSlide(PptxSlideModel targetSlide, PptxImageElement src) {
+    final added = addImageToSlide(
+      targetSlide,
+      src.bytes,
+      ext: src.ext,
+      widthPt: src.widthPt,
+      heightPt: src.heightPt,
+    );
+    final maxX = slideWidthPt > 20 ? slideWidthPt - 20.0 : 0.0;
+    final maxY = slideHeightPt > 20 ? slideHeightPt - 20.0 : 0.0;
+    added
+      ..xPt = (src.xPt + 18.0).clamp(0.0, maxX).toDouble()
+      ..yPt = (src.yPt + 18.0).clamp(0.0, maxY).toDouble()
+      ..rotationDeg = src.rotationDeg
+      ..opacity = src.opacity
+      ..flipH = src.flipH
+      ..flipV = src.flipV
+      ..cropL = src.cropL
+      ..cropT = src.cropT
+      ..cropR = src.cropR
+      ..cropB = src.cropB
+      ..isDirty = true
+      ..isNew = true;
+    return added;
+  }
+
   int _nextSlideNum() {
     int n = slides.length + 1;
     while (vault.hasPart('ppt/slides/slide$n.xml')) {
@@ -967,8 +1321,29 @@ class OoxmlPptxDeck {
       '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>',
     ];
 
+    // Identify which original p:grpSp groups remain 100% intact (same count, zero dirty/new members).
+    final intactGroups = <String>{};
+    for (final entry in slide.originalGroupsXml.entries) {
+      final gid = entry.key;
+      final expectedCount = slide.originalGroupCounts[gid] ?? 0;
+      if (expectedCount <= 0) continue;
+      final members = slide.elements.where((e) => e.groupId == gid).toList();
+      if (members.length == expectedCount &&
+          members.every((e) => !e.isDirty && !e.isNew)) {
+        intactGroups.add(gid);
+      }
+    }
+    final emittedGroups = <String>{};
+
     for (final el in slide.elements) {
-      if (!el.isDirty && !el.isNew && el.originalXml != null && el.originalXml!.isNotEmpty) {
+      final gid = el.groupId;
+      if (gid != null && intactGroups.contains(gid)) {
+        if (emittedGroups.add(gid)) {
+          spTreeChildren.add(slide.originalGroupsXml[gid]!);
+        }
+        continue;
+      }
+      if (gid == null && !el.isDirty && !el.isNew && el.originalXml != null && el.originalXml!.isNotEmpty) {
         spTreeChildren.add(el.originalXml!);
         continue;
       }
@@ -997,12 +1372,18 @@ class OoxmlPptxDeck {
   String _esc(String s) =>
       s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+  String _xfrmAttrs(PptxElement el) {
+    final rot = (el.rotationDeg * 60000).round();
+    final fh = el.flipH ? ' flipH="1"' : '';
+    final fv = el.flipV ? ' flipV="1"' : '';
+    return 'rot="$rot"$fh$fv';
+  }
+
   String _buildShapeXml(PptxTextElement el) {
     final x = OoxmlVault.ptToEmu(el.xPt);
     final y = OoxmlVault.ptToEmu(el.yPt);
     final cx = OoxmlVault.ptToEmu(el.widthPt);
     final cy = OoxmlVault.ptToEmu(el.heightPt);
-    final rot = (el.rotationDeg * 60000).round();
     final prst = switch (el.shapeType) {
       PptxShapeType.roundRect => 'roundRect',
       PptxShapeType.ellipse => 'ellipse',
@@ -1011,8 +1392,11 @@ class OoxmlPptxDeck {
       PptxShapeType.line => 'line',
       _ => 'rect',
     };
+    final alphaTag = el.opacity < 0.995
+        ? '<a:alpha val="${(el.opacity.clamp(0.05, 1.0) * 100000).round()}"/>'
+        : '';
     final fillXml = el.fillColor != null
-        ? '<a:solidFill><a:srgbClr val="${OoxmlThemePalette.toRgb6(el.fillColor!)}"/></a:solidFill>'
+        ? '<a:solidFill><a:srgbClr val="${OoxmlThemePalette.toRgb6(el.fillColor!)}">$alphaTag</a:srgbClr></a:solidFill>'
         : '<a:noFill/>';
     final lnXml = el.strokeColor != null
         ? '<a:ln w="${OoxmlVault.ptToEmu(el.strokeWidthPt)}"><a:solidFill><a:srgbClr val="${OoxmlThemePalette.toRgb6(el.strokeColor!)}"/></a:solidFill></a:ln>'
@@ -1024,13 +1408,13 @@ class OoxmlPptxDeck {
       final bu = el.bullets ? '<a:buChar char="•"/>' : '';
       return '<a:p><a:pPr algn="$algn"${el.rtl ? ' rtl="1"' : ''}>$bu</a:pPr>'
           '<a:r><a:rPr lang="en-US" sz="$szHundredths" b="${el.bold ? 1 : 0}" i="${el.italic ? 1 : 0}"${el.underline ? ' u="sng"' : ''}>'
-          '<a:solidFill><a:srgbClr val="$clr"/></a:solidFill>'
+          '<a:solidFill><a:srgbClr val="$clr">$alphaTag</a:srgbClr></a:solidFill>'
           '<a:latin typeface="${_esc(el.fontFamily)}"/></a:rPr>'
           '<a:t>${_esc(line)}</a:t></a:r></a:p>';
     }).join();
 
     return '<p:sp><p:nvSpPr><p:cNvPr id="${el.id}" name="Shape ${el.id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
-        '<p:spPr><a:xfrm rot="$rot"><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<p:spPr><a:xfrm ${_xfrmAttrs(el)}><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
         '<a:prstGeom prst="$prst"><a:avLst/></a:prstGeom>$fillXml$lnXml</p:spPr>'
         '<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>$paras</p:txBody></p:sp>';
   }
@@ -1040,13 +1424,15 @@ class OoxmlPptxDeck {
     final y = OoxmlVault.ptToEmu(el.yPt);
     final cx = OoxmlVault.ptToEmu(el.widthPt);
     final cy = OoxmlVault.ptToEmu(el.heightPt);
-    final rot = (el.rotationDeg * 60000).round();
+    final alphaModXml = el.opacity < 0.995
+        ? '<a:alphaModFix amt="${(el.opacity.clamp(0.05, 1.0) * 100000).round()}"/>'
+        : '';
     final srcRectXml = el.hasCrop
         ? '<a:srcRect l="${(el.cropL * 100000).round()}" t="${(el.cropT * 100000).round()}" r="${(el.cropR * 100000).round()}" b="${(el.cropB * 100000).round()}"/>'
         : '';
     return '<p:pic><p:nvPicPr><p:cNvPr id="${el.id}" name="Image ${el.id}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
-        '<p:blipFill><a:blip r:embed="${el.relId}"/>$srcRectXml<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
-        '<p:spPr><a:xfrm rot="$rot"><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<p:blipFill><a:blip r:embed="${el.relId}">$alphaModXml</a:blip>$srcRectXml<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        '<p:spPr><a:xfrm ${_xfrmAttrs(el)}><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
         '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
   }
 

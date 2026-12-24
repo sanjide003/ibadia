@@ -92,17 +92,19 @@ class MediaLibraryBridge {
     return impl.localFileExistsImpl(path);
   }
 
-  /// Saves bytes into `Download/Ibadia` on Android (MediaStore.Downloads on API 29+).
+  /// Saves bytes into `Download/Ibadia` (or `Download/Ibadia/<subfolder>`) on Android.
   /// Returns [MediaSaveResult] (`saved == false` when not handled natively, e.g. Web).
   Future<MediaSaveResult> saveFileToIbadiaDownloads({
     required Uint8List bytes,
     required String fileName,
     required String mimeType,
+    String? subfolder,
   }) {
     return impl.saveFileToIbadiaDownloadsImpl(
       bytes: bytes,
       fileName: fileName,
       mimeType: mimeType,
+      subfolder: subfolder,
     );
   }
 

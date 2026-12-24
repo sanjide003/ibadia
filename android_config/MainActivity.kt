@@ -384,6 +384,7 @@ class MainActivity : FlutterActivity() {
                     val bytes = call.argument<ByteArray>("bytes")
                     val fileName = call.argument<String>("fileName") ?: "ibadia_file"
                     val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    val subfolder = call.argument<String>("subfolder")
                     if (bytes == null || bytes.isEmpty()) {
                         result.error("EMPTY_BYTES", "No bytes to save", null)
                         return@setMethodCallHandler
@@ -394,7 +395,8 @@ class MainActivity : FlutterActivity() {
                                 applicationContext,
                                 bytes,
                                 fileName,
-                                mimeType
+                                mimeType,
+                                subfolder
                             )
                             mainHandler.post { result.success(saved) }
                         } catch (e: Exception) {
@@ -2356,23 +2358,32 @@ internal object MediaLibraryHelper {
         context: Context,
         bytes: ByteArray,
         fileName: String,
-        mimeType: String
+        mimeType: String,
+        subfolder: String? = null
     ): Map<String, Any> {
         val cleanName = sanitizeFileName(fileName)
         val safeMime = mimeType.ifBlank { "application/octet-stream" }
+        val cleanSub = subfolder
+            ?.replace(Regex("[^a-zA-Z0-9_\\- ]"), "_")
+            ?.trim()
+            ?.replace(Regex("\\s+"), "_")
+            ?.take(64)
+            ?.takeIf { it.isNotBlank() && it != "." && it != ".." }
+        val relSubPath = if (cleanSub != null) "Ibadia/$cleanSub" else "Ibadia"
+        val displayFolder = "Download/$relSubPath"
 
-        // On Android 10+ (API 29+), MediaStore.Downloads saves visibly to Download/Ibadia with zero extra permissions!
+        // On Android 10+ (API 29+), MediaStore.Downloads saves visibly to Download/Ibadia(/<subfolder>) with zero extra permissions!
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val dlDir = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Ibadia"
+                    relSubPath
                 )
                 val targetName = if (dlDir.exists()) uniqueNameInDir(dlDir, cleanName).name else cleanName
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, targetName)
                     put(MediaStore.Downloads.MIME_TYPE, safeMime)
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Ibadia")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$relSubPath")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -2399,7 +2410,7 @@ internal object MediaLibraryHelper {
                         "path" to probablePath,
                         "contentUri" to uri.toString(),
                         "displayName" to targetName,
-                        "folder" to "Download/Ibadia"
+                        "folder" to displayFolder
                     )
                 }
             } catch (_: Exception) {
@@ -2410,7 +2421,7 @@ internal object MediaLibraryHelper {
         // Legacy API < 29 or fallback when All Files Access is granted
         val baseDir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Ibadia"
+            relSubPath
         )
         if (!baseDir.exists()) baseDir.mkdirs()
         val target = uniqueNameInDir(baseDir, cleanName)
@@ -2431,7 +2442,7 @@ internal object MediaLibraryHelper {
             "path" to target.absolutePath,
             "contentUri" to "",
             "displayName" to target.name,
-            "folder" to "Download/Ibadia"
+            "folder" to displayFolder
         )
     }
 
