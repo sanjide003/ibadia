@@ -2984,4 +2984,55 @@ class AppStrings {
         'അടുത്ത ഇമേജിനായി ഇടത്തോ വലത്തോ സ്വൈപ്പ് ചെയ്യുക',
         'اسحب يميناً أو يساراً للصورة التالية',
       );
+
+  // ----- Dedicated Zero-Damage Office Studios (Excel / Word / PowerPoint) -----
+  String get officeComplexPreservedPrefix => _p(
+        'Preserved untouched on save:',
+        'സേവ് ചെയ്യുമ്പോൾ മാറ്റമില്ലാതെ സൂക്ഷിക്കുന്നവ:',
+        'يُحفظ بدون تغيير عند الحفظ:',
+      );
+  String officeComplexSaveWarning(String items) => _p(
+        'This file contains $items. Untouched parts are preserved intact, but Save as Copy is recommended for safety.',
+        'ഈ ഫയലിൽ $items ഉണ്ട്. മാറ്റം വരുത്താത്ത ഭാഗങ്ങൾ കേടുപാടുകളില്ലാതെ സൂക്ഷിക്കും; സുരക്ഷയ്ക്കായി Save as Copy തിരഞ്ഞെടുക്കാൻ ശുപാർശ ചെയ്യുന്നു.',
+        'يحتوي هذا الملف على $items. ستُحفظ الأجزاء غير المعدّلة كما هي، لكن يُنصح بالحفظ كنسخة للأمان.',
+      );
+  String get officeNewFileTitle => _p(
+        'Create New File',
+        'പുതിയ ഫയൽ ഉണ്ടാക്കുക',
+        'إنشاء ملف جديد',
+      );
+  String get officeTemplatesSubtitle => _p(
+        'Choose a blank file or ready starter template',
+        'ബ്ലാങ്ക് ഫയലോ റെഡി ടെംപ്ലേറ്റോ തിരഞ്ഞെടുക്കുക',
+        'اختر ملفاً فارغاً أو قالباً جاهزاً',
+      );
+  String get officeMergeLabel => _p('Merge', 'മെർജ്', 'دمج');
+  String get officeUnmergeLabel => _p('Unmerge', 'അൺമെർജ്', 'إلغاء الدمج');
+  String get officeFreezeLabel => _p('Freeze', 'ഫ്രീസ്', 'تجميد');
+  String get officeBordersLabel => _p('Borders', 'ബോർഡർ', 'حدود');
+  String get officeWrapLabel => _p('Wrap', 'റാപ്പ്', 'التفاف');
+  String get officeNumFmtLabel => _p('Format', 'ഫോർമാറ്റ്', 'تنسيق');
+  String get officeFilterLabel => _p('Filter', 'ഫിൽറ്റർ', 'تصفية');
+  String get officeRenameSheetLabel => _p('Rename Sheet', 'ഷീറ്റിന് പേര് നൽകുക', 'إعادة تسمية الورقة');
+  String get officeDeleteSheetLabel => _p('Delete Sheet', 'ഷീറ്റ് നീക്കം ചെയ്യുക', 'حذف الورقة');
+  String get officeDuplicateSheetLabel => _p('Duplicate Sheet', 'ഷീറ്റ് പകർത്തുക', 'تكرار الورقة');
+  String get officeInsertColLabel => _p('Add Col', 'കോളം ചേർക്കുക', 'إضافة عمود');
+  String get officeDeleteColLabel => _p('Del Col', 'കോളം നീക്കം ചെയ്യുക', 'حذف عمود');
+  String get officeOutlineLabel => _p('Outline', 'ഔട്ട്‌ലൈൻ', 'المخطط');
+  String get officePageSetupLabel => _p('Page Setup', 'പേജ് സെറ്റപ്പ്', 'إعداد الصفحة');
+  String get officeInsertTableLabel => _p('Table', 'ടേബിൾ', 'جدول');
+  String get officeInsertImageLabel => _p('Image', 'ഇമേജ്', 'صورة');
+  String get officeHeaderFooterLabel => _p('Header / Footer', 'ഹെഡർ / ഫൂട്ടർ', 'الرأس / التذييل');
+  String get officeReflowModeLabel => _p('Reflow', 'റീഫ്ലോ', 'تدفّق النص');
+  String get officePageViewLabel => _p('Page View', 'പേജ് വ്യൂ', 'عرض الصفحة');
+  String get officeInsertTextBoxLabel => _p('Text Box', 'ടെക്സ്റ്റ് ബോക്സ്', 'مربع نص');
+  String get officeInsertShapeLabel => _p('Shape', 'ഷേപ്പ്', 'شكل');
+  String get officeBgColorLabel => _p('Background', 'ബാക്ക്ഗ്രൗണ്ട്', 'الخلفية');
+  String get officeNotesLabel => _p('Notes', 'നോട്ട്സ്', 'الملاحظات');
+  String get officePresentLabel => _p('Present', 'പ്രസന്റ്', 'عرض');
+  String get officeLaserLabel => _p('Laser', 'ലേസർ', 'ليزر');
+  String get officeBlackScreenLabel => _p('Blackout', 'ബ്ലാക്ക് സ്ക്രീൻ', 'شاشة سوداء');
+  String get officeDeleteSlideLabel => _p('Delete Slide', 'സ്ലൈഡ് നീക്കം ചെയ്യുക', 'حذف الشريحة');
+  String get officeDuplicateSlideLabel => _p('Duplicate', 'ഡ്യൂപ്ലിക്കേറ്റ്', 'تكرار');
 }
+

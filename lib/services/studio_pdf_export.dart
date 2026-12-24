@@ -1,16 +1,287 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'export_service.dart';
 import 'office_zip_codec.dart';
+import 'ooxml_docx_engine.dart';
+import 'ooxml_pptx_engine.dart';
 import 'whiteboard_storage_service.dart';
 
 /// Shared PDF exporter for AnyFile Studio modules (Word, Excel, PPT, Whiteboard).
 /// Saves straight into `Download/Ibadia` on Android or triggers browser download on Web.
 class StudioPdfExport {
   StudioPdfExport._();
+
+  static pw.ThemeData? _cachedTheme;
+
+  static Future<pw.ThemeData?> _loadMultilingualTheme() async {
+    if (_cachedTheme != null) return _cachedTheme;
+    try {
+      final base = pw.Font.ttf(
+        await rootBundle.load('assets/fonts/plus_jakarta_sans.ttf'),
+      );
+      final fallbacks = <pw.Font>[];
+      try {
+        fallbacks.add(
+          pw.Font.ttf(
+            await rootBundle.load('assets/fonts/noto_sans_malayalam.ttf'),
+          ),
+        );
+      } catch (_) {}
+      try {
+        fallbacks.add(
+          pw.Font.ttf(await rootBundle.load('assets/fonts/amiri.ttf')),
+        );
+      } catch (_) {}
+      _cachedTheme = pw.ThemeData.withFont(
+        base: base,
+        bold: base,
+        fontFallback: fallbacks,
+      );
+      return _cachedTheme;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Styled PDF export for an [OoxmlDocxDocument] preserving headings, lists,
+  /// tables, images, page setup, headers, and footers.
+  static Future<bool> exportDocxDocument({
+    required String title,
+    required OoxmlDocxDocument document,
+  }) async {
+    final theme = await _loadMultilingualTheme();
+    final doc = pw.Document(theme: theme);
+    final ps = document.pageSetup;
+    final pageFormat = PdfPageFormat(
+      ps.widthPt,
+      ps.heightPt,
+      marginTop: ps.marginTopPt.clamp(24, 90),
+      marginBottom: ps.marginBottomPt.clamp(24, 90),
+      marginLeft: ps.marginLeftPt.clamp(24, 90),
+      marginRight: ps.marginRightPt.clamp(24, 90),
+    );
+
+    final widgets = <pw.Widget>[];
+    for (final b in document.blocks) {
+      if (b is DocxParagraphBlock) {
+        final run = b.primaryRun;
+        final h = b.headingLevel;
+        final size = run.fontSize ??
+            (h == 0 ? 22.0 : (h == 1 ? 17.0 : (h == 2 ? 14.5 : (h == 3 ? 12.5 : 11.0))));
+        final align = b.align == 'center'
+            ? pw.TextAlign.center
+            : (b.align == 'right' ? pw.TextAlign.right : (b.align == 'justify' ? pw.TextAlign.justify : pw.TextAlign.left));
+        final text = b.listKind == DocxListKind.bullet
+            ? '• ${b.plainText}'
+            : b.plainText;
+        widgets.add(
+          pw.Padding(
+            padding: pw.EdgeInsets.only(bottom: b.spaceAfterPt.clamp(2, 16)),
+            child: pw.Text(
+              text.isEmpty ? ' ' : text,
+              textAlign: align,
+              textDirection: b.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+              style: pw.TextStyle(
+                fontSize: size.clamp(8, 30),
+                fontWeight: (run.bold || h >= 0) ? pw.FontWeight.bold : pw.FontWeight.normal,
+                fontStyle: run.italic ? pw.FontStyle.italic : pw.FontStyle.normal,
+                color: run.color != null ? PdfColor.fromInt(run.color!) : PdfColors.grey900,
+              ),
+            ),
+          ),
+        );
+      } else if (b is DocxTableBlock) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 8),
+            child: pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.6),
+              children: [
+                for (final row in b.rows)
+                  pw.TableRow(
+                    children: [
+                      for (final cell in row)
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(6),
+                          color: cell.shadingColor != null
+                              ? PdfColor.fromInt(cell.shadingColor!)
+                              : null,
+                          child: pw.Text(
+                            cell.text.isEmpty ? ' ' : cell.text,
+                            style: pw.TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: cell.bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        );
+      } else if (b is DocxImageBlock) {
+        try {
+          final img = pw.MemoryImage(b.bytes);
+          widgets.add(
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 8),
+              child: pw.Center(
+                child: pw.Image(img, width: b.widthPt.clamp(60, 460), fit: pw.BoxFit.contain),
+              ),
+            ),
+          );
+        } catch (_) {}
+      } else if (b is DocxPageBreakBlock) {
+        widgets.add(pw.NewPage());
+      }
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: pageFormat,
+        header: document.headerText.trim().isNotEmpty
+            ? (_) => pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 10),
+                  child: pw.Text(
+                    document.headerText,
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
+                  ),
+                )
+            : null,
+        footer: document.footerText.trim().isNotEmpty
+            ? (_) => pw.Padding(
+                  padding: const pw.EdgeInsets.only(top: 10),
+                  child: pw.Text(
+                    document.footerText,
+                    textAlign: pw.TextAlign.center,
+                    style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
+                  ),
+                )
+            : null,
+        build: (_) => widgets.isEmpty ? [pw.Text(' ')] : widgets,
+      ),
+    );
+    final Uint8List bytes = await doc.save();
+    return ExportService.savePdfBytes(
+      bytes: bytes,
+      baseName: _stripExt(title),
+    );
+  }
+
+  /// Styled landscape PDF export for an [OoxmlPptxDeck] preserving exact slide
+  /// coordinates, backgrounds, shapes, text styles, images, and tables.
+  static Future<bool> exportPptxDeck({
+    required String title,
+    required OoxmlPptxDeck deck,
+  }) async {
+    final theme = await _loadMultilingualTheme();
+    final doc = pw.Document(theme: theme);
+    final format = PdfPageFormat(deck.slideWidthPt, deck.slideHeightPt);
+
+    for (final s in deck.slides) {
+      doc.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Container(
+            width: deck.slideWidthPt,
+            height: deck.slideHeightPt,
+            color: PdfColor.fromInt(s.bgColor),
+            child: pw.Stack(
+              children: [
+                if (s.bgImageBytes != null)
+                  pw.Positioned.fill(
+                    child: pw.Image(pw.MemoryImage(s.bgImageBytes!), fit: pw.BoxFit.cover),
+                  ),
+                for (final el in s.elements)
+                  if (el is PptxTextElement)
+                    pw.Positioned(
+                      left: el.xPt,
+                      top: el.yPt,
+                      child: pw.Container(
+                        width: el.widthPt.clamp(12, deck.slideWidthPt),
+                        height: el.heightPt.clamp(12, deck.slideHeightPt),
+                        color: el.fillColor != null ? PdfColor.fromInt(el.fillColor!) : null,
+                        padding: const pw.EdgeInsets.all(2),
+                        child: pw.Text(
+                          el.bullets && el.text.isNotEmpty
+                              ? el.text.split('\n').map((l) => '• $l').join('\n')
+                              : el.text,
+                          textAlign: el.align == 'center'
+                              ? pw.TextAlign.center
+                              : (el.align == 'right' ? pw.TextAlign.right : pw.TextAlign.left),
+                          style: pw.TextStyle(
+                            fontSize: el.fontSizePt.clamp(7, 64),
+                            fontWeight: el.bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                            fontStyle: el.italic ? pw.FontStyle.italic : pw.FontStyle.normal,
+                            color: PdfColor.fromInt(el.textColor),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (el is PptxImageElement)
+                    pw.Positioned(
+                      left: el.xPt,
+                      top: el.yPt,
+                      child: pw.Image(
+                        pw.MemoryImage(el.bytes),
+                        width: el.widthPt.clamp(12, deck.slideWidthPt),
+                        height: el.heightPt.clamp(12, deck.slideHeightPt),
+                        fit: pw.BoxFit.contain,
+                      ),
+                    )
+                  else if (el is PptxTableElement)
+                    pw.Positioned(
+                      left: el.xPt,
+                      top: el.yPt,
+                      child: pw.SizedBox(
+                        width: el.widthPt.clamp(40, deck.slideWidthPt),
+                        child: pw.Table(
+                          border: pw.TableBorder.all(color: PdfColors.grey500, width: 0.6),
+                          children: [
+                            for (final row in el.rows)
+                              pw.TableRow(
+                                children: [
+                                  for (final cell in row)
+                                    pw.Container(
+                                      padding: const pw.EdgeInsets.all(4),
+                                      color: cell.bgColor != null
+                                          ? PdfColor.fromInt(cell.bgColor!)
+                                          : PdfColors.white,
+                                      child: pw.Text(
+                                        cell.text,
+                                        style: pw.TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: cell.bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+                                          color: PdfColor.fromInt(cell.textColor),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final Uint8List bytes = await doc.save();
+    return ExportService.savePdfBytes(
+      bytes: bytes,
+      baseName: _stripExt(title),
+    );
+  }
 
   static Future<bool> exportTextDocument({
     required String title,

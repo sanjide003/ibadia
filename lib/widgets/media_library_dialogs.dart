@@ -293,9 +293,44 @@ Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
   BuildContext context, {
   required AppStrings strings,
   bool allowAppOnly = false,
+  String? complexWarning,
 }) async {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final primary = AppBranding.headerColor(isDark: isDark);
+  final warningBox = (complexWarning != null && complexWarning.trim().isNotEmpty)
+      ? Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFD97706).withValues(alpha: isDark ? 0.2 : 0.12),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: const Color(0xFFD97706).withValues(alpha: 0.45),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 18,
+                color: Color(0xFFD97706),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  complexWarning,
+                  style: TextStyle(
+                    fontSize: 11.8,
+                    height: 1.35,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        )
+      : null;
   final mode = await showDialog<SaveTargetMode>(
     context: context,
     builder: (ctx) => Directionality(
@@ -313,6 +348,7 @@ Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (warningBox != null) warningBox,
                   Text(strings.anyFileSaveQuestion),
                   const SizedBox(height: 14),
                   FilledButton.icon(
@@ -373,7 +409,14 @@ Future<SaveTargetMode> showSaveOriginalOrDuplicateDialog(
                   ),
                 ],
               )
-            : Text(strings.anyFileSaveQuestion),
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (warningBox != null) warningBox,
+                  Text(strings.anyFileSaveQuestion),
+                ],
+              ),
         actions: allowAppOnly
             ? [
                 TextButton(

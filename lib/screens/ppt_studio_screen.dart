@@ -1,0 +1,1480 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../core/l10n/app_strings.dart';
+import '../providers/quran_providers.dart';
+import '../services/media_library_bridge.dart';
+import '../services/media_library_models.dart';
+import '../services/ooxml_pptx_engine.dart';
+import '../services/studio_pdf_export.dart';
+import '../widgets/media_library_dialogs.dart';
+import '../widgets/web_pwa_widgets.dart';
+
+class PptStudioScreen extends ConsumerStatefulWidget {
+  final MediaLibraryItem item;
+  final MediaItemMeta initialMeta;
+  final Uint8List? initialBytes;
+  final bool isNewUnsaved;
+
+  const PptStudioScreen({
+    super.key,
+    required this.item,
+    required this.initialMeta,
+    this.initialBytes,
+    this.isNewUnsaved = false,
+  });
+
+  @override
+  ConsumerState<PptStudioScreen> createState() => _PptStudioScreenState();
+}
+
+class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
+  static const Color _accent = Color(0xFFC2410C);
+
+  late MediaItemMeta _meta;
+  OoxmlPptxDeck? _deck;
+  bool _loading = true;
+  bool _saving = false;
+  bool _legacyFallback = false;
+  bool _dirty = false;
+  bool _showNotes = false;
+
+  int _slideIndex = 0;
+  int? _selectedElIndex;
+  final TextEditingController _notesCtrl = TextEditingController();
+
+  static const List<Color> _palette = [
+    Color(0xFFFFFFFF),
+    Color(0xFFF8FAFC),
+    Color(0xFF0F172A),
+    Color(0xFF1E293B),
+    Color(0xFF064E3B),
+    Color(0xFF1E3A8A),
+    Color(0xFF7C2D12),
+    Color(0xFFC2410C),
+    Color(0xFF047857),
+    Color(0xFF1D4ED8),
+    Color(0xFFD97706),
+    Color(0xFFB91C1C),
+    Color(0xFF6D28D9),
+    Color(0xFF111827),
+    Color(0xFFFEF3C7),
+    Color(0xFFDBEAFE),
+  ];
+
+  PptxSlideModel get _slide => _deck!.slides[_slideIndex];
+
+  PptxElement? get _selectedEl {
+    final i = _selectedElIndex;
+    if (_deck == null || i == null || i < 0 || i >= _slide.elements.length) return null;
+    return _slide.elements[i];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _meta = widget.initialMeta;
+    _dirty = widget.isNewUnsaved;
+    _loadDeck();
+  }
+
+  @override
+  void dispose() {
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDeck() async {
+    final ext = widget.item.effectiveExtension.toLowerCase();
+    if (ext == 'ppt') {
+      if (mounted) {
+        setState(() {
+          _legacyFallback = true;
+          _loading = false;
+        });
+      }
+      return;
+    }
+
+    try {
+      Uint8List? bytes = widget.initialBytes;
+      if (bytes == null) {
+        bytes = await MediaLibraryBridge.instance.readFileBytes(
+          filePath: widget.item.path,
+          contentUri: widget.item.contentUri,
+        );
+      }
+      final deck = (bytes == null || bytes.isEmpty)
+          ? OoxmlPptxDeck.blank()
+          : OoxmlPptxDeck.parsePptx(bytes);
+      if (!mounted) return;
+      setState(() {
+        _deck = deck;
+        _slideIndex = 0;
+        _selectedElIndex = null;
+        _loading = false;
+      });
+      _syncNotesController();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _deck = OoxmlPptxDeck.blank();
+        _loading = false;
+      });
+      _syncNotesController();
+    }
+  }
+
+  void _syncNotesController() {
+    if (_deck == null) return;
+    _notesCtrl.text = _slide.notes;
+    _notesCtrl.selection = TextSelection.collapsed(offset: _notesCtrl.text.length);
+  }
+
+  void _selectSlide(int idx) {
+    setState(() {
+      _slideIndex = idx.clamp(0, _deck!.slides.length - 1);
+      _selectedElIndex = null;
+    });
+    _syncNotesController();
+  }
+
+  void _addSlide() {
+    setState(() {
+      _deck!.addBlankSlide();
+      _slideIndex = _deck!.slides.length - 1;
+      _selectedElIndex = null;
+      _dirty = true;
+    });
+    _syncNotesController();
+  }
+
+  void _duplicateSlide() {
+    setState(() {
+      _deck!.duplicateSlide(_slideIndex);
+      _slideIndex = (_slideIndex + 1).clamp(0, _deck!.slides.length - 1);
+      _selectedElIndex = null;
+      _dirty = true;
+    });
+    _syncNotesController();
+  }
+
+  void _deleteSlide() {
+    if (_deck!.slides.length <= 1) return;
+    setState(() {
+      _deck!.slides.removeAt(_slideIndex);
+      _deck!.orderDirty = true;
+      _slideIndex = _slideIndex.clamp(0, _deck!.slides.length - 1);
+      _selectedElIndex = null;
+      _dirty = true;
+    });
+    _syncNotesController();
+  }
+
+  void _reorderSlide(int delta) {
+    final target = _slideIndex + delta;
+    if (target < 0 || target >= _deck!.slides.length) return;
+    setState(() {
+      final s = _deck!.slides.removeAt(_slideIndex);
+      _deck!.slides.insert(target, s);
+      _deck!.orderDirty = true;
+      _slideIndex = target;
+      _dirty = true;
+    });
+  }
+
+  void _insertTextBox() {
+    final el = PptxTextElement(
+      id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
+      xPt: 90,
+      yPt: 140,
+      widthPt: 340,
+      heightPt: 80,
+      text: 'New Text Box',
+      fontSizePt: 20,
+      textColor: _isDarkColor(_slide.bgColor) ? 0xFFFFFFFF : 0xFF111827,
+      isDirty: true,
+      isNew: true,
+    );
+    setState(() {
+      _slide.elements.add(el);
+      _slide.isDirty = true;
+      _selectedElIndex = _slide.elements.length - 1;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _insertShapeDialog() async {
+    const shapes = [
+      ('Rectangle', PptxShapeType.rect),
+      ('Rounded Box', PptxShapeType.roundRect),
+      ('Circle / Ellipse', PptxShapeType.ellipse),
+      ('Triangle', PptxShapeType.triangle),
+      ('Arrow', PptxShapeType.arrow),
+      ('Line', PptxShapeType.line),
+    ];
+    final chosen = await showDialog<PptxShapeType>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(ref.read(stringsProvider).officeInsertShapeLabel),
+        children: [
+          for (final s in shapes)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, s.$2),
+              child: Text(s.$1),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null) return;
+    final el = PptxTextElement(
+      id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
+      xPt: 180,
+      yPt: 140,
+      widthPt: chosen == PptxShapeType.line ? 220 : 140,
+      heightPt: chosen == PptxShapeType.line ? 16 : 95,
+      text: '',
+      fillColor: chosen == PptxShapeType.line ? null : _accent.toARGB32(),
+      strokeColor: chosen == PptxShapeType.line ? _accent.toARGB32() : null,
+      strokeWidthPt: chosen == PptxShapeType.line ? 3 : 1,
+      textColor: 0xFFFFFFFF,
+      align: 'center',
+      shapeType: chosen,
+      isDirty: true,
+      isNew: true,
+    );
+    setState(() {
+      _slide.elements.add(el);
+      _slide.isDirty = true;
+      _selectedElIndex = _slide.elements.length - 1;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _insertImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'png';
+      setState(() {
+        _deck!.addImageToSlide(_slide, bytes, ext: ext, widthPt: 250, heightPt: 165);
+        _selectedElIndex = _slide.elements.length - 1;
+        _dirty = true;
+      });
+    } catch (_) {}
+  }
+
+  void _insertTable() {
+    final el = PptxTableElement(
+      id: '${DateTime.now().millisecondsSinceEpoch % 100000}',
+      xPt: 90,
+      yPt: 120,
+      widthPt: 460,
+      heightPt: 160,
+      rows: [
+        [
+          PptxTableCell(text: 'Item', bold: true, bgColor: 0xFFFFEDD5),
+          PptxTableCell(text: 'Value', bold: true, bgColor: 0xFFFFEDD5),
+          PptxTableCell(text: 'Notes', bold: true, bgColor: 0xFFFFEDD5),
+        ],
+        [
+          PptxTableCell(text: 'Row 1'),
+          PptxTableCell(text: '100'),
+          PptxTableCell(text: '—'),
+        ],
+        [
+          PptxTableCell(text: 'Row 2'),
+          PptxTableCell(text: '200'),
+          PptxTableCell(text: '—'),
+        ],
+      ],
+      isDirty: true,
+      isNew: true,
+    );
+    setState(() {
+      _slide.elements.add(el);
+      _slide.isDirty = true;
+      _selectedElIndex = _slide.elements.length - 1;
+      _dirty = true;
+    });
+  }
+
+  Future<void> _pickColorDialog({
+    required String title,
+    required void Function(int argb) onPicked,
+    bool allowClear = false,
+    VoidCallback? onClear,
+  }) async {
+    final chosen = await showDialog<int?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in _palette)
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.pop(ctx, c.toARGB32()),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.grey.shade400),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          if (allowClear)
+            TextButton(onPressed: () => Navigator.pop(ctx, -1), child: const Text('Clear')),
+          TextButton(onPressed: () => Navigator.pop(ctx, null), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (chosen == null) return;
+    if (chosen == -1) {
+      onClear?.call();
+    } else {
+      onPicked(chosen);
+    }
+  }
+
+  Future<void> _editTextElementDialog(PptxTextElement el) async {
+    final ctrl = TextEditingController(text: el.text);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Text'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLines: 6,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      setState(() {
+        el.text = ctrl.text;
+        el.isDirty = true;
+        _slide.isDirty = true;
+        _dirty = true;
+      });
+    }
+    ctrl.dispose();
+  }
+
+  Future<void> _editTableCellDialog(PptxTableElement tbl, int r, int c) async {
+    final cell = tbl.rows[r][c];
+    final ctrl = TextEditingController(text: cell.text);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Table Cell R${r + 1} C${c + 1}'),
+        content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(border: OutlineInputBorder())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      setState(() {
+        cell.text = ctrl.text;
+        tbl.isDirty = true;
+        _slide.isDirty = true;
+        _dirty = true;
+      });
+    }
+    ctrl.dispose();
+  }
+
+  void _bringLayer(int delta) {
+    final idx = _selectedElIndex;
+    if (idx == null) return;
+    final target = idx + delta;
+    if (target < 0 || target >= _slide.elements.length) return;
+    setState(() {
+      final el = _slide.elements.removeAt(idx);
+      _slide.elements.insert(target, el);
+      _selectedElIndex = target;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _duplicateSelectedElement() {
+    final el = _selectedEl;
+    if (el == null) return;
+    final copy = el.deepCopy()
+      ..id = '${DateTime.now().millisecondsSinceEpoch % 100000}'
+      ..xPt += 18
+      ..yPt += 18
+      ..isDirty = true
+      ..isNew = true;
+    setState(() {
+      _slide.elements.add(copy);
+      _selectedElIndex = _slide.elements.length - 1;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _deleteSelectedElement() {
+    final idx = _selectedElIndex;
+    if (idx == null) return;
+    setState(() {
+      _slide.elements.removeAt(idx);
+      _selectedElIndex = null;
+      _slide.isDirty = true;
+      _dirty = true;
+    });
+  }
+
+  void _openPresenterMode() {
+    final deck = _deck;
+    if (deck == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _PptPresenterMode(
+          deck: deck,
+          initialIndex: _slideIndex,
+          strings: ref.read(stringsProvider),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveDeck() async {
+    final deck = _deck;
+    if (deck == null || _saving) return;
+    final strings = ref.read(stringsProvider);
+    final complexMsg = deck.complexFeatures.isNotEmpty
+        ? strings.officeComplexSaveWarning(deck.complexFeatures.join(', '))
+        : null;
+    final mode = widget.isNewUnsaved
+        ? SaveTargetMode.saveDuplicate
+        : await showSaveOriginalOrDuplicateDialog(
+            context,
+            strings: strings,
+            complexWarning: complexMsg,
+          );
+    if (mode == SaveTargetMode.cancel || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final bytes = deck.saveToBytes();
+      final res = await saveEditedMediaBytes(
+        context,
+        strings: strings,
+        item: widget.item,
+        bytes: bytes,
+        mode: mode,
+        suggestedFileName: widget.item.name,
+      );
+      if (res.saved && mounted) {
+        setState(() => _dirty = false);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    final deck = _deck;
+    if (deck == null) return;
+    final strings = ref.read(stringsProvider);
+    final ok = await StudioPdfExport.exportPptxDeck(
+      title: widget.item.name,
+      deck: deck,
+    );
+    if (!mounted) return;
+    showTopForegroundNotice(
+      context,
+      message: ok ? 'PDF exported to Download/Ibadia' : strings.anyFileSaveFailed,
+      textDirection: strings.textDirection,
+      icon: ok ? Icons.picture_as_pdf_rounded : Icons.error_outline_rounded,
+    );
+  }
+
+  Future<void> _toggleStar() async {
+    final updated = await confirmUnstarAndToggle(
+      context,
+      strings: ref.read(stringsProvider),
+      itemKey: widget.item.stableKey,
+      currentlyStarred: _meta.isStarred,
+    );
+    if (updated != null && mounted) {
+      setState(() => _meta = updated);
+    }
+  }
+
+  Future<void> _shareFile() async {
+    await shareMediaItem(widget.item);
+  }
+
+  bool _isDarkColor(int argb) {
+    final c = Color(argb);
+    return c.computeLuminance() < 0.4;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = ref.watch(stringsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
+
+    return Directionality(
+      textDirection: strings.textDirection,
+      child: Scaffold(
+        backgroundColor: isDark ? const Color(0xFF100E0D) : const Color(0xFFF3F4F6),
+        appBar: AppBar(
+          backgroundColor: isDark ? const Color(0xFF2B170E) : _accent,
+          foregroundColor: Colors.white,
+          titleSpacing: 0,
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Text(_dirty ? 'Unsaved changes' : 'PowerPoint Studio', style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82))),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: strings.officePresentLabel,
+              icon: const Icon(Icons.play_arrow_rounded, size: 24),
+              onPressed: _deck == null ? null : _openPresenterMode,
+            ),
+            IconButton(
+              tooltip: _meta.isStarred ? strings.mediaUnstarLabel : strings.mediaStarLabel,
+              icon: Icon(_meta.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                  color: _meta.isStarred ? const Color(0xFFFBBF24) : Colors.white),
+              onPressed: _toggleStar,
+            ),
+            IconButton(
+              tooltip: 'Export PDF',
+              icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
+              onPressed: _deck == null ? null : _exportPdf,
+            ),
+            IconButton(
+              tooltip: 'Share',
+              icon: const Icon(Icons.share_rounded, size: 19),
+              onPressed: _shareFile,
+            ),
+            IconButton(
+              tooltip: strings.anyFileSaveTitle,
+              icon: _saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save_rounded),
+              onPressed: _deck == null || _saving ? null : _saveDeck,
+            ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator(color: _accent))
+            : _legacyFallback
+                ? _buildLegacyFallback(strings, cs)
+                : Column(
+                    children: [
+                      if (_deck!.complexFeatures.isNotEmpty) _buildComplexBanner(strings, isDark),
+                      _buildToolbar(strings, isDark, cs),
+                      Expanded(child: _buildSlideStage(isDark)),
+                      if (_selectedEl != null) _buildSelectionBar(isDark, cs),
+                      _buildThumbStrip(strings, isDark, cs),
+                      if (_showNotes) _buildNotesPanel(strings, isDark, cs),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  Widget _buildLegacyFallback(AppStrings strings, ColorScheme cs) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.slideshow_rounded, size: 56, color: _accent),
+            const SizedBox(height: 14),
+            Text(widget.item.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(strings.anyFileLegacyBinaryNote, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _accent),
+              onPressed: () => MediaLibraryBridge.instance.openExternalApp(
+                filePath: widget.item.path,
+                contentUri: widget.item.contentUri,
+                mimeType: widget.item.mimeType,
+              ),
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: Text(strings.anyFileOpenExternal),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComplexBanner(AppStrings strings, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      color: const Color(0xFFD97706).withValues(alpha: isDark ? 0.22 : 0.12),
+      child: Row(
+        children: [
+          const Icon(Icons.shield_outlined, size: 16, color: Color(0xFFD97706)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${strings.officeComplexPreservedPrefix}: ${_deck!.complexFeatures.join(', ')}',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolbar(AppStrings strings, bool isDark, ColorScheme cs) {
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1C1714) : Colors.white,
+        border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45))),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        children: [
+          _tbBtn(Icons.text_fields_rounded, strings.officeInsertTextBoxLabel, _insertTextBox),
+          _tbBtn(Icons.category_outlined, strings.officeInsertShapeLabel, _insertShapeDialog),
+          _tbBtn(Icons.image_outlined, strings.officeInsertImageLabel, _insertImage),
+          _tbBtn(Icons.table_chart_outlined, strings.officeInsertTableLabel, _insertTable),
+          _tbBtn(Icons.format_color_fill_rounded, strings.officeBgColorLabel, () {
+            _pickColorDialog(
+              title: strings.officeBgColorLabel,
+              onPicked: (argb) => setState(() {
+                _slide.bgColor = argb;
+                _slide.bgGradientEnd = null;
+                _slide.bgDirty = true;
+                _slide.isDirty = true;
+                _dirty = true;
+              }),
+            );
+          }),
+          _tbBtn(Icons.speaker_notes_outlined, strings.officeNotesLabel, () => setState(() => _showNotes = !_showNotes), active: _showNotes),
+          _tbBtn(Icons.copy_rounded, strings.officeDuplicateSlideLabel, _duplicateSlide),
+          _tbBtn(Icons.arrow_back_rounded, 'Move Slide Left', _slideIndex > 0 ? () => _reorderSlide(-1) : null),
+          _tbBtn(Icons.arrow_forward_rounded, 'Move Slide Right', _slideIndex < _deck!.slides.length - 1 ? () => _reorderSlide(1) : null),
+          _tbBtn(Icons.delete_outline_rounded, strings.officeDeleteSlideLabel, _deck!.slides.length > 1 ? _deleteSlide : null),
+        ],
+      ),
+    );
+  }
+
+  Widget _tbBtn(IconData icon, String tip, VoidCallback? onTap, {bool active = false}) {
+    return Tooltip(
+      message: tip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          width: 42,
+          height: 36,
+          margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 1.5),
+          decoration: BoxDecoration(
+            color: active ? _accent.withValues(alpha: 0.16) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: 20,
+            color: onTap == null
+                ? Colors.grey.withValues(alpha: 0.4)
+                : (active ? _accent : Theme.of(context).colorScheme.onSurface),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSlideStage(bool isDark) {
+    return GestureDetector(
+      onTap: () => setState(() => _selectedElIndex = null),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: AspectRatio(
+            aspectRatio: _deck!.aspectRatio,
+            child: LayoutBuilder(
+              builder: (_, constraints) {
+                final scaleX = constraints.maxWidth / _deck!.slideWidthPt;
+                final scaleY = constraints.maxHeight / _deck!.slideHeightPt;
+                return Container(
+                  decoration: BoxDecoration(
+                    color: Color(_slide.bgColor),
+                    gradient: _slide.bgGradientEnd != null
+                        ? LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(_slide.bgColor), Color(_slide.bgGradientEnd!)],
+                          )
+                        : null,
+                    borderRadius: BorderRadius.circular(4),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: Stack(
+                      children: [
+                        if (_slide.bgImageBytes != null)
+                          Positioned.fill(
+                            child: Image.memory(_slide.bgImageBytes!, fit: BoxFit.cover),
+                          ),
+                        for (int i = 0; i < _slide.elements.length; i++)
+                          _buildSlideElement(_slide.elements[i], i, scaleX, scaleY),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSlideElement(PptxElement el, int index, double scaleX, double scaleY) {
+    final selected = index == _selectedElIndex;
+    final left = el.xPt * scaleX;
+    final top = el.yPt * scaleY;
+    final w = math.max(20.0, el.widthPt * scaleX);
+    final h = math.max(16.0, el.heightPt * scaleY);
+
+    Widget content;
+    if (el is PptxTextElement) {
+      content = _renderTextShape(el, scaleY);
+    } else if (el is PptxImageElement) {
+      content = Image.memory(el.bytes, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded));
+    } else if (el is PptxTableElement) {
+      content = _renderTable(el, scaleY);
+    } else if (el is PptxUnknownElement) {
+      content = Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFD97706).withValues(alpha: 0.12),
+          border: Border.all(color: const Color(0xFFD97706).withValues(alpha: 0.5)),
+        ),
+        child: Text(
+          el.label,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: (11 * scaleY).clamp(8.0, 14.0), fontWeight: FontWeight.w600, color: const Color(0xFF92400E)),
+        ),
+      );
+    } else {
+      content = const SizedBox.shrink();
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: w,
+      height: h,
+      child: Transform.rotate(
+        angle: el.rotationDeg * math.pi / 180.0,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _selectedElIndex = index),
+          onDoubleTap: () {
+            if (el is PptxTextElement) _editTextElementDialog(el);
+          },
+          onPanUpdate: (d) {
+            setState(() {
+              _selectedElIndex = index;
+              el.xPt += d.delta.dx / scaleX;
+              el.yPt += d.delta.dy / scaleY;
+              el.isDirty = true;
+              _slide.isDirty = true;
+              _dirty = true;
+            });
+          },
+          child: Stack(
+            clipBehavior: Clip.none,
+            fit: StackFit.expand,
+            children: [
+              Container(
+                decoration: selected
+                    ? BoxDecoration(border: Border.all(color: _accent, width: 1.8))
+                    : null,
+                child: content,
+              ),
+              if (selected)
+                Positioned(
+                  right: -7,
+                  bottom: -7,
+                  child: GestureDetector(
+                    onPanUpdate: (d) {
+                      setState(() {
+                        el.widthPt = (el.widthPt + d.delta.dx / scaleX).clamp(24.0, _deck!.slideWidthPt);
+                        el.heightPt = (el.heightPt + d.delta.dy / scaleY).clamp(18.0, _deck!.slideHeightPt);
+                        el.isDirty = true;
+                        _slide.isDirty = true;
+                        _dirty = true;
+                      });
+                    },
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: _accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _renderTextShape(PptxTextElement el, double scaleY) {
+    final tAlign = el.align == 'center'
+        ? TextAlign.center
+        : (el.align == 'right' ? TextAlign.right : TextAlign.left);
+    final fill = el.fillColor != null ? Color(el.fillColor!) : null;
+    final stroke = el.strokeColor != null ? Color(el.strokeColor!) : null;
+
+    if (el.shapeType == PptxShapeType.line) {
+      return Center(
+        child: Container(
+          height: (el.strokeWidthPt * scaleY).clamp(1.5, 8.0),
+          color: stroke ?? Color(el.textColor),
+        ),
+      );
+    }
+
+    BoxDecoration? dec;
+    if (el.shapeType == PptxShapeType.ellipse) {
+      dec = BoxDecoration(
+        color: fill,
+        shape: BoxShape.circle,
+        border: stroke != null ? Border.all(color: stroke, width: (el.strokeWidthPt * scaleY).clamp(0.8, 4.0)) : null,
+      );
+    } else if (fill != null || stroke != null) {
+      dec = BoxDecoration(
+        color: fill,
+        borderRadius: el.shapeType == PptxShapeType.roundRect ? BorderRadius.circular(10 * scaleY) : null,
+        border: stroke != null ? Border.all(color: stroke, width: (el.strokeWidthPt * scaleY).clamp(0.8, 4.0)) : null,
+      );
+    }
+
+    final displayText = el.bullets && el.text.isNotEmpty
+        ? el.text.split('\n').map((l) => l.trim().isEmpty ? '' : '• $l').join('\n')
+        : el.text;
+
+    return Container(
+      decoration: dec,
+      padding: EdgeInsets.symmetric(horizontal: 4 * scaleY, vertical: 2 * scaleY),
+      alignment: el.shapeType != PptxShapeType.none && el.align == 'center'
+          ? Alignment.center
+          : Alignment.topLeft,
+      child: displayText.isEmpty
+          ? null
+          : Directionality(
+              textDirection: el.rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Text(
+                displayText,
+                textAlign: tAlign,
+                style: TextStyle(
+                  fontSize: (el.fontSizePt * scaleY).clamp(7.0, 54.0),
+                  fontWeight: el.bold ? FontWeight.w700 : FontWeight.w400,
+                  fontStyle: el.italic ? FontStyle.italic : FontStyle.normal,
+                  decoration: el.underline ? TextDecoration.underline : TextDecoration.none,
+                  color: Color(el.textColor),
+                  height: 1.2,
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _renderTable(PptxTableElement el, double scaleY) {
+    return Table(
+      border: TableBorder.all(color: Colors.grey.shade400, width: 0.7),
+      children: [
+        for (int r = 0; r < el.rows.length; r++)
+          TableRow(
+            children: [
+              for (int c = 0; c < el.rows[r].length; c++)
+                GestureDetector(
+                  onTap: () => _editTableCellDialog(el, r, c),
+                  child: Container(
+                    padding: EdgeInsets.all(4 * scaleY),
+                    color: el.rows[r][c].bgColor != null ? Color(el.rows[r][c].bgColor!) : Colors.white.withValues(alpha: 0.9),
+                    child: Text(
+                      el.rows[r][c].text,
+                      style: TextStyle(
+                        fontSize: (12 * scaleY).clamp(7.0, 18.0),
+                        fontWeight: el.rows[r][c].bold ? FontWeight.w700 : FontWeight.w400,
+                        color: Color(el.rows[r][c].textColor),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSelectionBar(bool isDark, ColorScheme cs) {
+    final el = _selectedEl!;
+    final txt = el is PptxTextElement ? el : null;
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF231814) : const Color(0xFFFFF7ED),
+        border: Border(top: BorderSide(color: _accent.withValues(alpha: 0.35))),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        children: [
+          if (txt != null) ...[
+            _tbBtn(Icons.edit_rounded, 'Edit Text', () => _editTextElementDialog(txt)),
+            _tbBtn(Icons.text_decrease_rounded, 'Smaller', () => setState(() {
+                  txt.fontSizePt = (txt.fontSizePt - 2).clamp(8, 80);
+                  txt.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                })),
+            _tbBtn(Icons.text_increase_rounded, 'Larger', () => setState(() {
+                  txt.fontSizePt = (txt.fontSizePt + 2).clamp(8, 80);
+                  txt.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                })),
+            _tbBtn(Icons.format_bold_rounded, 'Bold', () => setState(() {
+                  txt.bold = !txt.bold;
+                  txt.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                }), active: txt.bold),
+            _tbBtn(Icons.format_italic_rounded, 'Italic', () => setState(() {
+                  txt.italic = !txt.italic;
+                  txt.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                }), active: txt.italic),
+            _tbBtn(Icons.format_color_text_rounded, 'Text Color', () => _pickColorDialog(
+                  title: 'Text Color',
+                  onPicked: (argb) => setState(() {
+                    txt.textColor = argb;
+                    txt.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  }),
+                )),
+            _tbBtn(Icons.format_color_fill_rounded, 'Shape Fill', () => _pickColorDialog(
+                  title: 'Shape Fill',
+                  allowClear: true,
+                  onClear: () => setState(() {
+                    txt.fillColor = null;
+                    txt.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  }),
+                  onPicked: (argb) => setState(() {
+                    txt.fillColor = argb;
+                    txt.isDirty = true;
+                    _slide.isDirty = true;
+                    _dirty = true;
+                  }),
+                )),
+            _tbBtn(Icons.format_align_left_rounded, 'Left', () => setState(() {
+                  txt.align = 'left';
+                  txt.isDirty = true;
+                  _dirty = true;
+                }), active: txt.align == 'left'),
+            _tbBtn(Icons.format_align_center_rounded, 'Center', () => setState(() {
+                  txt.align = 'center';
+                  txt.isDirty = true;
+                  _dirty = true;
+                }), active: txt.align == 'center'),
+            _tbBtn(Icons.format_align_right_rounded, 'Right', () => setState(() {
+                  txt.align = 'right';
+                  txt.isDirty = true;
+                  _dirty = true;
+                }), active: txt.align == 'right'),
+            _tbBtn(Icons.format_list_bulleted_rounded, 'Bullets', () => setState(() {
+                  txt.bullets = !txt.bullets;
+                  txt.isDirty = true;
+                  _dirty = true;
+                }), active: txt.bullets),
+          ],
+          _tbBtn(Icons.rotate_right_rounded, 'Rotate 15°', () => setState(() {
+                el.rotationDeg = (el.rotationDeg + 15) % 360;
+                el.isDirty = true;
+                _slide.isDirty = true;
+                _dirty = true;
+              })),
+          _tbBtn(Icons.flip_to_front_rounded, 'Bring Forward', () => _bringLayer(1)),
+          _tbBtn(Icons.flip_to_back_rounded, 'Send Back', () => _bringLayer(-1)),
+          _tbBtn(Icons.copy_rounded, 'Duplicate', _duplicateSelectedElement),
+          _tbBtn(Icons.delete_outline_rounded, 'Delete Element', _deleteSelectedElement),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThumbStrip(AppStrings strings, bool isDark, ColorScheme cs) {
+    return SafeArea(
+      top: _showNotes,
+      bottom: !_showNotes,
+      child: Container(
+        height: 76,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF191412) : Colors.white,
+          border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45))),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Add Slide',
+              icon: const Icon(Icons.add_circle_outline_rounded, color: _accent, size: 26),
+              onPressed: _addSlide,
+            ),
+            Expanded(
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                itemCount: _deck!.slides.length,
+                itemBuilder: (_, i) {
+                  final s = _deck!.slides[i];
+                  final active = i == _slideIndex;
+                  return GestureDetector(
+                    onTap: () => _selectSlide(i),
+                    child: Container(
+                      width: 96,
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Color(s.bgColor),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: active ? _accent : cs.outlineVariant.withValues(alpha: 0.6),
+                          width: active ? 2.4 : 1,
+                        ),
+                      ),
+                      child: Stack(
+                        children: [
+                          Text(
+                            s.summaryTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: _isDarkColor(s.bgColor) ? Colors.white : const Color(0xFF111827),
+                            ),
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: active ? _accent : Colors.grey,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotesPanel(AppStrings strings, bool isDark, ColorScheme cs) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 86,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF141110) : const Color(0xFFFAFAFA),
+          border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5))),
+        ),
+        child: TextField(
+          controller: _notesCtrl,
+          maxLines: null,
+          expands: true,
+          style: const TextStyle(fontSize: 12.5),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            hintText: '${strings.officeNotesLabel} (Slide ${_slideIndex + 1})...',
+          ),
+          onChanged: (v) {
+            _slide.notes = v;
+            _slide.notesDirty = true;
+            if (!_dirty) setState(() => _dirty = true);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen landscape Presenter Mode with laser pointer, ink annotations,
+/// blackout screen, timer, jump grid, and speaker notes overlay.
+class _PptPresenterMode extends StatefulWidget {
+  final OoxmlPptxDeck deck;
+  final int initialIndex;
+  final AppStrings strings;
+
+  const _PptPresenterMode({
+    required this.deck,
+    required this.initialIndex,
+    required this.strings,
+  });
+
+  @override
+  State<_PptPresenterMode> createState() => _PptPresenterModeState();
+}
+
+class _PptPresenterModeState extends State<_PptPresenterMode> {
+  late PageController _pageCtrl;
+  late int _current;
+  bool _blackout = false;
+  bool _showControls = true;
+  bool _showNotes = false;
+  bool _laserMode = false;
+  bool _inkMode = false;
+  Offset? _laserPos;
+  final List<List<Offset>> _inkStrokes = [];
+  Timer? _timer;
+  int _elapsedSec = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.initialIndex.clamp(0, widget.deck.slides.length - 1);
+    _pageCtrl = PageController(initialPage: _current);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _elapsedSec++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pageCtrl.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(const []);
+    super.dispose();
+  }
+
+  String _fmtTimer() {
+    final m = (_elapsedSec ~/ 60).toString().padLeft(2, '0');
+    final s = (_elapsedSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final slide = widget.deck.slides[_current];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: _blackout
+                ? GestureDetector(
+                    onTap: () => setState(() => _blackout = false),
+                    child: const ColoredBox(color: Colors.black),
+                  )
+                : GestureDetector(
+                    onTap: () => setState(() => _showControls = !_showControls),
+                    onPanStart: (_laserMode || _inkMode)
+                        ? (d) {
+                            setState(() {
+                              if (_laserMode) _laserPos = d.localPosition;
+                              if (_inkMode) _inkStrokes.add([d.localPosition]);
+                            });
+                          }
+                        : null,
+                    onPanUpdate: (_laserMode || _inkMode)
+                        ? (d) {
+                            setState(() {
+                              if (_laserMode) _laserPos = d.localPosition;
+                              if (_inkMode && _inkStrokes.isNotEmpty) {
+                                _inkStrokes.last.add(d.localPosition);
+                              }
+                            });
+                          }
+                        : null,
+                    onPanEnd: _laserMode ? (_) => setState(() => _laserPos = null) : null,
+                    child: PageView.builder(
+                      controller: _pageCtrl,
+                      physics: (_laserMode || _inkMode)
+                          ? const NeverScrollableScrollPhysics()
+                          : const PageScrollPhysics(),
+                      itemCount: widget.deck.slides.length,
+                      onPageChanged: (i) => setState(() {
+                        _current = i;
+                        _inkStrokes.clear();
+                      }),
+                      itemBuilder: (_, i) => _PresenterSlideView(
+                        deck: widget.deck,
+                        slide: widget.deck.slides[i],
+                      ),
+                    ),
+                  ),
+          ),
+          if (_inkStrokes.isNotEmpty)
+            IgnorePointer(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _PresenterInkPainter(strokes: _inkStrokes),
+              ),
+            ),
+          if (_laserPos != null)
+            Positioned(
+              left: _laserPos!.dx - 9,
+              top: _laserPos!.dy - 9,
+              child: IgnorePointer(
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: Colors.red.withValues(alpha: 0.8), blurRadius: 14, spreadRadius: 4)],
+                  ),
+                ),
+              ),
+            ),
+          if (_showNotes && slide.notes.trim().isNotEmpty)
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: 64,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(slide.notes, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              ),
+            ),
+          if (_showControls)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white, size: 20),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Text('${_current + 1} / ${widget.deck.slides.length}   ${_fmtTimer()}',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: widget.strings.officeLaserLabel,
+                      icon: Icon(Icons.fiber_manual_record_rounded, color: _laserMode ? Colors.redAccent : Colors.white70, size: 20),
+                      onPressed: () => setState(() {
+                        _laserMode = !_laserMode;
+                        if (_laserMode) _inkMode = false;
+                      }),
+                    ),
+                    IconButton(
+                      tooltip: 'Ink',
+                      icon: Icon(Icons.draw_rounded, color: _inkMode ? const Color(0xFFFBBF24) : Colors.white70, size: 20),
+                      onPressed: () => setState(() {
+                        _inkMode = !_inkMode;
+                        if (_inkMode) _laserMode = false;
+                      }),
+                    ),
+                    if (_inkStrokes.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear Ink',
+                        icon: const Icon(Icons.cleaning_services_rounded, color: Colors.white70, size: 19),
+                        onPressed: () => setState(() => _inkStrokes.clear()),
+                      ),
+                    IconButton(
+                      tooltip: widget.strings.officeNotesLabel,
+                      icon: Icon(Icons.speaker_notes_rounded, color: _showNotes ? Colors.amber : Colors.white70, size: 20),
+                      onPressed: () => setState(() => _showNotes = !_showNotes),
+                    ),
+                    IconButton(
+                      tooltip: widget.strings.officeBlackScreenLabel,
+                      icon: Icon(Icons.brightness_2_rounded, color: _blackout ? Colors.amber : Colors.white70, size: 20),
+                      onPressed: () => setState(() => _blackout = !_blackout),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PresenterSlideView extends StatelessWidget {
+  final OoxmlPptxDeck deck;
+  final PptxSlideModel slide;
+
+  const _PresenterSlideView({required this.deck, required this.slide});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: AspectRatio(
+        aspectRatio: deck.aspectRatio,
+        child: LayoutBuilder(
+          builder: (_, constraints) {
+            final sx = constraints.maxWidth / deck.slideWidthPt;
+            final sy = constraints.maxHeight / deck.slideHeightPt;
+            return Container(
+              decoration: BoxDecoration(
+                color: Color(slide.bgColor),
+                gradient: slide.bgGradientEnd != null
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(slide.bgColor), Color(slide.bgGradientEnd!)],
+                      )
+                    : null,
+              ),
+              child: Stack(
+                children: [
+                  if (slide.bgImageBytes != null)
+                    Positioned.fill(child: Image.memory(slide.bgImageBytes!, fit: BoxFit.cover)),
+                  for (final el in slide.elements)
+                    Positioned(
+                      left: el.xPt * sx,
+                      top: el.yPt * sy,
+                      width: math.max(20.0, el.widthPt * sx),
+                      height: math.max(16.0, el.heightPt * sy),
+                      child: Transform.rotate(
+                        angle: el.rotationDeg * math.pi / 180.0,
+                        child: el is PptxTextElement
+                            ? Container(
+                                color: el.fillColor != null ? Color(el.fillColor!) : null,
+                                child: Text(
+                                  el.bullets && el.text.isNotEmpty
+                                      ? el.text.split('\n').map((l) => '• $l').join('\n')
+                                      : el.text,
+                                  textAlign: el.align == 'center'
+                                      ? TextAlign.center
+                                      : (el.align == 'right' ? TextAlign.right : TextAlign.left),
+                                  style: TextStyle(
+                                    fontSize: (el.fontSizePt * sy).clamp(8.0, 72.0),
+                                    fontWeight: el.bold ? FontWeight.w700 : FontWeight.w400,
+                                    fontStyle: el.italic ? FontStyle.italic : FontStyle.normal,
+                                    color: Color(el.textColor),
+                                  ),
+                                ),
+                              )
+                            : (el is PptxImageElement
+                                ? Image.memory(el.bytes, fit: BoxFit.contain)
+                                : const SizedBox.shrink()),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PresenterInkPainter extends CustomPainter {
+  final List<List<Offset>> strokes;
+  const _PresenterInkPainter({required this.strokes});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0xFFFF453A)
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final s in strokes) {
+      if (s.length < 2) continue;
+      final path = Path()..moveTo(s.first.dx, s.first.dy);
+      for (int i = 1; i < s.length; i++) {
+        path.lineTo(s[i].dx, s[i].dy);
+      }
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PresenterInkPainter oldDelegate) => true;
+}

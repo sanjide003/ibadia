@@ -12,6 +12,7 @@ import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
+import '../services/ooxml_templates.dart';
 import '../services/studio_pdf_export.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/media_library_dialogs.dart';
@@ -386,6 +387,162 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     }
     if (!mounted) return;
     await openAnyMediaItem(context, created);
+    if (mounted) {
+      await _reloadMetaAndFolders();
+    }
+  }
+
+  Future<void> _showOfficeTemplateSheet(AppStrings t, MediaKind kind) async {
+    final OfficeTemplateKind tKind = kind == MediaKind.excel
+        ? OfficeTemplateKind.excel
+        : (kind == MediaKind.word
+            ? OfficeTemplateKind.word
+            : OfficeTemplateKind.ppt);
+    final accent = kind == MediaKind.excel
+        ? const Color(0xFF047857)
+        : (kind == MediaKind.word
+            ? const Color(0xFF1D4ED8)
+            : const Color(0xFFC2410C));
+    final templates = OoxmlTemplates.forKind(tKind);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF14191F) : Colors.white;
+
+    final chosen = await showModalBottomSheet<OfficeTemplateSpec>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Directionality(
+        textDirection: t.textDirection,
+        child: Container(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Text(
+                  t.officeNewFileTitle,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  t.officeTemplatesSubtitle,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: templates.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final spec = templates[i];
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            i == 0
+                                ? Icons.note_add_outlined
+                                : MediaFormatMeta.icon(kind),
+                            color: accent,
+                            size: 21,
+                          ),
+                        ),
+                        title: Text(
+                          spec.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          spec.subtitle,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                        onTap: () => Navigator.pop(ctx, spec),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    final bytes = chosen.buildBytes();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final tempItem = MediaLibraryItem(
+      id: 'new_$nowMs',
+      name: chosen.defaultFileName,
+      path: '',
+      contentUri: '',
+      mimeType: MediaFormatMeta.defaultMimeType(chosen.defaultFileName, kind),
+      sizeBytes: bytes.length,
+      dateModifiedMs: nowMs,
+      durationMs: 0,
+      kind: kind,
+      webBytes: bytes,
+    );
+    const meta = MediaItemMeta();
+    final Widget screen = kind == MediaKind.excel
+        ? ExcelStudioScreen(
+            item: tempItem,
+            initialMeta: meta,
+            initialBytes: bytes,
+            isNewUnsaved: true,
+          )
+        : (kind == MediaKind.word
+            ? WordStudioScreen(
+                item: tempItem,
+                initialMeta: meta,
+                initialBytes: bytes,
+                isNewUnsaved: true,
+              )
+            : PptStudioScreen(
+                item: tempItem,
+                initialMeta: meta,
+                initialBytes: bytes,
+                isNewUnsaved: true,
+              ));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
     if (mounted) {
       await _reloadMetaAndFolders();
     }
@@ -1504,6 +1661,24 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                 ),
           floatingActionButton: (_selectMode || isSearching)
               ? null
+              : (_view == _HubView.kind &&
+                      (_activeKind == MediaKind.excel ||
+                          _activeKind == MediaKind.word ||
+                          _activeKind == MediaKind.ppt))
+                  ? FloatingActionButton(
+                      heroTag: 'anyfile_office_template_fab',
+                      tooltip: t.officeNewFileTitle,
+                      backgroundColor: _activeKind == MediaKind.excel
+                          ? const Color(0xFF047857)
+                          : (_activeKind == MediaKind.word
+                              ? const Color(0xFF1D4ED8)
+                              : const Color(0xFFC2410C)),
+                      foregroundColor: Colors.white,
+                      onPressed: () => unawaited(
+                        _showOfficeTemplateSheet(t, _activeKind!),
+                      ),
+                      child: const Icon(Icons.add_rounded, size: 28),
+                    )
               : (_view == _HubView.kind && _activeKind == MediaKind.pdf)
                   ? FloatingActionButton(
                       heroTag: 'anyfile_pdf_create_launcher_fab',
