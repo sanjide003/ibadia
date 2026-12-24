@@ -329,8 +329,8 @@ class StudioPdfExport {
         textDirection: TextDirection.ltr,
         textScaler: TextScaler.noScaling,
       )..layout();
-      final padX = 7.0;
-      final padY = 3.0;
+      const padX = 7.0;
+      const padY = 3.0;
       final pillW = tp.width + padX * 2;
       final pillH = tp.height + padY * 2;
       final pillRect = RRect.fromRectAndRadius(
@@ -407,7 +407,7 @@ class StudioPdfExport {
     double h,
     int slideNum,
   ) {
-    final fill = el.fillColor != null ? Paint()..color = Color(el.fillColor!) : null;
+    final fill = el.fillColor != null ? (Paint()..color = Color(el.fillColor!)) : null;
     final stroke = el.strokeColor != null
         ? (Paint()
           ..color = Color(el.strokeColor!)
