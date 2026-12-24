@@ -10,10 +10,12 @@ import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/fast_media_loader.dart';
+import '../services/file_layer_prefs_service.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/image_filter_utils.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/studio_canvas_controls.dart';
 import '../widgets/whiteboard_image_editor.dart';
 
 enum _EditorTab { none, crop, filters, adjust, text, draw }
@@ -191,6 +193,8 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
   late MediaItemMeta _meta;
 
   final TransformationController _viewTransformCtrl = TransformationController();
+  double _viewZoomScale = 1.0;
+  FileLayerPrefs _layerPrefs = const FileLayerPrefs();
   final Map<String, ui.Image> _previewCache = {};
   final Set<String> _prefetchInFlight = {};
   Uint8List? _currentThumb;
@@ -304,12 +308,193 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     _meta = widget.initialMeta;
     _currentThumb =
         widget.thumbsMap?[_currentItem.stableKey] ?? widget.initialThumbnail;
+    _viewTransformCtrl.addListener(_onViewTransformChanged);
+    unawaited(_loadLayerPrefs());
     unawaited(_loadImage());
+  }
+
+  void _onViewTransformChanged() {
+    final s = _viewTransformCtrl.value.getMaxScaleOnAxis();
+    if ((s - _viewZoomScale).abs() > 0.015 && mounted) {
+      setState(() => _viewZoomScale = s);
+    }
+  }
+
+  Future<void> _loadLayerPrefs() async {
+    final loaded =
+        await FileLayerPrefsService.instance.load(_currentItem.stableKey);
+    if (!mounted) return;
+    setState(() => _layerPrefs = loaded);
+  }
+
+  String _textLayerKey(String id) => 'img_txt_$id';
+
+  String _strokeLayerKey(int index) => 'img_stroke_$index';
+
+  bool _isLayerHidden(String key) => _layerPrefs.hiddenIds.contains(key);
+
+  bool _isLayerLocked(String key) => _layerPrefs.lockedIds.contains(key);
+
+  List<_TextLayerItem> get _visibleTextLayers => [
+        for (final l in _textLayers)
+          if (!_isLayerHidden(_textLayerKey(l.id))) l,
+      ];
+
+  List<_MarkupStroke> get _visibleStrokes => [
+        for (int i = 0; i < _strokes.length; i++)
+          if (!_isLayerHidden(_strokeLayerKey(i))) _strokes[i],
+      ];
+
+  Future<void> _openLayersSheet(AppStrings t) async {
+    final entries = <StudioLayerEntry>[
+      // Top-most text layers first
+      for (int i = _textLayers.length - 1; i >= 0; i--)
+        () {
+          final l = _textLayers[i];
+          final key = _textLayerKey(l.id);
+          return StudioLayerEntry(
+            id: 'txt:$i',
+            title: l.text.trim().isEmpty ? 'Text Layer ${i + 1}' : l.text.trim(),
+            subtitle: 'Text Layer',
+            icon: Icons.text_fields_rounded,
+            isHidden: _isLayerHidden(key),
+            isLocked: _isLayerLocked(key),
+            isSelected: l.id == _selectedTextId,
+            canReorder: _textLayers.length > 1,
+            canDelete: true,
+          );
+        }(),
+      for (int i = _strokes.length - 1; i >= 0; i--)
+        () {
+          final s = _strokes[i];
+          final key = _strokeLayerKey(i);
+          return StudioLayerEntry(
+            id: 'str:$i',
+            title: '${s.tool.name.toUpperCase()} Stroke ${i + 1}',
+            subtitle: '${s.points.length} points',
+            icon: s.tool == _DrawTool.highlighter
+                ? Icons.border_color_rounded
+                : Icons.draw_rounded,
+            isHidden: _isLayerHidden(key),
+            isLocked: _isLayerLocked(key),
+            canReorder: false,
+            canDelete: true,
+          );
+        }(),
+      StudioLayerEntry(
+        id: 'bg',
+        title: 'Background Photo',
+        subtitle: _image != null ? '${_image!.width} × ${_image!.height} px' : '',
+        icon: Icons.photo_outlined,
+        isHidden: _isLayerHidden('img_bg'),
+        isLocked: _isLayerLocked('img_bg'),
+        canHide: false,
+        canReorder: false,
+        canDelete: false,
+      ),
+    ];
+
+    await showUnifiedLayersSheet(
+      context,
+      title: 'Image Layers',
+      accent: const Color(0xFF047857),
+      entries: entries,
+      emptyMessage: 'No layers yet.',
+      onSelect: (id) {
+        if (id.startsWith('txt:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx == null || idx < 0 || idx >= _textLayers.length) return;
+          setState(() {
+            _activeTab = _EditorTab.text;
+            _selectedTextId = _textLayers[idx].id;
+          });
+        }
+      },
+      onToggleHide: (id) async {
+        String? key;
+        if (id.startsWith('txt:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx != null && idx >= 0 && idx < _textLayers.length) {
+            key = _textLayerKey(_textLayers[idx].id);
+          }
+        } else if (id.startsWith('str:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx != null && idx >= 0 && idx < _strokes.length) {
+            key = _strokeLayerKey(idx);
+          }
+        }
+        if (key == null) return;
+        final updated = await FileLayerPrefsService.instance
+            .toggleHide(_currentItem.stableKey, key);
+        if (!mounted) return;
+        setState(() => _layerPrefs = updated);
+      },
+      onToggleLock: (id) async {
+        String? key;
+        if (id == 'bg') {
+          key = 'img_bg';
+        } else if (id.startsWith('txt:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx != null && idx >= 0 && idx < _textLayers.length) {
+            key = _textLayerKey(_textLayers[idx].id);
+          }
+        } else if (id.startsWith('str:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx != null && idx >= 0 && idx < _strokes.length) {
+            key = _strokeLayerKey(idx);
+          }
+        }
+        if (key == null) return;
+        final updated = await FileLayerPrefsService.instance
+            .toggleLock(_currentItem.stableKey, key);
+        if (!mounted) return;
+        setState(() => _layerPrefs = updated);
+      },
+      onMoveUp: (id) {
+        if (!id.startsWith('txt:')) return;
+        final idx = int.tryParse(id.substring(4));
+        if (idx == null || idx < 0 || idx >= _textLayers.length - 1) return;
+        _pushHistory();
+        setState(() {
+          final item = _textLayers.removeAt(idx);
+          _textLayers.insert(idx + 1, item);
+        });
+      },
+      onMoveDown: (id) {
+        if (!id.startsWith('txt:')) return;
+        final idx = int.tryParse(id.substring(4));
+        if (idx == null || idx <= 0 || idx >= _textLayers.length) return;
+        _pushHistory();
+        setState(() {
+          final item = _textLayers.removeAt(idx);
+          _textLayers.insert(idx - 1, item);
+        });
+      },
+      onDelete: (id) {
+        if (id.startsWith('txt:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx == null || idx < 0 || idx >= _textLayers.length) return;
+          if (_isLayerLocked(_textLayerKey(_textLayers[idx].id))) return;
+          _pushHistory();
+          setState(() {
+            final removed = _textLayers.removeAt(idx);
+            if (_selectedTextId == removed.id) _selectedTextId = null;
+          });
+        } else if (id.startsWith('str:')) {
+          final idx = int.tryParse(id.substring(4));
+          if (idx == null || idx < 0 || idx >= _strokes.length) return;
+          if (_isLayerLocked(_strokeLayerKey(idx))) return;
+          _pushHistory();
+          setState(() => _strokes.removeAt(idx));
+        }
+      },
+    );
   }
 
   @override
   void dispose() {
     _loadToken++;
+    _viewTransformCtrl.removeListener(_onViewTransformChanged);
     _viewTransformCtrl.dispose();
     for (final img in _previewCache.values) {
       img.dispose();
@@ -1035,6 +1220,11 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
             ),
             actions: [
               IconButton(
+                tooltip: 'Layers',
+                icon: const Icon(Icons.layers_rounded, size: 20),
+                onPressed: _image == null ? null : () => _openLayersSheet(t),
+              ),
+              IconButton(
                 tooltip: t.proUndo,
                 icon: const Icon(Icons.undo_rounded, size: 20),
                 onPressed: _undoStack.isEmpty ? null : _undo,
@@ -1304,8 +1494,10 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
     final img = _image!;
     if (_compareOriginal) {
       return InteractiveViewer(
-        minScale: 0.6,
-        maxScale: 6.0,
+        minScale: 0.2,
+        maxScale: 8.0,
+        boundaryMargin: const EdgeInsets.all(2400),
+        clipBehavior: Clip.none,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(10),
@@ -1350,8 +1542,10 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
         _activeTab == _EditorTab.none && _queue.length > 1;
     final viewer = InteractiveViewer(
       transformationController: _viewTransformCtrl,
-      minScale: 0.6,
-      maxScale: 6.0,
+      minScale: 0.2,
+      maxScale: 8.0,
+      boundaryMargin: const EdgeInsets.all(2400),
+      clipBehavior: Clip.none,
       child: Center(
         child: Transform.translate(
           offset: Offset(_swipeDragDx, 0),
@@ -1371,8 +1565,8 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                 stretchX: _stretchX,
                 stretchY: _stretchY,
                 filter: _filter,
-                strokes: _strokes,
-                textLayers: _textLayers,
+                strokes: _visibleStrokes,
+                textLayers: _visibleTextLayers,
               ),
             ),
           ),
@@ -1445,6 +1639,17 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
           )
         else
           viewer,
+        Positioned(
+          top: 10,
+          right: 10,
+          child: ZoomResetChip(
+            scale: _viewZoomScale,
+            onReset: () {
+              setState(() => _viewZoomScale = 1.0);
+              _viewTransformCtrl.value = Matrix4.identity();
+            },
+          ),
+        ),
         if (_activeTab == _EditorTab.none && !_hasEdits)
           Positioned(
             bottom: 10,
@@ -1748,10 +1953,10 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                   stretchY: _stretchY,
                   filter: _filter,
                   strokes: [
-                    ..._strokes,
+                    ..._visibleStrokes,
                     if (_activeStroke != null) _activeStroke!,
                   ],
-                  textLayers: _textLayers,
+                  textLayers: _visibleTextLayers,
                 ),
               ),
             ),
@@ -1802,12 +2007,12 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
                         stretchX: _stretchX,
                         stretchY: _stretchY,
                         filter: _filter,
-                        strokes: _strokes,
+                        strokes: _visibleStrokes,
                         textLayers: const [], // rendered interactively above
                       ),
                     ),
                   ),
-                  for (final layer in _textLayers)
+                  for (final layer in _visibleTextLayers)
                     _buildInteractiveTextNode(t, layer, dw, dh),
                   if (_textLayers.isEmpty)
                     Positioned(
@@ -1874,12 +2079,17 @@ class _ImageEditorScreenState extends ConsumerState<ImageEditorScreen> {
           angle: layer.rotation,
           child: GestureDetector(
             onTap: () => setState(() => _selectedTextId = layer.id),
-            onDoubleTap: () => _openTextInputDialog(t, existing: layer),
+            onDoubleTap: () {
+              if (_isLayerLocked(_textLayerKey(layer.id))) return;
+              _openTextInputDialog(t, existing: layer);
+            },
             onPanStart: (_) {
               setState(() => _selectedTextId = layer.id);
+              if (_isLayerLocked(_textLayerKey(layer.id))) return;
               _pushHistory();
             },
             onPanUpdate: (d) {
+              if (_isLayerLocked(_textLayerKey(layer.id))) return;
               final nextPos = Offset(
                 (layer.posNorm.dx + d.delta.dx / math.max(1.0, dw))
                     .clamp(0.03, 0.97),

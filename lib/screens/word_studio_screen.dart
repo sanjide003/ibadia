@@ -6,11 +6,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../services/file_layer_prefs_service.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/ooxml_docx_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 class WordStudioScreen extends ConsumerStatefulWidget {
@@ -51,6 +53,7 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
   bool _dirty = false;
   bool _pageView = true;
   int _activeIndex = 0;
+  FileLayerPrefs _layerPrefs = const FileLayerPrefs();
 
   final List<_WordUndoSnapshot> _undoStack = [];
   final List<_WordUndoSnapshot> _redoStack = [];
@@ -81,7 +84,136 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
     super.initState();
     _meta = widget.initialMeta;
     _dirty = widget.isNewUnsaved;
+    _loadLayerPrefs();
     _loadDocument();
+  }
+
+  Future<void> _loadLayerPrefs() async {
+    final loaded = await FileLayerPrefsService.instance.load(widget.item.stableKey);
+    if (!mounted) return;
+    setState(() => _layerPrefs = loaded);
+  }
+
+  String _blockLayerKey(DocxBlock block, int index) =>
+      'word_${block.runtimeType}_$index';
+
+  bool _isBlockHidden(DocxBlock block, int index) =>
+      _layerPrefs.hiddenIds.contains(_blockLayerKey(block, index));
+
+  bool _isBlockLocked(DocxBlock block, int index) =>
+      _layerPrefs.lockedIds.contains(_blockLayerKey(block, index));
+
+  void _showBlockLockedNotice() {
+    showTopForegroundNotice(
+      context,
+      message: 'Block is locked. Unlock it in Layers.',
+      textDirection: ref.read(stringsProvider).textDirection,
+      icon: Icons.lock_rounded,
+    );
+  }
+
+  Future<void> _openLayersSheet() async {
+    final d = _doc;
+    if (d == null) return;
+    final entries = <StudioLayerEntry>[];
+    for (int i = 0; i < d.blocks.length; i++) {
+      final b = d.blocks[i];
+      final key = _blockLayerKey(b, i);
+      final String title;
+      final String subtitle;
+      final IconData icon;
+      if (b is DocxParagraphBlock) {
+        final clean = b.plainText.trim().replaceAll('\n', ' ');
+        final isHeading = b.headingLevel >= 0;
+        title = clean.isEmpty ? (isHeading ? 'Heading' : 'Paragraph ${i + 1}') : clean;
+        subtitle = isHeading ? 'Heading ${b.headingLevel + 1}' : 'Paragraph';
+        icon = isHeading ? Icons.title_rounded : Icons.notes_rounded;
+      } else if (b is DocxTableBlock) {
+        title = 'Table ${i + 1}';
+        subtitle = '${b.rows.length} × ${b.colCount}';
+        icon = Icons.table_chart_outlined;
+      } else if (b is DocxImageBlock) {
+        title = 'Image ${i + 1}';
+        subtitle = '${b.widthPt.round()} pt';
+        icon = Icons.image_outlined;
+      } else if (b is DocxPageBreakBlock) {
+        title = 'Page Break';
+        subtitle = 'Block ${i + 1}';
+        icon = Icons.insert_page_break_outlined;
+      } else if (b is DocxUnknownBlock) {
+        title = b.label;
+        subtitle = 'Preserved XML';
+        icon = Icons.shield_outlined;
+      } else {
+        title = 'Block ${i + 1}';
+        subtitle = '';
+        icon = Icons.layers_outlined;
+      }
+      entries.add(
+        StudioLayerEntry(
+          id: '$i',
+          title: title,
+          subtitle: subtitle,
+          icon: icon,
+          isHidden: _layerPrefs.hiddenIds.contains(key),
+          isLocked: _layerPrefs.lockedIds.contains(key),
+          isSelected: i == _activeIndex,
+          canReorder: true,
+          canDelete: d.blocks.length > 1,
+        ),
+      );
+    }
+
+    await showUnifiedLayersSheet(
+      context,
+      title: 'Document Layers',
+      accent: _accent,
+      entries: entries,
+      emptyMessage: 'No document blocks yet.',
+      onSelect: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= d.blocks.length) return;
+        setState(() => _activeIndex = idx);
+      },
+      onToggleHide: (id) async {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= d.blocks.length) return;
+        final updated = await FileLayerPrefsService.instance
+            .toggleHide(widget.item.stableKey, _blockLayerKey(d.blocks[idx], idx));
+        if (!mounted) return;
+        setState(() => _layerPrefs = updated);
+      },
+      onToggleLock: (id) async {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= d.blocks.length) return;
+        final updated = await FileLayerPrefsService.instance
+            .toggleLock(widget.item.stableKey, _blockLayerKey(d.blocks[idx], idx));
+        if (!mounted) return;
+        setState(() => _layerPrefs = updated);
+      },
+      onMoveUp: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx <= 0 || idx >= d.blocks.length) return;
+        setState(() => _activeIndex = idx);
+        _moveActiveBlock(-1);
+      },
+      onMoveDown: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= d.blocks.length - 1) return;
+        setState(() => _activeIndex = idx);
+        _moveActiveBlock(1);
+      },
+      onDelete: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= d.blocks.length) return;
+        if (_isBlockLocked(d.blocks[idx], idx)) {
+          _showBlockLockedNotice();
+          return;
+        }
+        setState(() => _activeIndex = idx);
+        _deleteActiveBlock();
+      },
+    );
   }
 
   @override
@@ -226,10 +358,15 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
   void _deleteActiveBlock() {
     final d = _doc;
     if (d == null || d.blocks.length <= 1) return;
+    final idx = _activeIndex.clamp(0, d.blocks.length - 1);
+    if (_isBlockLocked(d.blocks[idx], idx)) {
+      _showBlockLockedNotice();
+      return;
+    }
     _pushUndo();
     _rebuildControllers();
     setState(() {
-      d.blocks.removeAt(_activeIndex.clamp(0, d.blocks.length - 1));
+      d.blocks.removeAt(idx);
       d.bodyOrderDirty = true;
       _activeIndex = _activeIndex.clamp(0, d.blocks.length - 1);
       _dirty = true;
@@ -759,6 +896,11 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Layers',
+              icon: const Icon(Icons.layers_rounded, size: 20),
+              onPressed: _doc == null ? null : _openLayersSheet,
+            ),
+            IconButton(
               tooltip: _pageView ? strings.officeReflowModeLabel : strings.officePageViewLabel,
               icon: Icon(_pageView ? Icons.view_headline_rounded : Icons.article_outlined, size: 20),
               onPressed: () => setState(() => _pageView = !_pageView),
@@ -1039,7 +1181,9 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
               style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
             ),
           ),
-        for (int i = 0; i < d.blocks.length; i++) _buildBlockWidget(d.blocks[i], i, isDark, cs),
+        for (int i = 0; i < d.blocks.length; i++)
+          if (!_isBlockHidden(d.blocks[i], i))
+            _buildBlockWidget(d.blocks[i], i, isDark, cs),
         if (_pageView && d.footerText.trim().isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 18),
@@ -1061,34 +1205,44 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
     );
 
     if (!_pageView) {
-      return Container(
-        color: sheetBg,
-        child: SingleChildScrollView(
-          controller: _scrollCtrl,
-          padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: verticalPad),
-          child: content,
+      return PinchZoomViewport(
+        minScale: 0.2,
+        maxScale: 8.0,
+        accentColor: _accent,
+        child: Container(
+          color: sheetBg,
+          child: SingleChildScrollView(
+            controller: _scrollCtrl,
+            padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: verticalPad),
+            child: content,
+          ),
         ),
       );
     }
 
     final maxW = d.pageSetup.landscape ? 820.0 : 650.0;
-    return SingleChildScrollView(
-      controller: _scrollCtrl,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxW, minHeight: 720),
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: verticalPad),
-            decoration: BoxDecoration(
-              color: sheetBg,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
-              boxShadow: isDark
-                  ? null
-                  : [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))],
+    return PinchZoomViewport(
+      minScale: 0.2,
+      maxScale: 8.0,
+      accentColor: _accent,
+      child: SingleChildScrollView(
+        controller: _scrollCtrl,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW, minHeight: 720),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPad, vertical: verticalPad),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
+                boxShadow: isDark
+                    ? null
+                    : [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))],
+              ),
+              child: content,
             ),
-            child: content,
           ),
         ),
       ),
@@ -1097,6 +1251,7 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
 
   Widget _buildBlockWidget(DocxBlock block, int index, bool isDark, ColorScheme cs) {
     final active = index == _activeIndex;
+    final locked = _isBlockLocked(block, index);
     if (block is DocxParagraphBlock) {
       final ctrl = _ctrlFor(index, block.plainText);
       final r = block.primaryRun;
@@ -1148,9 +1303,14 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
                   child: TextField(
                     controller: ctrl,
                     maxLines: null,
+                    readOnly: locked,
                     textAlign: tAlign,
-                    onTap: () => setState(() => _activeIndex = index),
+                    onTap: () {
+                      setState(() => _activeIndex = index);
+                      if (locked) _showBlockLockedNotice();
+                    },
                     onChanged: (v) {
+                      if (locked) return;
                       block.plainText = v;
                       if (!_dirty) setState(() => _dirty = true);
                     },
@@ -1202,7 +1362,13 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
                         children: [
                           for (int c = 0; c < block.rows[r].length; c++)
                             InkWell(
-                              onTap: () => _editTableCellDialog(block, r, c),
+                              onTap: () {
+                                if (locked) {
+                                  _showBlockLockedNotice();
+                                  return;
+                                }
+                                _editTableCellDialog(block, r, c);
+                              },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                                 color: block.rows[r][c].shadingColor != null

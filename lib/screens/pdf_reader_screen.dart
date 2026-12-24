@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../services/file_layer_prefs_service.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
@@ -92,7 +93,6 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   double _lastViewportHeight = 700;
   double _lastBaseRenderWidth = 1440;
   double _zoomScale = 1.0;
-  double _lastLayoutScale = 1.0;
   int _pointerCount = 0;
   Offset? _doubleTapLocalPos;
   Timer? _hiResDebounce;
@@ -153,6 +153,7 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   int? _selectedMaskPage;
   bool _isDraggingMaskHandle = false;
   Offset? _maskDragLastNorm;
+  FileLayerPrefs _layerPrefs = const FileLayerPrefs();
 
   @override
   void initState() {
@@ -169,8 +170,23 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
       });
     _scrollCtrl.addListener(_onScrollChanged);
     _transformCtrl.addListener(_onTransformChanged);
+    unawaited(_loadLayerPrefs());
     unawaited(_initDocument());
   }
+
+  Future<void> _loadLayerPrefs() async {
+    final loaded = await FileLayerPrefsService.instance.load(_item.stableKey);
+    if (!mounted) return;
+    setState(() => _layerPrefs = loaded);
+  }
+
+  String _maskLayerKey(int pageIdx, String maskId) =>
+      'pdf_mask_${pageIdx}_$maskId';
+
+  String _strokeLayerKey(int pageIdx, int strokeIdx) =>
+      'pdf_stroke_${pageIdx}_$strokeIdx';
+
+  bool _isPdfLayerLocked(String key) => _layerPrefs.lockedIds.contains(key);
 
   @override
   void dispose() {
@@ -387,20 +403,13 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   void _onTransformChanged() {
     final scale = _transformCtrl.value.getMaxScaleOnAxis();
     final prevScale = _zoomScale;
-    final wasZoomed = prevScale > 1.02;
-    final isZoomed = scale > 1.02;
+    final wasZoomed = (prevScale - 1.0).abs() > 0.02;
+    final isZoomed = (scale - 1.0).abs() > 0.02;
     final wasBadge = (prevScale - 1.0).abs() > 0.03;
     final isBadge = (scale - 1.0).abs() > 0.03;
-    final effLayoutScale = scale < 0.99 ? scale.clamp(0.35, 1.0) : 1.0;
-    final layoutChanged = (effLayoutScale - _lastLayoutScale).abs() > 0.02 ||
-        (effLayoutScale == 1.0 && _lastLayoutScale != 1.0);
     _zoomScale = scale;
-    if (layoutChanged) {
-      _lastLayoutScale = effLayoutScale;
-    }
     if ((wasZoomed != isZoomed ||
             wasBadge != isBadge ||
-            layoutChanged ||
             (isBadge && (scale - prevScale).abs() > 0.02)) &&
         mounted) {
       setState(() {});
@@ -1161,7 +1170,12 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     const double thresholdSq = 0.045 * 0.045;
     final kept = <PdfPageStroke>[];
     bool removed = false;
-    for (final s in current) {
+    for (int idx = 0; idx < current.length; idx++) {
+      final s = current[idx];
+      if (_isPdfLayerLocked(_strokeLayerKey(pageIndex, idx))) {
+        kept.add(s);
+        continue;
+      }
       bool hit = false;
       for (final p in s.points) {
         final dx = p[0] - norm.dx;
@@ -1380,6 +1394,10 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     final kept = <PdfMaskItem>[];
     bool removed = false;
     for (final m in list) {
+      if (_isPdfLayerLocked(_maskLayerKey(pageIndex, m.id))) {
+        kept.add(m);
+        continue;
+      }
       final b = m.normalizedBounds.inflate(0.015);
       if (b.contains(norm)) {
         removed = true;
@@ -2279,19 +2297,58 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                                                 visualDensity:
                                                                     VisualDensity
                                                                         .compact,
+                                                                tooltip: _isPdfLayerLocked(_maskLayerKey(pIdx, m.id))
+                                                                    ? 'Unlock'
+                                                                    : 'Lock',
+                                                                icon: Icon(
+                                                                  _isPdfLayerLocked(_maskLayerKey(pIdx, m.id))
+                                                                      ? Icons.lock_rounded
+                                                                      : Icons.lock_open_rounded,
+                                                                  size: 16,
+                                                                  color: _isPdfLayerLocked(_maskLayerKey(pIdx, m.id))
+                                                                      ? const Color(0xFFD97706)
+                                                                      : Colors.grey.shade600,
+                                                                ),
+                                                                onPressed: () async {
+                                                                  final updated = await FileLayerPrefsService
+                                                                      .instance
+                                                                      .toggleLock(
+                                                                    _item.stableKey,
+                                                                    _maskLayerKey(pIdx, m.id),
+                                                                  );
+                                                                  if (!mounted) return;
+                                                                  setState(() => _layerPrefs = updated);
+                                                                  setSheetState(() {});
+                                                                },
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
                                                                 tooltip: t
                                                                     .pdfLayerDelete,
                                                                 icon:
-                                                                    const Icon(
+                                                                    Icon(
                                                                   Icons
                                                                       .delete_outline_rounded,
                                                                   size: 17,
-                                                                  color: Color(
-                                                                    0xFFDC2626,
-                                                                  ),
+                                                                  color: _isPdfLayerLocked(_maskLayerKey(pIdx, m.id))
+                                                                      ? Colors.grey.shade400
+                                                                      : const Color(
+                                                                          0xFFDC2626,
+                                                                        ),
                                                                 ),
                                                                 onPressed:
                                                                     () async {
+                                                                  if (_isPdfLayerLocked(_maskLayerKey(pIdx, m.id))) {
+                                                                    showTopForegroundNotice(
+                                                                      context,
+                                                                      message: 'Layer is locked. Unlock it first.',
+                                                                      textDirection: t.textDirection,
+                                                                      icon: Icons.lock_rounded,
+                                                                    );
+                                                                    return;
+                                                                  }
                                                                   final ok =
                                                                       await confirmDeleteLayer(
                                                                     label,
@@ -2543,19 +2600,58 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                                                 visualDensity:
                                                                     VisualDensity
                                                                         .compact,
+                                                                tooltip: _isPdfLayerLocked(_strokeLayerKey(pIdx, i))
+                                                                    ? 'Unlock'
+                                                                    : 'Lock',
+                                                                icon: Icon(
+                                                                  _isPdfLayerLocked(_strokeLayerKey(pIdx, i))
+                                                                      ? Icons.lock_rounded
+                                                                      : Icons.lock_open_rounded,
+                                                                  size: 16,
+                                                                  color: _isPdfLayerLocked(_strokeLayerKey(pIdx, i))
+                                                                      ? const Color(0xFFD97706)
+                                                                      : Colors.grey.shade600,
+                                                                ),
+                                                                onPressed: () async {
+                                                                  final updated = await FileLayerPrefsService
+                                                                      .instance
+                                                                      .toggleLock(
+                                                                    _item.stableKey,
+                                                                    _strokeLayerKey(pIdx, i),
+                                                                  );
+                                                                  if (!mounted) return;
+                                                                  setState(() => _layerPrefs = updated);
+                                                                  setSheetState(() {});
+                                                                },
+                                                              ),
+                                                              IconButton(
+                                                                visualDensity:
+                                                                    VisualDensity
+                                                                        .compact,
                                                                 tooltip: t
                                                                     .pdfLayerDelete,
                                                                 icon:
-                                                                    const Icon(
+                                                                    Icon(
                                                                   Icons
                                                                       .delete_outline_rounded,
                                                                   size: 17,
-                                                                  color: Color(
-                                                                    0xFFDC2626,
-                                                                  ),
+                                                                  color: _isPdfLayerLocked(_strokeLayerKey(pIdx, i))
+                                                                      ? Colors.grey.shade400
+                                                                      : const Color(
+                                                                          0xFFDC2626,
+                                                                        ),
                                                                 ),
                                                                 onPressed:
                                                                     () async {
+                                                                  if (_isPdfLayerLocked(_strokeLayerKey(pIdx, i))) {
+                                                                    showTopForegroundNotice(
+                                                                      context,
+                                                                      message: 'Layer is locked. Unlock it first.',
+                                                                      textDirection: t.textDirection,
+                                                                      icon: Icons.lock_rounded,
+                                                                    );
+                                                                    return;
+                                                                  }
                                                                   final ok =
                                                                       await confirmDeleteLayer(
                                                                     label,
@@ -3626,15 +3722,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                         )
                                         .toDouble();
 
-                                    final effScale =
-                                        _lastLayoutScale.clamp(0.35, 1.0);
-                                    final isZoomedOut = effScale < 0.99;
-                                    final outerW = isZoomedOut
-                                        ? box.maxWidth / effScale
-                                        : box.maxWidth;
-                                    final outerH = isZoomedOut
-                                        ? box.maxHeight / effScale
-                                        : box.maxHeight;
+                                    final outerW = box.maxWidth;
+                                    final outerH = box.maxHeight;
                                     final showZoomBadge =
                                         (_zoomScale - 1.0).abs() > 0.03 &&
                                             !_annotateMode &&
@@ -3678,20 +3767,22 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                                     ? null
                                                     : _handleDoubleTapZoom,
                                             child: InteractiveViewer(
-                                              constrained: !isZoomedOut,
+                                              constrained: true,
                                               transformationController:
                                                   _transformCtrl,
                                               panEnabled: !_annotateMode &&
                                                   !_maskMode &&
                                                   !_isDraggingMaskHandle &&
-                                                  (_zoomScale > 1.02 ||
+                                                  ((_zoomScale - 1.0).abs() > 0.02 ||
                                                       _pointerCount >= 2),
                                               scaleEnabled: !_annotateMode &&
                                                   !_maskMode &&
                                                   !_isDraggingMaskHandle,
-                                              minScale: 0.35,
-                                              maxScale: 9.0,
-                                              boundaryMargin: EdgeInsets.zero,
+                                              minScale: 0.2,
+                                              maxScale: 8.0,
+                                              boundaryMargin:
+                                                  const EdgeInsets.all(2400),
+                                              clipBehavior: Clip.none,
                                               child: SizedBox(
                                                 width: outerW,
                                                 height: outerH,

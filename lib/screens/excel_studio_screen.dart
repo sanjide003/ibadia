@@ -6,13 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../services/file_layer_prefs_service.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/ooxml_xlsx_engine.dart';
 import '../services/spreadsheet_formula_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
+
+enum _ExcelSelMode { cell, range, row, column }
 
 class ExcelStudioScreen extends ConsumerStatefulWidget {
   final MediaLibraryItem item;
@@ -69,6 +73,14 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   int _selCol = 0;
   int? _anchorRow;
   int? _anchorCol;
+  _ExcelSelMode _selMode = _ExcelSelMode.cell;
+  bool _isDraggingRangeGrip = false;
+  double _gripAccumDx = 0.0;
+  double _gripAccumDy = 0.0;
+  int _gripOriginRow = 0;
+  int _gripOriginCol = 0;
+  List<List<String>> _clipboardGrid = const [];
+  FileLayerPrefs _layerPrefs = const FileLayerPrefs();
 
   final TextEditingController _fxCtrl = TextEditingController();
   final FocusNode _fxFocus = FocusNode();
@@ -169,7 +181,173 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
       _syncingV = false;
     });
 
+    _loadLayerPrefs();
     _loadWorkbook();
+  }
+
+  Future<void> _loadLayerPrefs() async {
+    final loaded = await FileLayerPrefsService.instance.load(widget.item.stableKey);
+    if (!mounted) return;
+    setState(() => _layerPrefs = loaded);
+  }
+
+  Future<void> _saveLayerPrefs(FileLayerPrefs next) async {
+    setState(() => _layerPrefs = next);
+    await FileLayerPrefsService.instance.save(widget.item.stableKey, next);
+  }
+
+  bool _checkSheetUnlocked() {
+    if (!_layerPrefs.sheetLocked) return true;
+    showTopForegroundNotice(
+      context,
+      message: 'Sheet is locked. Unlock it in Layers.',
+      textDirection: ref.read(stringsProvider).textDirection,
+      icon: Icons.lock_rounded,
+    );
+    return false;
+  }
+
+  Future<void> _openLayersSheet() async {
+    final wb = _workbook;
+    if (wb == null) return;
+    final hiddenRowCount = _layerPrefs.hiddenRows.length;
+    final hiddenColCount = _layerPrefs.hiddenCols.length;
+    final entries = <StudioLayerEntry>[
+      StudioLayerEntry(
+        id: 'sheet_lock',
+        title: _layerPrefs.sheetLocked ? 'Sheet Locked (Read-Only)' : 'Sheet Unlocked (Editable)',
+        subtitle: 'Tap lock icon to toggle edit protection',
+        icon: _layerPrefs.sheetLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+        iconColor: _layerPrefs.sheetLocked ? const Color(0xFFD97706) : _accent,
+        isLocked: _layerPrefs.sheetLocked,
+        canHide: false,
+        canLock: true,
+        canReorder: false,
+        canDelete: false,
+      ),
+      StudioLayerEntry(
+        id: 'ribbon',
+        title: 'Formatting Ribbon',
+        subtitle: _showRibbon ? 'Visible' : 'Hidden',
+        icon: Icons.view_compact_outlined,
+        isHidden: !_showRibbon,
+        canHide: true,
+        canLock: false,
+        canReorder: false,
+        canDelete: false,
+      ),
+      StudioLayerEntry(
+        id: 'freeze',
+        title: 'Frozen Panes',
+        subtitle: '${_sheet.freezeRows} row(s) · ${_sheet.freezeCols} col(s)',
+        icon: Icons.push_pin_outlined,
+        canHide: _sheet.freezeRows > 0 || _sheet.freezeCols > 0,
+        canLock: false,
+        canReorder: false,
+        canDelete: false,
+      ),
+      StudioLayerEntry(
+        id: 'merges',
+        title: 'Merged Ranges',
+        subtitle: '${_sheet.merges.length} merged region(s)',
+        icon: Icons.merge_rounded,
+        canHide: false,
+        canLock: false,
+        canReorder: false,
+        canDelete: false,
+      ),
+      StudioLayerEntry(
+        id: 'filter',
+        title: 'Active Filter',
+        subtitle: _showFilterBar
+            ? (_filterQuery.trim().isEmpty ? 'Open (all rows)' : 'Filtering "${_filterQuery.trim()}"')
+            : 'Off',
+        icon: Icons.filter_alt_outlined,
+        isHidden: !_showFilterBar,
+        canHide: true,
+        canLock: false,
+        canReorder: false,
+        canDelete: false,
+      ),
+      if (hiddenRowCount > 0)
+        StudioLayerEntry(
+          id: 'hidden_rows',
+          title: 'Hidden Rows ($hiddenRowCount)',
+          subtitle: 'Tap to unhide all hidden rows',
+          icon: Icons.table_rows_outlined,
+          isHidden: true,
+          canHide: true,
+          canLock: false,
+          canReorder: false,
+          canDelete: false,
+        ),
+      if (hiddenColCount > 0)
+        StudioLayerEntry(
+          id: 'hidden_cols',
+          title: 'Hidden Columns ($hiddenColCount)',
+          subtitle: 'Tap to unhide all hidden columns',
+          icon: Icons.view_column_outlined,
+          isHidden: true,
+          canHide: true,
+          canLock: false,
+          canReorder: false,
+          canDelete: false,
+        ),
+    ];
+
+    await showUnifiedLayersSheet(
+      context,
+      title: '${_sheet.name} Layers',
+      accent: _accent,
+      entries: entries,
+      onSelect: (id) {
+        if (id == 'sheet_lock') {
+          _saveLayerPrefs(_layerPrefs.copyWith(sheetLocked: !_layerPrefs.sheetLocked));
+        } else if (id == 'ribbon') {
+          setState(() => _showRibbon = !_showRibbon);
+        } else if (id == 'freeze') {
+          _pickFreezeMode();
+        } else if (id == 'merges') {
+          _mergeOrUnmergeDialog();
+        } else if (id == 'filter') {
+          setState(() => _showFilterBar = !_showFilterBar);
+        } else if (id == 'hidden_rows') {
+          _saveLayerPrefs(_layerPrefs.copyWith(hiddenRows: <int>{}));
+        } else if (id == 'hidden_cols') {
+          _saveLayerPrefs(_layerPrefs.copyWith(hiddenCols: <int>{}));
+        }
+      },
+      onToggleHide: (id) {
+        if (id == 'ribbon') {
+          setState(() => _showRibbon = !_showRibbon);
+        } else if (id == 'filter') {
+          setState(() {
+            _showFilterBar = !_showFilterBar;
+            if (!_showFilterBar) {
+              _filterQuery = '';
+              _filterCtrl.clear();
+            }
+          });
+        } else if (id == 'freeze') {
+          if (!_checkSheetUnlocked()) return;
+          setState(() {
+            _sheet.freezeRows = 0;
+            _sheet.freezeCols = 0;
+            _sheet.dimsDirty = true;
+            _dirty = true;
+          });
+        } else if (id == 'hidden_rows') {
+          _saveLayerPrefs(_layerPrefs.copyWith(hiddenRows: <int>{}));
+        } else if (id == 'hidden_cols') {
+          _saveLayerPrefs(_layerPrefs.copyWith(hiddenCols: <int>{}));
+        }
+      },
+      onToggleLock: (id) {
+        if (id == 'sheet_lock') {
+          _saveLayerPrefs(_layerPrefs.copyWith(sheetLocked: !_layerPrefs.sheetLocked));
+        }
+      },
+    );
   }
 
   @override
@@ -358,6 +536,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
 
   void _commitFormulaBar({bool moveDown = false}) {
     if (_workbook == null) return;
+    if (!_checkSheetUnlocked()) return;
     final val = _fxCtrl.text;
     _pushUndo();
     setState(() {
@@ -375,7 +554,6 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _selectCell(int r, int c, {bool extendRange = false}) {
-    // If user clicked a covered cell inside a merge, jump to the merge anchor.
     final m = _findMerge(r, c);
     if (m != null && !extendRange) {
       r = m.startRow;
@@ -385,14 +563,206 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
       if (extendRange) {
         _anchorRow ??= _selRow;
         _anchorCol ??= _selCol;
+        _selMode = _ExcelSelMode.range;
       } else {
         _anchorRow = null;
         _anchorCol = null;
+        _selMode = _ExcelSelMode.cell;
       }
       _selRow = r;
       _selCol = c;
     });
     _syncFormulaBar();
+  }
+
+  void _selectEntireRow(int r) {
+    final maxCol = math.max(0, _colCount - 1);
+    setState(() {
+      _anchorRow = r;
+      _selRow = r;
+      _anchorCol = 0;
+      _selCol = maxCol;
+      _selMode = _ExcelSelMode.row;
+    });
+    _syncFormulaBar();
+  }
+
+  void _selectEntireCol(int c) {
+    final maxRow = math.max(0, _sheet.rows.length - 1);
+    setState(() {
+      _anchorCol = c;
+      _selCol = c;
+      _anchorRow = 0;
+      _selRow = maxRow;
+      _selMode = _ExcelSelMode.column;
+    });
+    _syncFormulaBar();
+  }
+
+  void _copySelection() {
+    final (r1, c1, r2, c2) = _selectedBounds();
+    final rows = <List<String>>[];
+    for (int r = r1; r <= r2; r++) {
+      final line = <String>[];
+      for (int c = c1; c <= c2; c++) {
+        line.add(r < _sheet.rows.length && c < _sheet.rows[r].length ? _sheet.rows[r][c] : '');
+      }
+      rows.add(line);
+    }
+    setState(() => _clipboardGrid = rows);
+    showTopForegroundNotice(
+      context,
+      message: 'Copied ${rows.length}×${rows.isNotEmpty ? rows.first.length : 0} cells',
+      textDirection: ref.read(stringsProvider).textDirection,
+      icon: Icons.content_copy_rounded,
+    );
+  }
+
+  void _cutSelection() {
+    if (!_checkSheetUnlocked()) return;
+    _copySelection();
+    _clearSelectedValues();
+  }
+
+  void _pasteClipboard() {
+    if (!_checkSheetUnlocked()) return;
+    if (_clipboardGrid.isEmpty) {
+      showTopForegroundNotice(
+        context,
+        message: 'Clipboard is empty. Copy cells first.',
+        textDirection: ref.read(stringsProvider).textDirection,
+        icon: Icons.content_paste_rounded,
+      );
+      return;
+    }
+    final (r1, c1, _, _) = _selectedBounds();
+    _pushUndo();
+    setState(() {
+      for (int dr = 0; dr < _clipboardGrid.length; dr++) {
+        for (int dc = 0; dc < _clipboardGrid[dr].length; dc++) {
+          final tr = r1 + dr;
+          final tc = c1 + dc;
+          _ensureCellExists(tr, tc);
+          _sheet.rows[tr][tc] = _clipboardGrid[dr][dc];
+          _sheet.markCellDirty(tr, tc);
+        }
+      }
+      _dirty = true;
+      _invalidateCache();
+    });
+    _syncFormulaBar();
+  }
+
+  void _clearSelectedValues() {
+    if (!_checkSheetUnlocked()) return;
+    final (r1, c1, r2, c2) = _selectedBounds();
+    _pushUndo();
+    setState(() {
+      for (int r = r1; r <= r2; r++) {
+        for (int c = c1; c <= c2; c++) {
+          if (r < _sheet.rows.length && c < _sheet.rows[r].length) {
+            _sheet.rows[r][c] = '';
+            _sheet.markCellDirty(r, c);
+          }
+        }
+      }
+      _dirty = true;
+      _invalidateCache();
+    });
+    _syncFormulaBar();
+  }
+
+  void _clearSelectedFormat() {
+    if (!_checkSheetUnlocked()) return;
+    final (r1, c1, r2, c2) = _selectedBounds();
+    _pushUndo();
+    setState(() {
+      for (int r = r1; r <= r2; r++) {
+        for (int c = c1; c <= c2; c++) {
+          _sheet.styleOverrides.remove('$r:$c');
+          _sheet.markCellDirty(r, c);
+        }
+      }
+      _dirty = true;
+    });
+  }
+
+  void _autoFillDown() {
+    if (!_checkSheetUnlocked()) return;
+    final (r1, c1, r2, c2) = _selectedBounds();
+    if (r2 <= r1) return;
+    _pushUndo();
+    setState(() {
+      for (int c = c1; c <= c2; c++) {
+        final v0 = r1 < _sheet.rows.length && c < _sheet.rows[r1].length ? _sheet.rows[r1][c] : '';
+        final v1 = (r1 + 1) < _sheet.rows.length && c < _sheet.rows[r1 + 1].length ? _sheet.rows[r1 + 1][c] : '';
+        final n0 = double.tryParse(v0.replaceAll(',', '').trim());
+        final n1 = v1.isNotEmpty ? double.tryParse(v1.replaceAll(',', '').trim()) : null;
+        final double? step = (n0 != null && n1 != null && r2 - r1 >= 2) ? (n1 - n0) : null;
+        for (int r = r1 + 1; r <= r2; r++) {
+          _ensureCellExists(r, c);
+          if (step != null && n0 != null) {
+            final nextVal = n0 + step * (r - r1);
+            _sheet.rows[r][c] = _fmtStat(nextVal);
+          } else {
+            _sheet.rows[r][c] = v0;
+          }
+          _sheet.markCellDirty(r, c);
+        }
+      }
+      _dirty = true;
+      _invalidateCache();
+    });
+    _syncFormulaBar();
+  }
+
+  void _autoFillRight() {
+    if (!_checkSheetUnlocked()) return;
+    final (r1, c1, r2, c2) = _selectedBounds();
+    if (c2 <= c1) return;
+    _pushUndo();
+    setState(() {
+      for (int r = r1; r <= r2; r++) {
+        final v0 = r < _sheet.rows.length && c1 < _sheet.rows[r].length ? _sheet.rows[r][c1] : '';
+        final v1 = r < _sheet.rows.length && (c1 + 1) < _sheet.rows[r].length ? _sheet.rows[r][c1 + 1] : '';
+        final n0 = double.tryParse(v0.replaceAll(',', '').trim());
+        final n1 = v1.isNotEmpty ? double.tryParse(v1.replaceAll(',', '').trim()) : null;
+        final double? step = (n0 != null && n1 != null && c2 - c1 >= 2) ? (n1 - n0) : null;
+        for (int c = c1 + 1; c <= c2; c++) {
+          _ensureCellExists(r, c);
+          if (step != null && n0 != null) {
+            final nextVal = n0 + step * (c - c1);
+            _sheet.rows[r][c] = _fmtStat(nextVal);
+          } else {
+            _sheet.rows[r][c] = v0;
+          }
+          _sheet.markCellDirty(r, c);
+        }
+      }
+      _dirty = true;
+      _invalidateCache();
+    });
+    _syncFormulaBar();
+  }
+
+  void _hideSelectedRows() {
+    final (r1, _, r2, _) = _selectedBounds();
+    final next = Set<int>.from(_layerPrefs.hiddenRows);
+    for (int r = r1; r <= r2; r++) {
+      next.add(r);
+    }
+    _saveLayerPrefs(_layerPrefs.copyWith(hiddenRows: next));
+    setState(() => _selMode = _ExcelSelMode.cell);
+  }
+
+  void _hideSelectedCols() {
+    final (_, c1, _, c2) = _selectedBounds();
+    final next = Set<int>.from(_layerPrefs.hiddenCols);
+    for (int c = c1; c <= c2; c++) {
+      next.add(c);
+    }
+    _saveLayerPrefs(_layerPrefs.copyWith(hiddenCols: next));
+    setState(() => _selMode = _ExcelSelMode.cell);
   }
 
   XlsxMergeRange? _findMerge(int r, int c) {
@@ -413,6 +783,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   void _applyStyleToSelection(XlsxCellStyle Function(XlsxCellStyle current) updater) {
     final wb = _workbook;
     if (wb == null) return;
+    if (!_checkSheetUnlocked()) return;
     final (r1, c1, r2, c2) = _selectedBounds();
     _pushUndo();
     setState(() {
@@ -439,35 +810,59 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
     return maxC;
   }
 
-  List<int> _visibleRowIndices() {
-    final total = _sheet.rows.length;
-    if (!_showFilterBar || _filterQuery.trim().isEmpty) {
+  List<int> _visibleColIndices() {
+    final total = _colCount;
+    if (_layerPrefs.hiddenCols.isEmpty) {
       return List<int>.generate(total, (i) => i);
     }
-    final q = _filterQuery.trim().toLowerCase();
-    final out = <int>[0]; // keep header row visible
-    for (int r = 1; r < total; r++) {
-      final row = _sheet.rows[r];
-      final cellVal = _filterCol < row.length ? _evalCell(r, _filterCol).toLowerCase() : '';
-      if (cellVal.contains(q)) out.add(r);
+    final out = <int>[];
+    for (int c = 0; c < total; c++) {
+      if (!_layerPrefs.hiddenCols.contains(c)) out.add(c);
     }
-    return out;
+    return out.isEmpty ? [0] : out;
   }
 
-  ({int count, double sum, double avg}) _selectionStats() {
+  List<int> _visibleRowIndices() {
+    final total = _sheet.rows.length;
+    final hasFilter = _showFilterBar && _filterQuery.trim().isNotEmpty;
+    final q = hasFilter ? _filterQuery.trim().toLowerCase() : '';
+    final out = <int>[];
+    for (int r = 0; r < total; r++) {
+      if (_layerPrefs.hiddenRows.contains(r)) continue;
+      if (hasFilter && r > 0) {
+        final row = _sheet.rows[r];
+        final cellVal = _filterCol < row.length ? _evalCell(r, _filterCol).toLowerCase() : '';
+        if (!cellVal.contains(q)) continue;
+      }
+      out.add(r);
+    }
+    return out.isEmpty ? [0] : out;
+  }
+
+  ({int count, double sum, double avg, double minVal, double maxVal}) _selectionStats() {
     final (r1, c1, r2, c2) = _selectedBounds();
     int count = 0;
     double sum = 0;
+    double minVal = double.infinity;
+    double maxVal = double.negativeInfinity;
     for (int r = r1; r <= r2; r++) {
       for (int c = c1; c <= c2; c++) {
         final n = double.tryParse(_evalCell(r, c).replaceAll(',', '').trim());
         if (n != null && n.isFinite) {
           count++;
           sum += n;
+          if (n < minVal) minVal = n;
+          if (n > maxVal) maxVal = n;
         }
       }
     }
-    return (count: count, sum: sum, avg: count > 0 ? sum / count : 0.0);
+    return (
+      count: count,
+      sum: sum,
+      avg: count > 0 ? sum / count : 0.0,
+      minVal: count > 0 ? minVal : 0.0,
+      maxVal: count > 0 ? maxVal : 0.0,
+    );
   }
 
   Future<void> _pickColor({
@@ -691,6 +1086,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _addRow() {
+    if (!_checkSheetUnlocked()) return;
     _pushUndo();
     setState(() {
       final cols = _colCount;
@@ -707,6 +1103,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _deleteRow() {
+    if (!_checkSheetUnlocked()) return;
     if (_sheet.rows.length <= 1) return;
     _pushUndo();
     setState(() {
@@ -725,6 +1122,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _addCol() {
+    if (!_checkSheetUnlocked()) return;
     _pushUndo();
     setState(() {
       final insertAt = (_selCol + 1).clamp(0, _colCount);
@@ -743,6 +1141,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _deleteCol() {
+    if (!_checkSheetUnlocked()) return;
     if (_colCount <= 1) return;
     _pushUndo();
     setState(() {
@@ -763,6 +1162,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   void _sortByColumn({required bool ascending}) {
+    if (!_checkSheetUnlocked()) return;
     if (_sheet.rows.length <= 2) return;
     _pushUndo();
     setState(() {
@@ -1188,6 +1588,15 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Layers',
+              icon: Icon(
+                _layerPrefs.sheetLocked ? Icons.lock_rounded : Icons.layers_rounded,
+                size: 20,
+                color: _layerPrefs.sheetLocked ? const Color(0xFFFCD34D) : Colors.white,
+              ),
+              onPressed: _workbook == null ? null : _openLayersSheet,
+            ),
+            IconButton(
               tooltip: _meta.isStarred ? strings.mediaUnstarLabel : strings.mediaStarLabel,
               icon: Icon(_meta.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
                   color: _meta.isStarred ? const Color(0xFFFBBF24) : Colors.white),
@@ -1226,12 +1635,109 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                         _buildComplexBanner(strings, isDark),
                       if (_showRibbon) _buildRibbon(strings, isDark, cs),
                       _buildFormulaBar(isDark, cs),
+                      if (_selMode != _ExcelSelMode.cell)
+                        _buildSelectionActionStrip(isDark, cs),
                       if (_showFilterBar) _buildFilterBar(isDark, cs),
-                      Expanded(child: _buildGrid(isDark, cs)),
+                      Expanded(
+                        child: PinchZoomViewport(
+                          minScale: 0.2,
+                          maxScale: 8.0,
+                          panEnabled: !_isDraggingRangeGrip,
+                          accentColor: _accent,
+                          child: _buildGrid(isDark, cs),
+                        ),
+                      ),
                       _buildStatusBar(isDark, cs),
                       _buildSheetTabs(isDark, cs),
                     ],
                   ),
+      ),
+    );
+  }
+
+  Widget _buildSelectionActionStrip(bool isDark, ColorScheme cs) {
+    final isRow = _selMode == _ExcelSelMode.row;
+    final isCol = _selMode == _ExcelSelMode.column;
+    final (r1, c1, r2, c2) = _selectedBounds();
+    final ref = isRow
+        ? 'Row ${r1 + 1}${r2 > r1 ? ':${r2 + 1}' : ''}'
+        : (isCol
+            ? 'Col ${SpreadsheetFormulaEngine.colLabel(c1)}${c2 > c1 ? ':${SpreadsheetFormulaEngine.colLabel(c2)}' : ''}'
+            : '${SpreadsheetFormulaEngine.colLabel(c1)}${r1 + 1}:${SpreadsheetFormulaEngine.colLabel(c2)}${r2 + 1}');
+
+    Widget chip(IconData icon, String label, VoidCallback onTap, {Color? color}) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: ActionChip(
+          visualDensity: VisualDensity.compact,
+          avatar: Icon(icon, size: 15, color: color ?? _accent),
+          label: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color ?? cs.onSurface,
+            ),
+          ),
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)),
+          onPressed: onTap,
+        ),
+      );
+    }
+
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF132620) : const Color(0xFFECFDF5),
+        border: Border(bottom: BorderSide(color: _accent.withValues(alpha: 0.35))),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                ref,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: _accent,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+          chip(Icons.content_copy_rounded, 'Copy', _copySelection),
+          chip(Icons.content_cut_rounded, 'Cut', _cutSelection),
+          chip(Icons.content_paste_rounded, 'Paste', _pasteClipboard),
+          chip(Icons.backspace_outlined, 'Clear Values', _clearSelectedValues),
+          chip(Icons.format_clear_rounded, 'Clear Format', _clearSelectedFormat),
+          if (r2 > r1) chip(Icons.south_rounded, 'Fill Down', _autoFillDown),
+          if (c2 > c1) chip(Icons.east_rounded, 'Fill Right', _autoFillRight),
+          chip(Icons.merge_rounded, 'Merge', _mergeOrUnmergeDialog),
+          if (isRow) ...[
+            chip(Icons.visibility_off_outlined, 'Hide Row', _hideSelectedRows),
+            chip(Icons.add_rounded, 'Insert', _addRow),
+            chip(Icons.delete_outline_rounded, 'Delete', _deleteRow, color: const Color(0xFFDC2626)),
+          ],
+          if (isCol) ...[
+            chip(Icons.visibility_off_outlined, 'Hide Col', _hideSelectedCols),
+            chip(Icons.sort_by_alpha_rounded, 'Sort A→Z', () => _sortByColumn(ascending: true)),
+            chip(Icons.filter_alt_outlined, 'Filter', () => setState(() {
+                  _filterCol = _selCol;
+                  _showFilterBar = true;
+                })),
+            chip(Icons.add_rounded, 'Insert', _addCol),
+            chip(Icons.delete_outline_rounded, 'Delete', _deleteCol, color: const Color(0xFFDC2626)),
+          ],
+          chip(Icons.close_rounded, 'Done', () => setState(() {
+                _selMode = _ExcelSelMode.cell;
+                _anchorRow = null;
+                _anchorCol = null;
+              })),
+        ],
       ),
     );
   }
@@ -1543,22 +2049,22 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
   }
 
   Widget _buildGrid(bool isDark, ColorScheme cs) {
-    final cols = _colCount;
+    final visibleCols = _visibleColIndices();
     final visibleRows = _visibleRowIndices();
     final int fRows = _sheet.freezeRows.clamp(0, math.min(3, visibleRows.length)).toInt();
-    final int fCols = _sheet.freezeCols.clamp(0, math.min(2, cols)).toInt();
+    final int fCols = _sheet.freezeCols.clamp(0, math.min(2, visibleCols.length)).toInt();
 
     final gridLineColor = isDark ? const Color(0xFF28343B) : const Color(0xFFE2E8F0);
     final headerBg = isDark ? const Color(0xFF1B242A) : const Color(0xFFF1F5F9);
     final headerText = isDark ? Colors.white70 : const Color(0xFF334155);
 
     double totalBodyW = 0;
-    for (int c = fCols; c < cols; c++) {
-      totalBodyW += _colWidth(c);
+    for (int ci = fCols; ci < visibleCols.length; ci++) {
+      totalBodyW += _colWidth(visibleCols[ci]);
     }
     double totalFrozenColW = 0;
-    for (int c = 0; c < fCols; c++) {
-      totalFrozenColW += _colWidth(c);
+    for (int ci = 0; ci < fCols; ci++) {
+      totalFrozenColW += _colWidth(visibleCols[ci]);
     }
     double totalFrozenRowH = 0;
     for (int i = 0; i < fRows; i++) {
@@ -1569,17 +2075,94 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
       totalBodyH += _rowHeight(visibleRows[i]);
     }
 
+    final (selR1, selC1, selR2, selC2) = _selectedBounds();
+
+    void handleGripDragUpdate(DragUpdateDetails d) {
+      _gripAccumDx += d.delta.dx;
+      _gripAccumDy += d.delta.dy;
+
+      // Map cumulative drag offset from grip origin cell into target row/col index.
+      int targetRow = _gripOriginRow;
+      double accY = _gripAccumDy;
+      if (accY > 0) {
+        int r = _gripOriginRow;
+        while (r + 1 < _sheet.rows.length) {
+          final h = _rowHeight(r);
+          if (accY > h * 0.55) {
+            accY -= h;
+            r++;
+          } else {
+            break;
+          }
+        }
+        targetRow = r;
+      } else if (accY < 0) {
+        int r = _gripOriginRow;
+        while (r - 1 >= 0) {
+          final h = _rowHeight(r - 1);
+          if (-accY > h * 0.55) {
+            accY += h;
+            r--;
+          } else {
+            break;
+          }
+        }
+        targetRow = r;
+      }
+
+      int targetCol = _gripOriginCol;
+      double accX = _gripAccumDx;
+      if (accX > 0) {
+        int c = _gripOriginCol;
+        while (c + 1 < _colCount) {
+          final w = _colWidth(c);
+          if (accX > w * 0.55) {
+            accX -= w;
+            c++;
+          } else {
+            break;
+          }
+        }
+        targetCol = c;
+      } else if (accX < 0) {
+        int c = _gripOriginCol;
+        while (c - 1 >= 0) {
+          final w = _colWidth(c - 1);
+          if (-accX > w * 0.55) {
+            accX += w;
+            c--;
+          } else {
+            break;
+          }
+        }
+        targetCol = c;
+      }
+
+      if (targetRow != _selRow || targetCol != _selCol || _selMode != _ExcelSelMode.range) {
+        setState(() {
+          _anchorRow ??= _gripOriginRow;
+          _anchorCol ??= _gripOriginCol;
+          _selRow = targetRow;
+          _selCol = targetCol;
+          _selMode = _ExcelSelMode.range;
+        });
+      }
+    }
+
     Widget buildColHeaderCell(int c) {
-      final isSel = c == _selCol;
+      final isSel = (_selMode == _ExcelSelMode.column && c >= selC1 && c <= selC2) ||
+          (_selMode != _ExcelSelMode.column && c == _selCol);
       return GestureDetector(
-        onTap: () => setState(() => _selCol = c),
+        onTap: () => _selectEntireCol(c),
         onLongPress: () => _showColumnMenu(c),
         child: Container(
           width: _colWidth(c),
           height: _colHeaderH,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isSel ? _accent.withValues(alpha: 0.16) : headerBg,
+            color: _selMode == _ExcelSelMode.column && c >= selC1 && c <= selC2
+                ? _accent
+                : (isSel ? _accent.withValues(alpha: 0.16) : headerBg),
             border: Border(
               right: BorderSide(color: gridLineColor, width: 0.8),
               bottom: BorderSide(color: gridLineColor, width: 1),
@@ -1594,7 +2177,9 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                    color: isSel ? _accent : headerText,
+                    color: _selMode == _ExcelSelMode.column && c >= selC1 && c <= selC2
+                        ? Colors.white
+                        : (isSel ? _accent : headerText),
                   ),
                 ),
               ),
@@ -1616,15 +2201,18 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
     }
 
     Widget buildRowHeaderCell(int r) {
-      final isSel = r == _selRow;
+      final isFullRow = _selMode == _ExcelSelMode.row && r >= selR1 && r <= selR2;
+      final isSel = isFullRow || (_selMode != _ExcelSelMode.row && r == _selRow);
       return GestureDetector(
-        onTap: () => setState(() => _selRow = r),
+        onTap: () => _selectEntireRow(r),
         child: Container(
           width: _rowHeaderW,
           height: _rowHeight(r),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isSel ? _accent.withValues(alpha: 0.16) : headerBg,
+            color: isFullRow
+                ? _accent
+                : (isSel ? _accent.withValues(alpha: 0.16) : headerBg),
             border: Border(
               right: BorderSide(color: gridLineColor, width: 1),
               bottom: BorderSide(color: gridLineColor, width: 0.8),
@@ -1635,7 +2223,7 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-              color: isSel ? _accent : headerText,
+              color: isFullRow ? Colors.white : (isSel ? _accent : headerText),
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -1662,9 +2250,9 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
       }
 
       final style = _workbook!.styleFor(_sheet, r, c);
-      final (sr1, sc1, sr2, sc2) = _selectedBounds();
       final isActive = r == _selRow && c == _selCol;
-      final inRange = r >= sr1 && r <= sr2 && c >= sc1 && c <= sc2;
+      final isBottomRightCorner = r == selR2 && c == selC2;
+      final inRange = r >= selR1 && r <= selR2 && c >= selC1 && c <= selC2;
       final text = _displayCell(r, c);
 
       final Color cellBg = xlsxArgbToColor(style.bgColor) ??
@@ -1708,11 +2296,13 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
       if (style.underline) decoList.add(TextDecoration.underline);
       if (style.strike) decoList.add(TextDecoration.lineThrough);
 
-      return GestureDetector(
+      final cellBody = GestureDetector(
         onTap: () => _selectCell(r, c),
         onDoubleTap: () {
           _selectCell(r, c);
-          _fxFocus.requestFocus();
+          if (_checkSheetUnlocked()) {
+            _fxFocus.requestFocus();
+          }
         },
         onLongPress: () => _selectCell(r, c, extendRange: true),
         child: Container(
@@ -1726,20 +2316,28 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                 : cellBg,
             border: Border(
               top: BorderSide(
-                color: isActive ? _accent : (style.borderTop ? bColor : Colors.transparent),
-                width: isActive ? 2 : (style.borderTop ? 1.1 : 0),
+                color: (isActive || (inRange && r == selR1))
+                    ? _accent
+                    : (style.borderTop ? bColor : Colors.transparent),
+                width: (isActive || (inRange && r == selR1)) ? 2 : (style.borderTop ? 1.1 : 0),
               ),
               left: BorderSide(
-                color: isActive ? _accent : (style.borderLeft ? bColor : Colors.transparent),
-                width: isActive ? 2 : (style.borderLeft ? 1.1 : 0),
+                color: (isActive || (inRange && c == selC1))
+                    ? _accent
+                    : (style.borderLeft ? bColor : Colors.transparent),
+                width: (isActive || (inRange && c == selC1)) ? 2 : (style.borderLeft ? 1.1 : 0),
               ),
               right: BorderSide(
-                color: isActive ? _accent : (style.borderRight ? bColor : gridLineColor),
-                width: isActive ? 2 : (style.borderRight ? 1.1 : 0.7),
+                color: (isActive || (inRange && c == selC2))
+                    ? _accent
+                    : (style.borderRight ? bColor : gridLineColor),
+                width: (isActive || (inRange && c == selC2)) ? 2 : (style.borderRight ? 1.1 : 0.7),
               ),
               bottom: BorderSide(
-                color: isActive ? _accent : (style.borderBottom ? bColor : gridLineColor),
-                width: isActive ? 2 : (style.borderBottom ? 1.1 : 0.7),
+                color: (isActive || (inRange && r == selR2))
+                    ? _accent
+                    : (style.borderBottom ? bColor : gridLineColor),
+                width: (isActive || (inRange && r == selR2)) ? 2 : (style.borderBottom ? 1.1 : 0.7),
               ),
             ),
           ),
@@ -1759,16 +2357,68 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
           ),
         ),
       );
+
+      if (!isBottomRightCorner) return cellBody;
+
+      return SizedBox(
+        width: w,
+        height: h,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            cellBody,
+            Positioned(
+              right: -13,
+              bottom: -13,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: (_) {
+                  setState(() {
+                    _isDraggingRangeGrip = true;
+                    _gripAccumDx = 0.0;
+                    _gripAccumDy = 0.0;
+                    _gripOriginRow = selR2;
+                    _gripOriginCol = selC2;
+                    _anchorRow ??= selR1;
+                    _anchorCol ??= selC1;
+                  });
+                },
+                onPanUpdate: handleGripDragUpdate,
+                onPanEnd: (_) => setState(() => _isDraggingRangeGrip = false),
+                onPanCancel: () => setState(() => _isDraggingRangeGrip = false),
+                child: const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: _accent,
+                        shape: BoxShape.circle,
+                        border: Border.fromBorderSide(
+                          BorderSide(color: Colors.white, width: 2),
+                        ),
+                        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 3)],
+                      ),
+                      child: SizedBox(width: 12, height: 12),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
-    Widget buildCellStrip(int r, int startC, int endC) {
+    Widget buildCellStrip(int r, int startCi, int endCi) {
       double width = 0;
-      for (int c = startC; c < endC; c++) {
-        width += _colWidth(c);
+      for (int ci = startCi; ci < endCi; ci++) {
+        width += _colWidth(visibleCols[ci]);
       }
       final children = <Widget>[];
       double left = 0;
-      for (int c = startC; c < endC; c++) {
+      for (int ci = startCi; ci < endCi; ci++) {
+        final c = visibleCols[ci];
         final m = _findMerge(r, c);
         if (m == null || m.isAnchor(r, c)) {
           children.add(Positioned(left: left, top: 0, child: buildCell(r, c)));
@@ -1789,26 +2439,38 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
           height: _colHeaderH,
           child: Row(
             children: [
-              Container(
-                width: _rowHeaderW,
-                height: _colHeaderH,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: headerBg,
-                  border: Border(
-                    right: BorderSide(color: gridLineColor, width: 1),
-                    bottom: BorderSide(color: gridLineColor, width: 1),
+              GestureDetector(
+                onTap: () => setState(() {
+                  _anchorRow = 0;
+                  _anchorCol = 0;
+                  _selRow = math.max(0, _sheet.rows.length - 1);
+                  _selCol = math.max(0, _colCount - 1);
+                  _selMode = _ExcelSelMode.range;
+                }),
+                child: Container(
+                  width: _rowHeaderW,
+                  height: _colHeaderH,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: headerBg,
+                    border: Border(
+                      right: BorderSide(color: gridLineColor, width: 1),
+                      bottom: BorderSide(color: gridLineColor, width: 1),
+                    ),
                   ),
+                  child: const Icon(Icons.select_all_rounded, size: 15, color: _accent),
                 ),
-                child: const Icon(Icons.grid_on_rounded, size: 14, color: _accent),
               ),
-              for (int c = 0; c < fCols; c++) buildColHeaderCell(c),
+              for (int ci = 0; ci < fCols; ci++) buildColHeaderCell(visibleCols[ci]),
               Expanded(
                 child: SingleChildScrollView(
                   controller: _colHeaderHScroll,
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: [for (int c = fCols; c < cols; c++) buildColHeaderCell(c)],
+                    children: [
+                      for (int ci = fCols; ci < visibleCols.length; ci++)
+                        buildColHeaderCell(visibleCols[ci]),
+                    ],
                   ),
                 ),
               ),
@@ -1834,7 +2496,8 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                     physics: const ClampingScrollPhysics(),
                     child: Column(
                       children: [
-                        for (int i = 0; i < fRows; i++) buildCellStrip(visibleRows[i], fCols, cols),
+                        for (int i = 0; i < fRows; i++)
+                          buildCellStrip(visibleRows[i], fCols, visibleCols.length),
                       ],
                     ),
                   ),
@@ -1869,16 +2532,22 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                 child: SingleChildScrollView(
                   controller: _bodyHScroll,
                   scrollDirection: Axis.horizontal,
+                  physics: _isDraggingRangeGrip
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
                   child: SizedBox(
                     width: totalBodyW,
                     child: SingleChildScrollView(
                       controller: _bodyVScroll,
+                      physics: _isDraggingRangeGrip
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
                       child: SizedBox(
                         height: totalBodyH,
                         child: Column(
                           children: [
                             for (int i = fRows; i < visibleRows.length; i++)
-                              buildCellStrip(visibleRows[i], fCols, cols),
+                              buildCellStrip(visibleRows[i], fCols, visibleCols.length),
                           ],
                         ),
                       ),
@@ -1919,17 +2588,25 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 10),
           if (stats.count > 0)
-            Text(
-              'Count: ${stats.count}   Sum: ${_fmtStat(stats.sum)}   Avg: ${_fmtStat(stats.avg)}',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Text(
+                  'Count: ${stats.count}  ·  Sum: ${_fmtStat(stats.sum)}  ·  Avg: ${_fmtStat(stats.avg)}  ·  Min: ${_fmtStat(stats.minVal)}  ·  Max: ${_fmtStat(stats.maxVal)}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-            ),
+            )
+          else
+            const Spacer(),
         ],
       ),
     );

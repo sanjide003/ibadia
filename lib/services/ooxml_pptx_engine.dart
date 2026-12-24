@@ -110,6 +110,10 @@ class PptxImageElement extends PptxElement {
   final String mediaPath;
   final String relId;
   final String ext;
+  double cropL;
+  double cropT;
+  double cropR;
+  double cropB;
 
   PptxImageElement({
     required super.id,
@@ -125,7 +129,14 @@ class PptxImageElement extends PptxElement {
     required this.mediaPath,
     required this.relId,
     required this.ext,
+    this.cropL = 0.0,
+    this.cropT = 0.0,
+    this.cropR = 0.0,
+    this.cropB = 0.0,
   });
+
+  bool get hasCrop =>
+      cropL > 0.001 || cropT > 0.001 || cropR > 0.001 || cropB > 0.001;
 
   @override
   PptxImageElement deepCopy() => PptxImageElement(
@@ -142,6 +153,10 @@ class PptxImageElement extends PptxElement {
         mediaPath: mediaPath,
         relId: relId,
         ext: ext,
+        cropL: cropL,
+        cropT: cropT,
+        cropR: cropR,
+        cropB: cropB,
       );
 }
 
@@ -683,6 +698,23 @@ class OoxmlPptxDeck {
     final id = cNvPr.isNotEmpty ? (cNvPr.first.getAttribute('id') ?? fallbackId) : fallbackId;
     final ext = path.contains('.') ? path.split('.').last.toLowerCase() : 'png';
 
+    double cropL = 0.0;
+    double cropT = 0.0;
+    double cropR = 0.0;
+    double cropB = 0.0;
+    final srcRectList = pic.findAllElements('a:srcRect').toList();
+    if (srcRectList.isNotEmpty) {
+      final sr = srcRectList.first;
+      cropL = ((double.tryParse(sr.getAttribute('l') ?? '') ?? 0) / 100000.0)
+          .clamp(0.0, 0.9);
+      cropT = ((double.tryParse(sr.getAttribute('t') ?? '') ?? 0) / 100000.0)
+          .clamp(0.0, 0.9);
+      cropR = ((double.tryParse(sr.getAttribute('r') ?? '') ?? 0) / 100000.0)
+          .clamp(0.0, 0.9);
+      cropB = ((double.tryParse(sr.getAttribute('b') ?? '') ?? 0) / 100000.0)
+          .clamp(0.0, 0.9);
+    }
+
     return PptxImageElement(
       id: id,
       xPt: xf.x,
@@ -695,6 +727,10 @@ class OoxmlPptxDeck {
       mediaPath: path,
       relId: embed,
       ext: ext,
+      cropL: cropL,
+      cropT: cropT,
+      cropR: cropR,
+      cropB: cropB,
     );
   }
 
@@ -1005,8 +1041,11 @@ class OoxmlPptxDeck {
     final cx = OoxmlVault.ptToEmu(el.widthPt);
     final cy = OoxmlVault.ptToEmu(el.heightPt);
     final rot = (el.rotationDeg * 60000).round();
+    final srcRectXml = el.hasCrop
+        ? '<a:srcRect l="${(el.cropL * 100000).round()}" t="${(el.cropT * 100000).round()}" r="${(el.cropR * 100000).round()}" b="${(el.cropB * 100000).round()}"/>'
+        : '';
     return '<p:pic><p:nvPicPr><p:cNvPr id="${el.id}" name="Image ${el.id}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
-        '<p:blipFill><a:blip r:embed="${el.relId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        '<p:blipFill><a:blip r:embed="${el.relId}"/>$srcRectXml<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
         '<p:spPr><a:xfrm rot="$rot"><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
         '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
   }

@@ -8,11 +8,13 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
+import '../services/file_layer_prefs_service.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/ooxml_pptx_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 class PptStudioScreen extends ConsumerStatefulWidget {
@@ -46,6 +48,9 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
 
   int _slideIndex = 0;
   int? _selectedElIndex;
+  bool _cropMode = false;
+  bool _isDraggingElement = false;
+  FileLayerPrefs _layerPrefs = const FileLayerPrefs();
   final TextEditingController _notesCtrl = TextEditingController();
 
   static const List<Color> _palette = [
@@ -80,7 +85,170 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     super.initState();
     _meta = widget.initialMeta;
     _dirty = widget.isNewUnsaved;
+    _loadLayerPrefs();
     _loadDeck();
+  }
+
+  Future<void> _loadLayerPrefs() async {
+    final loaded = await FileLayerPrefsService.instance.load(widget.item.stableKey);
+    if (!mounted) return;
+    setState(() => _layerPrefs = loaded);
+  }
+
+  String _layerIdFor(PptxElement el) => 'ppt_${_slide.sldId}_${el.id}';
+
+  bool _isElHidden(PptxElement el) => _layerPrefs.hiddenIds.contains(_layerIdFor(el));
+
+  bool _isElLocked(PptxElement el) => _layerPrefs.lockedIds.contains(_layerIdFor(el));
+
+  void _showLockedNotice() {
+    showTopForegroundNotice(
+      context,
+      message: 'Element is locked. Unlock it in Layers.',
+      textDirection: ref.read(stringsProvider).textDirection,
+      icon: Icons.lock_rounded,
+    );
+  }
+
+  Future<void> _toggleElHide(PptxElement el) async {
+    final updated = await FileLayerPrefsService.instance
+        .toggleHide(widget.item.stableKey, _layerIdFor(el));
+    if (!mounted) return;
+    setState(() {
+      _layerPrefs = updated;
+      if (_isElHidden(el) && _selectedEl?.id == el.id) {
+        _selectedElIndex = null;
+        _cropMode = false;
+      }
+    });
+  }
+
+  Future<void> _toggleElLock(PptxElement el) async {
+    final updated = await FileLayerPrefsService.instance
+        .toggleLock(widget.item.stableKey, _layerIdFor(el));
+    if (!mounted) return;
+    setState(() {
+      _layerPrefs = updated;
+      if (_isElLocked(el) && _selectedEl?.id == el.id) {
+        _cropMode = false;
+      }
+    });
+  }
+
+  Future<void> _openLayersSheet() async {
+    final deck = _deck;
+    if (deck == null) return;
+    // Show top-most canvas layer first.
+    final indices = List<int>.generate(_slide.elements.length, (i) => i).reversed.toList();
+    final entries = <StudioLayerEntry>[
+      for (final idx in indices)
+        () {
+          final el = _slide.elements[idx];
+          final String title;
+          final String subtitle;
+          final IconData icon;
+          if (el is PptxTextElement) {
+            final clean = el.text.trim().replaceAll('\n', ' ');
+            title = clean.isEmpty
+                ? (el.shapeType != PptxShapeType.none ? 'Shape (${el.shapeType.name})' : 'Text Box')
+                : clean;
+            subtitle = el.shapeType != PptxShapeType.none ? 'Shape' : 'Text · ${el.fontSizePt.round()}pt';
+            icon = el.shapeType != PptxShapeType.none ? Icons.category_outlined : Icons.text_fields_rounded;
+          } else if (el is PptxImageElement) {
+            title = el.hasCrop ? 'Image (Cropped)' : 'Image';
+            subtitle = '${el.widthPt.round()} × ${el.heightPt.round()} pt';
+            icon = Icons.image_outlined;
+          } else if (el is PptxTableElement) {
+            title = 'Table';
+            subtitle = '${el.rows.length} rows';
+            icon = Icons.table_chart_outlined;
+          } else if (el is PptxUnknownElement) {
+            title = el.label;
+            subtitle = 'Preserved XML';
+            icon = Icons.shield_outlined;
+          } else {
+            title = 'Element';
+            subtitle = '';
+            icon = Icons.layers_outlined;
+          }
+          final id = _layerIdFor(el);
+          return StudioLayerEntry(
+            id: '$idx',
+            title: title,
+            subtitle: subtitle,
+            icon: icon,
+            isHidden: _layerPrefs.hiddenIds.contains(id),
+            isLocked: _layerPrefs.lockedIds.contains(id),
+            isSelected: idx == _selectedElIndex,
+            canReorder: true,
+            canDelete: true,
+          );
+        }(),
+    ];
+
+    await showUnifiedLayersSheet(
+      context,
+      title: 'Slide ${_slideIndex + 1} Layers',
+      accent: _accent,
+      entries: entries,
+      emptyMessage: 'No elements on this slide yet.',
+      onSelect: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= _slide.elements.length) return;
+        setState(() {
+          _selectedElIndex = idx;
+          _cropMode = false;
+        });
+      },
+      onToggleHide: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= _slide.elements.length) return;
+        _toggleElHide(_slide.elements[idx]);
+      },
+      onToggleLock: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= _slide.elements.length) return;
+        _toggleElLock(_slide.elements[idx]);
+      },
+      // In reversed list, "Move up" means bring forward (+1 in elements list).
+      onMoveUp: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= _slide.elements.length - 1) return;
+        setState(() {
+          final el = _slide.elements.removeAt(idx);
+          _slide.elements.insert(idx + 1, el);
+          _selectedElIndex = idx + 1;
+          _slide.isDirty = true;
+          _dirty = true;
+        });
+      },
+      onMoveDown: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx <= 0 || idx >= _slide.elements.length) return;
+        setState(() {
+          final el = _slide.elements.removeAt(idx);
+          _slide.elements.insert(idx - 1, el);
+          _selectedElIndex = idx - 1;
+          _slide.isDirty = true;
+          _dirty = true;
+        });
+      },
+      onDelete: (id) {
+        final idx = int.tryParse(id);
+        if (idx == null || idx < 0 || idx >= _slide.elements.length) return;
+        if (_isElLocked(_slide.elements[idx])) {
+          _showLockedNotice();
+          return;
+        }
+        setState(() {
+          _slide.elements.removeAt(idx);
+          _selectedElIndex = null;
+          _cropMode = false;
+          _slide.isDirty = true;
+          _dirty = true;
+        });
+      },
+    );
   }
 
   @override
@@ -138,6 +306,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     setState(() {
       _slideIndex = idx.clamp(0, _deck!.slides.length - 1);
       _selectedElIndex = null;
+      _cropMode = false;
     });
     _syncNotesController();
   }
@@ -444,9 +613,14 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   void _deleteSelectedElement() {
     final idx = _selectedElIndex;
     if (idx == null) return;
+    if (_isElLocked(_slide.elements[idx])) {
+      _showLockedNotice();
+      return;
+    }
     setState(() {
       _slide.elements.removeAt(idx);
       _selectedElIndex = null;
+      _cropMode = false;
       _slide.isDirty = true;
       _dirty = true;
     });
@@ -561,6 +735,11 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'Layers',
+              icon: const Icon(Icons.layers_rounded, size: 20),
+              onPressed: _deck == null ? null : _openLayersSheet,
+            ),
             IconButton(
               tooltip: strings.officePresentLabel,
               icon: const Icon(Icons.play_arrow_rounded, size: 24),
@@ -726,51 +905,63 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   }
 
   Widget _buildSlideStage(bool isDark) {
-    return GestureDetector(
-      onTap: () => setState(() => _selectedElIndex = null),
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: AspectRatio(
-            aspectRatio: _deck!.aspectRatio,
-            child: LayoutBuilder(
-              builder: (_, constraints) {
-                final scaleX = constraints.maxWidth / _deck!.slideWidthPt;
-                final scaleY = constraints.maxHeight / _deck!.slideHeightPt;
-                return Container(
-                  decoration: BoxDecoration(
-                    color: Color(_slide.bgColor),
-                    gradient: _slide.bgGradientEnd != null
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(_slide.bgColor), Color(_slide.bgGradientEnd!)],
-                          )
-                        : null,
-                    borderRadius: BorderRadius.circular(4),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: Stack(
-                      children: [
-                        if (_slide.bgImageBytes != null)
-                          Positioned.fill(
-                            child: Image.memory(_slide.bgImageBytes!, fit: BoxFit.cover),
-                          ),
-                        for (int i = 0; i < _slide.elements.length; i++)
-                          _buildSlideElement(_slide.elements[i], i, scaleX, scaleY),
+    return PinchZoomViewport(
+      minScale: 0.2,
+      maxScale: 8.0,
+      panEnabled: !_isDraggingElement,
+      accentColor: _accent,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => setState(() {
+          _selectedElIndex = null;
+          _cropMode = false;
+        }),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: AspectRatio(
+              aspectRatio: _deck!.aspectRatio,
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  final scaleX = constraints.maxWidth / _deck!.slideWidthPt;
+                  final scaleY = constraints.maxHeight / _deck!.slideHeightPt;
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: Color(_slide.bgColor),
+                      gradient: _slide.bgGradientEnd != null
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(_slide.bgColor), Color(_slide.bgGradientEnd!)],
+                            )
+                          : null,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
                       ],
                     ),
-                  ),
-                );
-              },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          if (_slide.bgImageBytes != null)
+                            Positioned.fill(
+                              child: Image.memory(_slide.bgImageBytes!, fit: BoxFit.cover),
+                            ),
+                          for (int i = 0; i < _slide.elements.length; i++)
+                            if (!_isElHidden(_slide.elements[i]))
+                              _buildSlideElement(_slide.elements[i], i, scaleX, scaleY),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -780,6 +971,8 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
 
   Widget _buildSlideElement(PptxElement el, int index, double scaleX, double scaleY) {
     final selected = index == _selectedElIndex;
+    final locked = _isElLocked(el);
+    final isCropping = selected && _cropMode && el is PptxImageElement && !locked;
     final left = el.xPt * scaleX;
     final top = el.yPt * scaleY;
     final w = math.max(20.0, el.widthPt * scaleX);
@@ -789,7 +982,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     if (el is PptxTextElement) {
       content = _renderTextShape(el, scaleY);
     } else if (el is PptxImageElement) {
-      content = Image.memory(el.bytes, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded));
+      content = _renderCroppedImage(el, showFullGhost: isCropping);
     } else if (el is PptxTableElement) {
       content = _renderTable(el, scaleY);
     } else if (el is PptxUnknownElement) {
@@ -818,11 +1011,33 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
         angle: el.rotationDeg * math.pi / 180.0,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _selectedElIndex = index),
+          onTap: () => setState(() {
+            if (_selectedElIndex != index) _cropMode = false;
+            _selectedElIndex = index;
+          }),
           onDoubleTap: () {
-            if (el is PptxTextElement) _editTextElementDialog(el);
+            if (locked) {
+              _showLockedNotice();
+              return;
+            }
+            if (el is PptxTextElement) {
+              _editTextElementDialog(el);
+            } else if (el is PptxImageElement) {
+              setState(() {
+                _selectedElIndex = index;
+                _cropMode = !_cropMode;
+              });
+            }
+          },
+          onPanStart: (_) {
+            if (locked) {
+              _showLockedNotice();
+              return;
+            }
+            setState(() => _isDraggingElement = true);
           },
           onPanUpdate: (d) {
+            if (locked) return;
             setState(() {
               _selectedElIndex = index;
               el.xPt += d.delta.dx / scaleX;
@@ -832,46 +1047,253 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
               _dirty = true;
             });
           },
+          onPanEnd: (_) {
+            if (_isDraggingElement) setState(() => _isDraggingElement = false);
+          },
+          onPanCancel: () {
+            if (_isDraggingElement) setState(() => _isDraggingElement = false);
+          },
           child: Stack(
             clipBehavior: Clip.none,
             fit: StackFit.expand,
             children: [
               Container(
                 decoration: selected
-                    ? BoxDecoration(border: Border.all(color: _accent, width: 1.8))
+                    ? BoxDecoration(
+                        border: Border.all(
+                          color: locked
+                              ? const Color(0xFFD97706)
+                              : (isCropping ? const Color(0xFF111827) : _accent),
+                          width: isCropping ? 2.2 : 1.8,
+                        ),
+                      )
                     : null,
                 child: content,
               ),
-              if (selected)
+              if (selected && locked)
                 Positioned(
-                  right: -7,
-                  bottom: -7,
-                  child: GestureDetector(
-                    onPanUpdate: (d) {
-                      setState(() {
-                        el.widthPt = (el.widthPt + d.delta.dx / scaleX).clamp(24.0, _deck!.slideWidthPt);
-                        el.heightPt = (el.heightPt + d.delta.dy / scaleY).clamp(18.0, _deck!.slideHeightPt);
-                        el.isDirty = true;
-                        _slide.isDirty = true;
-                        _dirty = true;
-                      });
-                    },
-                    child: Container(
-                      width: 16,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: _accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
+                  right: 2,
+                  top: 2,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD97706),
+                      borderRadius: BorderRadius.circular(4),
                     ),
+                    child: const Icon(Icons.lock_rounded, size: 12, color: Colors.white),
                   ),
                 ),
+              if (selected && !locked) ..._buildResizeOrCropHandles(el, scaleX, scaleY, isCropping),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _renderCroppedImage(PptxImageElement el, {bool showFullGhost = false}) {
+    if (!el.hasCrop && !showFullGhost) {
+      return Image.memory(
+        el.bytes,
+        fit: BoxFit.fill,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded),
+      );
+    }
+    final visW = (1.0 - el.cropL - el.cropR).clamp(0.08, 1.0);
+    final visH = (1.0 - el.cropT - el.cropB).clamp(0.08, 1.0);
+    return LayoutBuilder(
+      builder: (_, box) {
+        final fullW = box.maxWidth / visW;
+        final fullH = box.maxHeight / visH;
+        final offX = -el.cropL * fullW;
+        final offY = -el.cropT * fullH;
+        final img = Image.memory(
+          el.bytes,
+          width: fullW,
+          height: fullH,
+          fit: BoxFit.fill,
+          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded),
+        );
+        if (showFullGhost) {
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: offX,
+                top: offY,
+                width: fullW,
+                height: fullH,
+                child: Opacity(opacity: 0.3, child: img),
+              ),
+              Positioned.fill(
+                child: ClipRect(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: offX,
+                        top: offY,
+                        width: fullW,
+                        height: fullH,
+                        child: Image.memory(
+                          el.bytes,
+                          width: fullW,
+                          height: fullH,
+                          fit: BoxFit.fill,
+                          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return ClipRect(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: offX,
+                top: offY,
+                width: fullW,
+                height: fullH,
+                child: img,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildResizeOrCropHandles(
+    PptxElement el,
+    double scaleX,
+    double scaleY,
+    bool isCropping,
+  ) {
+    final handleColor = isCropping ? const Color(0xFF111827) : _accent;
+    void applyResize(DragUpdateDetails d, {bool left = false, bool right = false, bool top = false, bool bottom = false}) {
+      final dxPt = d.delta.dx / scaleX;
+      final dyPt = d.delta.dy / scaleY;
+      setState(() {
+        if (isCropping && el is PptxImageElement) {
+          final fracX = dxPt / math.max(12.0, el.widthPt);
+          final fracY = dyPt / math.max(12.0, el.heightPt);
+          if (left) {
+            el.cropL = (el.cropL + fracX * 0.6).clamp(0.0, 0.85 - el.cropR);
+          }
+          if (right) {
+            el.cropR = (el.cropR - fracX * 0.6).clamp(0.0, 0.85 - el.cropL);
+          }
+          if (top) {
+            el.cropT = (el.cropT + fracY * 0.6).clamp(0.0, 0.85 - el.cropB);
+          }
+          if (bottom) {
+            el.cropB = (el.cropB - fracY * 0.6).clamp(0.0, 0.85 - el.cropT);
+          }
+        } else {
+          if (left) {
+            final newW = (el.widthPt - dxPt).clamp(24.0, _deck!.slideWidthPt);
+            final applied = el.widthPt - newW;
+            el.xPt += applied;
+            el.widthPt = newW;
+          }
+          if (right) {
+            el.widthPt = (el.widthPt + dxPt).clamp(24.0, _deck!.slideWidthPt);
+          }
+          if (top) {
+            final newH = (el.heightPt - dyPt).clamp(18.0, _deck!.slideHeightPt);
+            final applied = el.heightPt - newH;
+            el.yPt += applied;
+            el.heightPt = newH;
+          }
+          if (bottom) {
+            el.heightPt = (el.heightPt + dyPt).clamp(18.0, _deck!.slideHeightPt);
+          }
+        }
+        el.isDirty = true;
+        _slide.isDirty = true;
+        _dirty = true;
+      });
+    }
+
+    Widget makeHandle({
+      double? left,
+      double? right,
+      double? top,
+      double? bottom,
+      bool alignHCenter = false,
+      bool alignVCenter = false,
+      bool isCorner = true,
+      required void Function(DragUpdateDetails) onDrag,
+    }) {
+      const hit = 26.0;
+      final visualW = isCorner ? 12.0 : (alignHCenter ? 18.0 : 6.0);
+      final visualH = isCorner ? 12.0 : (alignVCenter ? 18.0 : 6.0);
+      final child = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => setState(() => _isDraggingElement = true),
+        onPanUpdate: onDrag,
+        onPanEnd: (_) => setState(() => _isDraggingElement = false),
+        onPanCancel: () => setState(() => _isDraggingElement = false),
+        child: SizedBox(
+          width: hit,
+          height: hit,
+          child: Center(
+            child: Container(
+              width: visualW,
+              height: visualH,
+              decoration: BoxDecoration(
+                color: isCropping ? const Color(0xFF111827) : Colors.white,
+                shape: isCorner && !isCropping ? BoxShape.circle : BoxShape.rectangle,
+                borderRadius: isCorner && !isCropping ? null : BorderRadius.circular(2),
+                border: Border.all(
+                  color: isCropping ? Colors.white : handleColor,
+                  width: 2,
+                ),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (alignHCenter) {
+        return Positioned(
+          left: 0,
+          right: 0,
+          top: top,
+          bottom: bottom,
+          child: Center(child: child),
+        );
+      }
+      if (alignVCenter) {
+        return Positioned(
+          top: 0,
+          bottom: 0,
+          left: left,
+          right: right,
+          child: Center(child: child),
+        );
+      }
+      return Positioned(left: left, right: right, top: top, bottom: bottom, child: child);
+    }
+
+    const offset = -13.0;
+    return [
+      // 4 corners
+      makeHandle(left: offset, top: offset, onDrag: (d) => applyResize(d, left: true, top: true)),
+      makeHandle(right: offset, top: offset, onDrag: (d) => applyResize(d, right: true, top: true)),
+      makeHandle(left: offset, bottom: offset, onDrag: (d) => applyResize(d, left: true, bottom: true)),
+      makeHandle(right: offset, bottom: offset, onDrag: (d) => applyResize(d, right: true, bottom: true)),
+      // 4 side edges (stretch/crop independently from any side)
+      makeHandle(top: offset, alignHCenter: true, isCorner: false, onDrag: (d) => applyResize(d, top: true)),
+      makeHandle(bottom: offset, alignHCenter: true, isCorner: false, onDrag: (d) => applyResize(d, bottom: true)),
+      makeHandle(left: offset, alignVCenter: true, isCorner: false, onDrag: (d) => applyResize(d, left: true)),
+      makeHandle(right: offset, alignVCenter: true, isCorner: false, onDrag: (d) => applyResize(d, right: true)),
+    ];
   }
 
   Widget _renderTextShape(PptxTextElement el, double scaleY) {
@@ -967,6 +1389,8 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
   Widget _buildSelectionBar(bool isDark, ColorScheme cs) {
     final el = _selectedEl!;
     final txt = el is PptxTextElement ? el : null;
+    final img = el is PptxImageElement ? el : null;
+    final locked = _isElLocked(el);
     return Container(
       height: 44,
       decoration: BoxDecoration(
@@ -977,7 +1401,35 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         children: [
-          if (txt != null) ...[
+          _tbBtn(
+            locked ? Icons.lock_rounded : Icons.lock_open_rounded,
+            locked ? 'Unlock Element' : 'Lock Element',
+            () => _toggleElLock(el),
+            active: locked,
+          ),
+          if (img != null && !locked) ...[
+            _tbBtn(
+              Icons.crop_rounded,
+              _cropMode ? 'Done Cropping' : 'Crop Image',
+              () => setState(() => _cropMode = !_cropMode),
+              active: _cropMode,
+            ),
+            if (img.hasCrop)
+              _tbBtn(
+                Icons.crop_free_rounded,
+                'Reset Crop',
+                () => setState(() {
+                  img.cropL = 0;
+                  img.cropT = 0;
+                  img.cropR = 0;
+                  img.cropB = 0;
+                  img.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                }),
+              ),
+          ],
+          if (txt != null && !locked) ...[
             _tbBtn(Icons.edit_rounded, 'Edit Text', () => _editTextElementDialog(txt)),
             _tbBtn(Icons.text_decrease_rounded, 'Smaller', () => setState(() {
                   txt.fontSizePt = (txt.fontSizePt - 2).clamp(8, 80);
@@ -1049,12 +1501,13 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                   _dirty = true;
                 }), active: txt.bullets),
           ],
-          _tbBtn(Icons.rotate_right_rounded, 'Rotate 15°', () => setState(() {
-                el.rotationDeg = (el.rotationDeg + 15) % 360;
-                el.isDirty = true;
-                _slide.isDirty = true;
-                _dirty = true;
-              })),
+          if (!locked)
+            _tbBtn(Icons.rotate_right_rounded, 'Rotate 15°', () => setState(() {
+                  el.rotationDeg = (el.rotationDeg + 15) % 360;
+                  el.isDirty = true;
+                  _slide.isDirty = true;
+                  _dirty = true;
+                })),
           _tbBtn(Icons.flip_to_front_rounded, 'Bring Forward', () => _bringLayer(1)),
           _tbBtn(Icons.flip_to_back_rounded, 'Send Back', () => _bringLayer(-1)),
           _tbBtn(Icons.copy_rounded, 'Duplicate', _duplicateSelectedElement),
@@ -1437,7 +1890,30 @@ class _PresenterSlideView extends StatelessWidget {
                                 ),
                               )
                             : (el is PptxImageElement
-                                ? Image.memory(el.bytes, fit: BoxFit.contain)
+                                ? (!el.hasCrop
+                                    ? Image.memory(el.bytes, fit: BoxFit.fill)
+                                    : LayoutBuilder(
+                                        builder: (_, b) {
+                                          final vw = (1.0 - el.cropL - el.cropR).clamp(0.08, 1.0);
+                                          final vh = (1.0 - el.cropT - el.cropB).clamp(0.08, 1.0);
+                                          final fw = b.maxWidth / vw;
+                                          final fh = b.maxHeight / vh;
+                                          return ClipRect(
+                                            child: Stack(
+                                              clipBehavior: Clip.none,
+                                              children: [
+                                                Positioned(
+                                                  left: -el.cropL * fw,
+                                                  top: -el.cropT * fh,
+                                                  width: fw,
+                                                  height: fh,
+                                                  child: Image.memory(el.bytes, width: fw, height: fh, fit: BoxFit.fill),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ))
                                 : const SizedBox.shrink()),
                       ),
                     ),
