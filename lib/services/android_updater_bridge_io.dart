@@ -139,17 +139,18 @@ class AndroidUpdaterBridge {
 
       final totalBytes = response.contentLength ?? -1;
       int received = 0;
-      sink = partFile.openWrite();
+      final IOSink fileSink = partFile.openWrite();
+      sink = fileSink;
 
       await for (final chunk
           in response.stream.timeout(const Duration(seconds: 45))) {
         if (cancelToken?.isCancelled == true) {
-          await sink.close();
+          await fileSink.close();
           sink = null;
           if (await partFile.exists()) await partFile.delete();
           return null;
         }
-        sink.add(chunk);
+        fileSink.add(chunk);
         received += chunk.length;
         onBytesProgress?.call(received, totalBytes);
         if (totalBytes > 0) {
@@ -159,8 +160,8 @@ class AndroidUpdaterBridge {
         }
       }
 
-      await sink.flush();
-      await sink.close();
+      await fileSink.flush();
+      await fileSink.close();
       sink = null;
 
       if (cancelToken?.isCancelled == true) {
