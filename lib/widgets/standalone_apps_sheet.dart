@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../core/config/app_branding.dart';
 import '../core/config/app_flavor.dart';
 import '../providers/quran_providers.dart';
+import '../services/android_updater_bridge.dart';
 import '../services/suite_links_bridge.dart';
 import '../services/web_platform_bridge.dart';
 import 'web_pwa_widgets.dart';
@@ -44,6 +45,63 @@ class _FlavorReleaseEntry {
       webUrl: json['webUrl']?.toString(),
     );
   }
+}
+
+enum _FlavorDownloadStatus {
+  idle,
+  downloading,
+  installing,
+  readyToInstall,
+  permissionRequired,
+  error,
+}
+
+class _FlavorDownloadState {
+  final _FlavorDownloadStatus status;
+  final double? progress;
+  final int receivedBytes;
+  final int totalBytes;
+  final String? filePath;
+  final String? errorText;
+
+  const _FlavorDownloadState({
+    this.status = _FlavorDownloadStatus.idle,
+    this.progress,
+    this.receivedBytes = 0,
+    this.totalBytes = -1,
+    this.filePath,
+    this.errorText,
+  });
+
+  bool get isBusy =>
+      status == _FlavorDownloadStatus.downloading ||
+      status == _FlavorDownloadStatus.installing;
+
+  _FlavorDownloadState copyWith({
+    _FlavorDownloadStatus? status,
+    double? progress,
+    bool clearProgress = false,
+    int? receivedBytes,
+    int? totalBytes,
+    String? filePath,
+    bool clearFilePath = false,
+    String? errorText,
+    bool clearErrorText = false,
+  }) {
+    return _FlavorDownloadState(
+      status: status ?? this.status,
+      progress: clearProgress ? null : (progress ?? this.progress),
+      receivedBytes: receivedBytes ?? this.receivedBytes,
+      totalBytes: totalBytes ?? this.totalBytes,
+      filePath: clearFilePath ? null : (filePath ?? this.filePath),
+      errorText: clearErrorText ? null : (errorText ?? this.errorText),
+    );
+  }
+}
+
+String _formatBytesMb(int bytes) {
+  final mb = bytes / (1024.0 * 1024.0);
+  return mb.toStringAsFixed(1);
 }
 
 /// Reusable AppBar icon button opening the Ibadia App Suite switcher from ANY
@@ -202,15 +260,55 @@ class _StandaloneAppsSheetContent extends ConsumerStatefulWidget {
 }
 
 class _StandaloneAppsSheetContentState
-    extends ConsumerState<_StandaloneAppsSheetContent> {
+    extends ConsumerState<_StandaloneAppsSheetContent>
+    with WidgetsBindingObserver {
   Map<String, _FlavorReleaseEntry> _catalog = const {};
   final Set<String> _installedIds = <String>{};
+  final Map<String, _FlavorDownloadState> _downloads =
+      <String, _FlavorDownloadState>{};
+  final Map<String, ApkDownloadCancelToken> _cancelTokens =
+      <String, ApkDownloadCancelToken>{};
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    for (final token in _cancelTokens.values) {
+      token.cancel();
+    }
+    _cancelTokens.clear();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        SuiteLinksBridge.instance.isNativeAndroid) {
+      _refreshInstalledOnly();
+    }
+  }
+
+  Future<void> _refreshInstalledOnly() async {
+    final installed = <String>{};
+    for (final spec in AppFlavorConfig.all) {
+      if (spec.flavor == AppFlavorConfig.active) continue;
+      final ok = await SuiteLinksBridge.instance
+          .isAppInstalled(spec.androidPackageId);
+      if (ok) installed.add(spec.id);
+    }
+    if (!mounted) return;
+    setState(() {
+      _installedIds
+        ..clear()
+        ..addAll(installed);
+    });
   }
 
   Future<void> _load() async {
@@ -235,9 +333,11 @@ class _StandaloneAppsSheetContentState
     });
   }
 
-  void _openUrl(String url, String label) {
+  Future<void> _openUrl(String url, String label) async {
     final t = ref.read(stringsProvider);
-    final opened = WebPlatformBridge.instance.openExternalUrl(url);
+    final opened = kIsWeb
+        ? WebPlatformBridge.instance.openExternalUrl(url)
+        : await AndroidUpdaterBridge.instance.openExternalUrl(url);
     if (!opened && mounted) {
       showTopForegroundNotice(
         context,
@@ -259,6 +359,245 @@ class _StandaloneAppsSheetContentState
         textDirection: t.textDirection,
         isError: true,
       );
+    }
+  }
+
+  void _setDownloadState(String id, _FlavorDownloadState next) {
+    if (!mounted) return;
+    setState(() {
+      _downloads[id] = next;
+    });
+  }
+
+  void _cancelDownload(String id) {
+    final token = _cancelTokens.remove(id);
+    token?.cancel();
+    _setDownloadState(id, const _FlavorDownloadState());
+  }
+
+  Future<void> _startInAppInstall(
+    AppFlavorSpec spec,
+    String apkUrl,
+    _FlavorReleaseEntry? entry,
+  ) async {
+    if (!SuiteLinksBridge.instance.isNativeAndroid) {
+      await _openUrl(apkUrl, '${spec.displayName} APK');
+      return;
+    }
+
+    final existing = _downloads[spec.id];
+    if (existing != null && existing.isBusy) return;
+
+    // If we already downloaded a verified APK (e.g. after returning from Unknown Sources),
+    // jump straight to launching Android's installer without downloading again.
+    if (existing != null &&
+        existing.filePath != null &&
+        (existing.status == _FlavorDownloadStatus.readyToInstall ||
+            existing.status == _FlavorDownloadStatus.permissionRequired)) {
+      await _launchInstaller(spec, existing.filePath!, entry);
+      return;
+    }
+
+    final t = ref.read(stringsProvider);
+    final token = ApkDownloadCancelToken();
+    _cancelTokens[spec.id]?.cancel();
+    _cancelTokens[spec.id] = token;
+
+    int lastUiUpdateMs = 0;
+    _setDownloadState(
+      spec.id,
+      const _FlavorDownloadState(
+        status: _FlavorDownloadStatus.downloading,
+        progress: 0.0,
+      ),
+    );
+
+    final path = await AndroidUpdaterBridge.instance.downloadApk(
+      url: apkUrl,
+      fileName: spec.apkFileName,
+      cancelToken: token,
+      onProgress: (progress) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (progress != null &&
+            progress < 1.0 &&
+            now - lastUiUpdateMs < 120) {
+          return;
+        }
+        lastUiUpdateMs = now;
+        final prev = _downloads[spec.id] ?? const _FlavorDownloadState();
+        _setDownloadState(
+          spec.id,
+          prev.copyWith(
+            status: _FlavorDownloadStatus.downloading,
+            progress: progress,
+            clearProgress: progress == null,
+            clearErrorText: true,
+          ),
+        );
+      },
+      onBytesProgress: (received, total) {
+        final prev = _downloads[spec.id] ?? const _FlavorDownloadState();
+        _downloads[spec.id] = prev.copyWith(
+          receivedBytes: received,
+          totalBytes: total,
+        );
+      },
+    );
+
+    _cancelTokens.remove(spec.id);
+    if (!mounted || token.isCancelled) return;
+
+    if (path == null || path.isEmpty) {
+      _setDownloadState(
+        spec.id,
+        const _FlavorDownloadState(
+          status: _FlavorDownloadStatus.error,
+          errorText: 'Download failed. Check connection or open in browser.',
+        ),
+      );
+      showTopForegroundNotice(
+        context,
+        message: 'Could not download ${spec.displayName} APK',
+        textDirection: t.textDirection,
+        isError: true,
+      );
+      return;
+    }
+
+    await _launchInstaller(spec, path, entry);
+  }
+
+  Future<void> _launchInstaller(
+    AppFlavorSpec spec,
+    String filePath,
+    _FlavorReleaseEntry? entry,
+  ) async {
+    final t = ref.read(stringsProvider);
+    _setDownloadState(
+      spec.id,
+      _FlavorDownloadState(
+        status: _FlavorDownloadStatus.installing,
+        progress: 1.0,
+        filePath: filePath,
+      ),
+    );
+
+    final res = await AndroidUpdaterBridge.instance.installApk(
+      filePath,
+      expectedBuildNumber:
+          (entry != null && entry.buildNumber > 0) ? entry.buildNumber : null,
+      expectedPackageName: spec.androidPackageId,
+    );
+
+    if (!mounted) return;
+    switch (res) {
+      case ApkInstallResult.started:
+        _setDownloadState(
+          spec.id,
+          _FlavorDownloadState(
+            status: _FlavorDownloadStatus.readyToInstall,
+            progress: 1.0,
+            filePath: filePath,
+          ),
+        );
+        showTopForegroundNotice(
+          context,
+          message: 'Opening installer for ${spec.displayName}',
+          textDirection: t.textDirection,
+          icon: Icons.system_update_alt_rounded,
+        );
+        break;
+      case ApkInstallResult.permissionRequired:
+        _setDownloadState(
+          spec.id,
+          _FlavorDownloadState(
+            status: _FlavorDownloadStatus.permissionRequired,
+            progress: 1.0,
+            filePath: filePath,
+          ),
+        );
+        showTopForegroundNotice(
+          context,
+          message:
+              'Allow "Install unknown apps", then return and tap Install Now.',
+          textDirection: t.textDirection,
+          icon: Icons.admin_panel_settings_rounded,
+        );
+        break;
+      case ApkInstallResult.signatureMismatch:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText:
+                'Installed app uses a different signing key. Uninstall it first.',
+          ),
+        );
+        showTopForegroundNotice(
+          context,
+          message:
+              '${spec.displayName} signature differs from the installed copy.',
+          textDirection: t.textDirection,
+          isError: true,
+        );
+        break;
+      case ApkInstallResult.versionDowngrade:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText: 'A newer version is already installed on this device.',
+          ),
+        );
+        showTopForegroundNotice(
+          context,
+          message: '${spec.displayName} is already up to date.',
+          textDirection: t.textDirection,
+          icon: Icons.check_circle_rounded,
+        );
+        break;
+      case ApkInstallResult.packageMismatch:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText: 'Downloaded APK does not match this app package.',
+          ),
+        );
+        showTopForegroundNotice(
+          context,
+          message: 'Downloaded APK did not match ${spec.displayName}.',
+          textDirection: t.textDirection,
+          isError: true,
+        );
+        break;
+      case ApkInstallResult.staleApk:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText: 'Server returned an older APK build. Try again shortly.',
+          ),
+        );
+        break;
+      case ApkInstallResult.corruptApk:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText: 'Downloaded file was incomplete or corrupted.',
+          ),
+        );
+        break;
+      case ApkInstallResult.failed:
+        _setDownloadState(
+          spec.id,
+          const _FlavorDownloadState(
+            status: _FlavorDownloadStatus.error,
+            errorText: 'Could not launch installer. Try opening in browser.',
+          ),
+        );
+        break;
     }
   }
 
@@ -320,7 +659,15 @@ class _StandaloneAppsSheetContentState
               IconButton(
                 tooltip: 'Close',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
+                style: IconButton.styleFrom(
+                  backgroundColor: cs.surfaceContainerHighest,
+                  foregroundColor: cs.onSurface,
+                ),
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: cs.onSurface,
+                  size: 20,
+                ),
               ),
             ],
           ),
@@ -348,6 +695,15 @@ class _StandaloneAppsSheetContentState
               final sizeText = entry?.apkSizeMb != null
                   ? '${entry!.apkSizeMb!.toStringAsFixed(1)} MB APK'
                   : (_loading ? 'Checking size...' : 'Standalone APK');
+              final dl = _downloads[spec.id] ?? const _FlavorDownloadState();
+              final bool isDownloading =
+                  dl.status == _FlavorDownloadStatus.downloading;
+              final bool isInstalling =
+                  dl.status == _FlavorDownloadStatus.installing;
+              final bool isReadyToInstall =
+                  dl.status == _FlavorDownloadStatus.readyToInstall ||
+                      dl.status == _FlavorDownloadStatus.permissionRequired;
+              final bool isDlError = dl.status == _FlavorDownloadStatus.error;
 
               return Container(
                 padding: const EdgeInsets.all(14),
@@ -468,6 +824,119 @@ class _StandaloneAppsSheetContentState
                       ),
                     ),
                     const SizedBox(height: 10),
+                    if (isDownloading || isInstalling) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: isInstalling ? null : dl.progress,
+                          minHeight: 6,
+                          backgroundColor:
+                              AppBranding.headerEmerald.withValues(alpha: 0.14),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppBranding.headerEmerald,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              isInstalling
+                                  ? 'Verifying APK & opening installer...'
+                                  : dl.totalBytes > 0
+                                      ? 'Downloading ${_formatBytesMb(dl.receivedBytes)} / ${_formatBytesMb(dl.totalBytes)} MB (${((dl.progress ?? 0) * 100).round()}%)'
+                                      : 'Downloading ${_formatBytesMb(dl.receivedBytes)} MB...',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          if (isDownloading)
+                            TextButton(
+                              onPressed: () => _cancelDownload(spec.id),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('Cancel'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ] else if (dl.status ==
+                        _FlavorDownloadStatus.permissionRequired) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.amber.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          'Enable "Install unknown apps" in Android Settings, then tap Install Now.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: cs.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ] else if (isDlError && dl.errorText != null) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.errorContainer.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                dl.errorText!,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: cs.onErrorContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  _openUrl(apkUrl, '${spec.displayName} APK'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                foregroundColor: cs.onErrorContainer,
+                              ),
+                              child: const Text('Browser'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
                         Expanded(
@@ -505,11 +974,32 @@ class _StandaloneAppsSheetContentState
                         const SizedBox(width: 8),
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: () =>
-                                _openUrl(apkUrl, '${spec.displayName} APK'),
-                            icon: const Icon(Icons.android_rounded, size: 16),
+                            onPressed: dl.isBusy
+                                ? null
+                                : () => isAndroidNative
+                                    ? _startInAppInstall(spec, apkUrl, entry)
+                                    : _openUrl(
+                                        apkUrl, '${spec.displayName} APK'),
+                            icon: Icon(
+                              isReadyToInstall
+                                  ? Icons.install_mobile_rounded
+                                  : (isDownloading || isInstalling)
+                                      ? Icons.downloading_rounded
+                                      : Icons.android_rounded,
+                              size: 16,
+                            ),
                             label: Text(
-                              isInstalled ? 'Update APK' : 'Get APK',
+                              isDownloading
+                                  ? 'Downloading...'
+                                  : isInstalling
+                                      ? 'Installing...'
+                                      : isReadyToInstall
+                                          ? 'Install Now'
+                                          : isDlError
+                                              ? 'Retry APK'
+                                              : (isInstalled
+                                                  ? 'Update APK'
+                                                  : 'Get APK'),
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: FilledButton.styleFrom(

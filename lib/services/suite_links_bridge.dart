@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/config/app_flavor.dart';
+import 'android_updater_bridge.dart';
 import 'web_platform_bridge.dart';
 
 /// Parsed deep-link payload exchanged between Ibadia apps (Android intents &
@@ -164,7 +165,7 @@ class SuiteLinksBridge {
             return SuiteLaunchTarget.failed;
         }
       } catch (_) {
-        final ok = WebPlatformBridge.instance.openExternalUrl(webUrl);
+        final ok = await AndroidUpdaterBridge.instance.openExternalUrl(webUrl);
         return ok ? SuiteLaunchTarget.webPwa : SuiteLaunchTarget.failed;
       }
     }

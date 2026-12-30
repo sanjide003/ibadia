@@ -23,6 +23,18 @@ enum ApkInstallResult {
   failed,
 }
 
+class ApkDownloadCancelToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void attach(void Function() onCancel) {}
+
+  void cancel() {
+    _cancelled = true;
+  }
+}
+
 class AndroidUpdaterBridge {
   const AndroidUpdaterBridge._();
 
@@ -35,6 +47,9 @@ class AndroidUpdaterBridge {
   Future<String?> downloadApk({
     required String url,
     required void Function(double? progress) onProgress,
+    String fileName = 'Ibadia-latest.apk',
+    void Function(int receivedBytes, int totalBytes)? onBytesProgress,
+    ApkDownloadCancelToken? cancelToken,
   }) async =>
       null;
 
@@ -43,6 +58,7 @@ class AndroidUpdaterBridge {
   Future<ApkInstallResult> installApk(
     String filePath, {
     int? expectedBuildNumber,
+    String? expectedPackageName,
   }) async =>
       ApkInstallResult.failed;
 

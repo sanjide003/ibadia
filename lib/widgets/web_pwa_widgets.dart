@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/update_provider.dart';
+import '../services/android_updater_bridge.dart';
 import '../services/web_platform_bridge.dart';
 import 'update_dialog.dart';
 
@@ -177,7 +178,9 @@ Future<bool> triggerAndroidApkDownload(
 ) async {
   final apkUrl = AppBranding.resolvedAndroidApkUrl;
   if (apkUrl.isNotEmpty) {
-    final launched = WebPlatformBridge.instance.openExternalUrl(apkUrl);
+    final launched = kIsWeb
+        ? WebPlatformBridge.instance.openExternalUrl(apkUrl)
+        : await AndroidUpdaterBridge.instance.openExternalUrl(apkUrl);
     if (launched) {
       if (context.mounted) {
         showTopForegroundNotice(

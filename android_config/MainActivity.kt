@@ -1105,6 +1105,7 @@ class MainActivity : FlutterActivity() {
                     "installApk" -> {
                         val filePath = call.argument<String>("filePath")
                         val expectedBuildNumber = call.argument<Number>("expectedBuildNumber")?.toLong() ?: 0L
+                        val expectedPackageName = call.argument<String>("expectedPackageName")?.trim()
                         if (filePath.isNullOrBlank()) {
                             result.error("INVALID_PATH", "APK path is empty", null)
                             return@setMethodCallHandler
@@ -1115,7 +1116,11 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
 
-                        val precheckIssue = validateApkBeforeInstall(apkFile, expectedBuildNumber)
+                        val precheckIssue = validateApkBeforeInstall(
+                            apkFile = apkFile,
+                            expectedBuildNumber = expectedBuildNumber,
+                            expectedPackageName = expectedPackageName
+                        )
                         if (precheckIssue != null) {
                             result.success(precheckIssue)
                             return@setMethodCallHandler
@@ -1733,33 +1738,65 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun validateApkBeforeInstall(apkFile: File, expectedBuildNumber: Long = 0L): String? {
+    private fun getInstalledPackageInfoOrNull(targetPackageName: String): PackageInfo? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    targetPackageName,
+                    PackageManager.PackageInfoFlags.of(
+                        PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                    )
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(targetPackageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(targetPackageName, PackageManager.GET_SIGNATURES)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun validateApkBeforeInstall(
+        apkFile: File,
+        expectedBuildNumber: Long = 0L,
+        expectedPackageName: String? = null
+    ): String? {
         return try {
             val archiveInfo = getArchivePackageInfoWithSigners(apkFile.absolutePath)
                 ?: return "corrupt_apk"
-            if (!archiveInfo.packageName.isNullOrBlank() && archiveInfo.packageName != packageName) {
+            val requiredPkg = if (!expectedPackageName.isNullOrBlank()) {
+                expectedPackageName
+            } else {
+                packageName
+            }
+            if (!archiveInfo.packageName.isNullOrBlank() && archiveInfo.packageName != requiredPkg) {
                 return "package_mismatch"
             }
-            val installedInfo = getInstalledPackageInfoWithSigners()
-            val installedCode = extractVersionCode(installedInfo)
-            val archiveCode = extractVersionCode(archiveInfo)
-            if (archiveCode > 0 && installedCode > 0 && archiveCode < installedCode) {
-                return "version_downgrade"
-            }
-            if (expectedBuildNumber > installedCode &&
-                archiveCode > 0 &&
-                installedCode > 0 &&
-                archiveCode == installedCode
-            ) {
-                return "stale_apk"
-            }
-            val installedSha = extractSigningCertSha256(installedInfo)
-            val archiveSha = extractSigningCertSha256(archiveInfo)
-            if (!installedSha.isNullOrBlank() &&
-                !archiveSha.isNullOrBlank() &&
-                !installedSha.equals(archiveSha, ignoreCase = true)
-            ) {
-                return "signature_mismatch"
+            val installedInfo = getInstalledPackageInfoOrNull(requiredPkg)
+            if (installedInfo != null) {
+                val installedCode = extractVersionCode(installedInfo)
+                val archiveCode = extractVersionCode(archiveInfo)
+                if (archiveCode > 0 && installedCode > 0 && archiveCode < installedCode) {
+                    return "version_downgrade"
+                }
+                if (expectedBuildNumber > installedCode &&
+                    archiveCode > 0 &&
+                    installedCode > 0 &&
+                    archiveCode == installedCode
+                ) {
+                    return "stale_apk"
+                }
+                val installedSha = extractSigningCertSha256(installedInfo)
+                val archiveSha = extractSigningCertSha256(archiveInfo)
+                if (!installedSha.isNullOrBlank() &&
+                    !archiveSha.isNullOrBlank() &&
+                    !installedSha.equals(archiveSha, ignoreCase = true)
+                ) {
+                    return "signature_mismatch"
+                }
             }
             null
         } catch (_: Exception) {

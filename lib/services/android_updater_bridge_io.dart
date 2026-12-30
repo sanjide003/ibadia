@@ -28,6 +28,34 @@ enum ApkInstallResult {
   failed,
 }
 
+class ApkDownloadCancelToken {
+  bool _cancelled = false;
+  void Function()? _onCancel;
+
+  bool get isCancelled => _cancelled;
+
+  void attach(void Function() onCancel) {
+    _onCancel = onCancel;
+    if (_cancelled) {
+      try {
+        onCancel();
+      } catch (_) {}
+    }
+  }
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    final cb = _onCancel;
+    _onCancel = null;
+    if (cb != null) {
+      try {
+        cb();
+      } catch (_) {}
+    }
+  }
+}
+
 /// Native Android self-updater using MethodChannel `com.ibadia/app_updater`
 /// implemented in `MainActivity.kt` + `FileProvider`.
 class AndroidUpdaterBridge {
@@ -70,21 +98,29 @@ class AndroidUpdaterBridge {
   Future<String?> downloadApk({
     required String url,
     required void Function(double? progress) onProgress,
+    String fileName = 'Ibadia-latest.apk',
+    void Function(int receivedBytes, int totalBytes)? onBytesProgress,
+    ApkDownloadCancelToken? cancelToken,
   }) async {
     if (!Platform.isAndroid) return null;
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
+    if (cancelToken?.isCancelled == true) return null;
 
     final dirPath = await _channel.invokeMethod<String>('getUpdateCacheDir');
     if (dirPath == null || dirPath.isEmpty) return null;
 
-    final partFile = File('$dirPath/Ibadia-latest.apk.part');
-    final finalFile = File('$dirPath/Ibadia-latest.apk');
+    final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final resolvedName =
+        safeName.toLowerCase().endsWith('.apk') ? safeName : '$safeName.apk';
+    final partFile = File('$dirPath/$resolvedName.part');
+    final finalFile = File('$dirPath/$resolvedName');
     if (await partFile.exists()) {
       await partFile.delete();
     }
 
     final client = http.Client();
+    cancelToken?.attach(() => client.close());
     IOSink? sink;
     try {
       final request = http.Request('GET', uri);
@@ -94,6 +130,9 @@ class AndroidUpdaterBridge {
       final response =
           await client.send(request).timeout(const Duration(seconds: 30));
 
+      if (cancelToken?.isCancelled == true) {
+        return null;
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return null;
       }
@@ -104,10 +143,17 @@ class AndroidUpdaterBridge {
 
       await for (final chunk
           in response.stream.timeout(const Duration(seconds: 45))) {
+        if (cancelToken?.isCancelled == true) {
+          await sink.close();
+          sink = null;
+          if (await partFile.exists()) await partFile.delete();
+          return null;
+        }
         sink.add(chunk);
         received += chunk.length;
+        onBytesProgress?.call(received, totalBytes);
         if (totalBytes > 0) {
-          onProgress((received / totalBytes).clamp(0.0, 1.0));
+          onProgress((received / totalBytes).clamp(0.0, 1.0).toDouble());
         } else {
           onProgress(null);
         }
@@ -117,6 +163,10 @@ class AndroidUpdaterBridge {
       await sink.close();
       sink = null;
 
+      if (cancelToken?.isCancelled == true) {
+        if (await partFile.exists()) await partFile.delete();
+        return null;
+      }
       if (received < 100 * 1024) {
         if (await partFile.exists()) await partFile.delete();
         return null;
@@ -174,6 +224,7 @@ class AndroidUpdaterBridge {
   Future<ApkInstallResult> installApk(
     String filePath, {
     int? expectedBuildNumber,
+    String? expectedPackageName,
   }) async {
     if (!Platform.isAndroid) return ApkInstallResult.failed;
     try {
@@ -183,6 +234,9 @@ class AndroidUpdaterBridge {
           'filePath': filePath,
           if (expectedBuildNumber != null && expectedBuildNumber > 0)
             'expectedBuildNumber': expectedBuildNumber,
+          if (expectedPackageName != null &&
+              expectedPackageName.trim().isNotEmpty)
+            'expectedPackageName': expectedPackageName.trim(),
         },
       );
       switch (status) {
