@@ -295,6 +295,25 @@ class MainActivity : FlutterActivity() {
                     val pkg = call.argument<String>("packageName") ?: ""
                     result.success(isPackageInstalled(pkg))
                 }
+                "getInstalledPackageInfo" -> {
+                    val pkg = (call.argument<String>("packageName") ?: "").trim()
+                    if (pkg.isEmpty()) {
+                        result.success(mapOf("installed" to false, "versionName" to "", "versionCode" to 0L))
+                    } else {
+                        val info = getInstalledPackageInfoOrNull(pkg)
+                        if (info == null) {
+                            result.success(mapOf("installed" to false, "versionName" to "", "versionCode" to 0L))
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "installed" to true,
+                                    "versionName" to (info.versionName ?: ""),
+                                    "versionCode" to extractVersionCode(info)
+                                )
+                            )
+                        }
+                    }
+                }
                 "launchSuiteTarget" -> {
                     val targetPkg = (call.argument<String>("targetPackage") ?: "").trim()
                     val fullPkg = (call.argument<String>("fullPackage") ?: "").trim()

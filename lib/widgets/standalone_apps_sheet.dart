@@ -126,13 +126,54 @@ class AppSuiteHeaderButton extends StatelessWidget {
   }
 }
 
+enum _SuiteAppStatus {
+  notInstalled,
+  upToDate,
+  updateAvailable,
+  installedUnknown,
+}
+
+_SuiteAppStatus _resolveSuiteAppStatus(
+  SuiteInstalledAppInfo? installed,
+  _FlavorReleaseEntry? entry,
+) {
+  if (installed == null || !installed.isInstalled) {
+    return _SuiteAppStatus.notInstalled;
+  }
+  if (entry == null || entry.buildNumber <= 0 || installed.versionCode <= 0) {
+    return _SuiteAppStatus.installedUnknown;
+  }
+  if (entry.buildNumber > installed.versionCode) {
+    return _SuiteAppStatus.updateAvailable;
+  }
+  return _SuiteAppStatus.upToDate;
+}
+
+String _formatVersionTag(String versionName, int buildNumber) {
+  final v = versionName.trim();
+  if (v.isEmpty && buildNumber <= 0) return '';
+  if (buildNumber > 0 && v.isNotEmpty) return 'v$v (#$buildNumber)';
+  if (v.isNotEmpty) return 'v$v';
+  return '#$buildNumber';
+}
+
 /// Fetches the unified `versions.json` catalog when reachable so the UI can
-/// display real APK sizes and latest download links.
+/// display real APK sizes, latest build numbers, and download links.
 Future<Map<String, _FlavorReleaseEntry>> _fetchFlavorCatalog() async {
+  final stamp = DateTime.now().millisecondsSinceEpoch;
   for (final rawUrl in AppFlavorConfig.catalogManifestCandidateUrls) {
     try {
-      final uri = Uri.parse(rawUrl);
-      final resp = await http.get(uri).timeout(const Duration(seconds: 6));
+      final baseUri = Uri.parse(rawUrl);
+      final qp = Map<String, String>.from(baseUri.queryParameters)
+        ..['t'] = stamp.toString();
+      final uri = baseUri.replace(queryParameters: qp);
+      final resp = await http.get(
+        uri,
+        headers: const {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+        },
+      ).timeout(const Duration(seconds: 6));
       if (resp.statusCode != 200) continue;
       final decoded = jsonDecode(resp.body);
       if (decoded is! Map<String, dynamic>) continue;
@@ -263,12 +304,14 @@ class _StandaloneAppsSheetContentState
     extends ConsumerState<_StandaloneAppsSheetContent>
     with WidgetsBindingObserver {
   Map<String, _FlavorReleaseEntry> _catalog = const {};
-  final Set<String> _installedIds = <String>{};
+  Map<String, SuiteInstalledAppInfo> _installedMap =
+      const <String, SuiteInstalledAppInfo>{};
   final Map<String, _FlavorDownloadState> _downloads =
       <String, _FlavorDownloadState>{};
   final Map<String, ApkDownloadCancelToken> _cancelTokens =
       <String, ApkDownloadCancelToken>{};
   bool _loading = true;
+  bool _refreshing = false;
 
   @override
   void initState() {
@@ -295,41 +338,64 @@ class _StandaloneAppsSheetContentState
     }
   }
 
-  Future<void> _refreshInstalledOnly() async {
-    final installed = <String>{};
+  Future<Map<String, SuiteInstalledAppInfo>> _queryAllInstalledInfo() async {
+    final map = <String, SuiteInstalledAppInfo>{};
+    if (!SuiteLinksBridge.instance.isNativeAndroid) return map;
     for (final spec in AppFlavorConfig.all) {
-      if (spec.flavor == AppFlavorConfig.active) continue;
-      final ok = await SuiteLinksBridge.instance
-          .isAppInstalled(spec.androidPackageId);
-      if (ok) installed.add(spec.id);
+      final info = await SuiteLinksBridge.instance
+          .getInstalledAppInfo(spec.androidPackageId);
+      if (info.isInstalled) {
+        map[spec.id] = info;
+      }
     }
+    return map;
+  }
+
+  void _clearCompletedDownloadStates(
+    Map<String, SuiteInstalledAppInfo> installedMap,
+    Map<String, _FlavorReleaseEntry> catalog,
+  ) {
+    final idsToReset = <String>[];
+    _downloads.forEach((id, dl) {
+      if (dl.status == _FlavorDownloadStatus.readyToInstall ||
+          dl.status == _FlavorDownloadStatus.permissionRequired) {
+        final status = _resolveSuiteAppStatus(installedMap[id], catalog[id]);
+        if (status == _SuiteAppStatus.upToDate) {
+          idsToReset.add(id);
+        }
+      }
+    });
+    for (final id in idsToReset) {
+      _downloads[id] = const _FlavorDownloadState();
+    }
+  }
+
+  Future<void> _refreshInstalledOnly() async {
+    final installedMap = await _queryAllInstalledInfo();
     if (!mounted) return;
     setState(() {
-      _installedIds
-        ..clear()
-        ..addAll(installed);
+      _installedMap = installedMap;
+      _clearCompletedDownloadStates(installedMap, _catalog);
     });
   }
 
-  Future<void> _load() async {
-    final catalogFuture = _fetchFlavorCatalog();
-    final installed = <String>{};
-    if (SuiteLinksBridge.instance.isNativeAndroid) {
-      for (final spec in AppFlavorConfig.all) {
-        if (spec.flavor == AppFlavorConfig.active) continue;
-        final ok = await SuiteLinksBridge.instance
-            .isAppInstalled(spec.androidPackageId);
-        if (ok) installed.add(spec.id);
-      }
+  Future<void> _load({bool isManualRefresh = false}) async {
+    if (isManualRefresh && mounted) {
+      setState(() {
+        _refreshing = true;
+      });
     }
+    final catalogFuture = _fetchFlavorCatalog();
+    final installedFuture = _queryAllInstalledInfo();
     final data = await catalogFuture;
+    final installedMap = await installedFuture;
     if (!mounted) return;
     setState(() {
-      _catalog = data;
-      _installedIds
-        ..clear()
-        ..addAll(installed);
+      _catalog = data.isNotEmpty || !isManualRefresh ? data : _catalog;
+      _installedMap = installedMap;
+      _clearCompletedDownloadStates(installedMap, _catalog);
       _loading = false;
+      _refreshing = false;
     });
   }
 
@@ -657,6 +723,31 @@ class _StandaloneAppsSheetContentState
                 ),
               ),
               IconButton(
+                tooltip: 'Check updates',
+                onPressed: (_loading || _refreshing)
+                    ? null
+                    : () => _load(isManualRefresh: true),
+                style: IconButton.styleFrom(
+                  backgroundColor: cs.surfaceContainerHighest,
+                  foregroundColor: cs.onSurface,
+                ),
+                icon: (_loading || _refreshing)
+                    ? SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppBranding.headerEmerald,
+                        ),
+                      )
+                    : Icon(
+                        Icons.refresh_rounded,
+                        color: cs.onSurface,
+                        size: 20,
+                      ),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
                 tooltip: 'Close',
                 onPressed: () => Navigator.of(context).pop(),
                 style: IconButton.styleFrom(
@@ -682,8 +773,15 @@ class _StandaloneAppsSheetContentState
             itemBuilder: (context, index) {
               final spec = AppFlavorConfig.all[index];
               final isCurrent = spec.flavor == activeFlavor;
-              final isInstalled = _installedIds.contains(spec.id);
+              final installedInfo = _installedMap[spec.id];
               final entry = _catalog[spec.id];
+              final appStatus = isAndroidNative
+                  ? _resolveSuiteAppStatus(installedInfo, entry)
+                  : _SuiteAppStatus.notInstalled;
+              final isUpdateAvailable =
+                  appStatus == _SuiteAppStatus.updateAvailable;
+              final isUpToDate = appStatus == _SuiteAppStatus.upToDate;
+              final isInstalled = installedInfo?.isInstalled == true;
               final apkUrl =
                   (entry?.apkUrl != null && entry!.apkUrl!.isNotEmpty)
                       ? entry.apkUrl!
@@ -693,8 +791,35 @@ class _StandaloneAppsSheetContentState
                       ? entry.webUrl!
                       : spec.webUrl;
               final sizeText = entry?.apkSizeMb != null
-                  ? '${entry!.apkSizeMb!.toStringAsFixed(1)} MB APK'
-                  : (_loading ? 'Checking size...' : 'Standalone APK');
+                  ? '${entry!.apkSizeMb!.toStringAsFixed(1)} MB'
+                  : (_loading ? 'Checking...' : 'APK');
+              final installedTag = installedInfo != null
+                  ? _formatVersionTag(
+                      installedInfo.versionName,
+                      installedInfo.versionCode,
+                    )
+                  : '';
+              final latestTag = entry != null
+                  ? _formatVersionTag(entry.version, entry.buildNumber)
+                  : '';
+              final String versionLine;
+              if (isAndroidNative && isInstalled) {
+                if (_loading && entry == null) {
+                  versionLine = '$installedTag · Checking updates...';
+                } else if (isUpdateAvailable) {
+                  versionLine = '$installedTag → $latestTag · $sizeText';
+                } else if (isUpToDate) {
+                  versionLine = '$installedTag · Latest version';
+                } else {
+                  versionLine = '$installedTag · Offline';
+                }
+              } else if (latestTag.isNotEmpty) {
+                versionLine = 'Latest $latestTag · $sizeText';
+              } else {
+                versionLine =
+                    '${spec.needsOpenCv ? 'Full media engine' : 'Ultra-lightweight'} · $sizeText';
+              }
+
               final dl = _downloads[spec.id] ?? const _FlavorDownloadState();
               final bool isDownloading =
                   dl.status == _FlavorDownloadStatus.downloading;
@@ -705,6 +830,87 @@ class _StandaloneAppsSheetContentState
                       dl.status == _FlavorDownloadStatus.permissionRequired;
               final bool isDlError = dl.status == _FlavorDownloadStatus.error;
 
+              const Color updateAccent = Color(0xFFD97706);
+
+              Widget? statusBadge;
+              if (isAndroidNative && isUpdateAvailable) {
+                statusBadge = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: updateAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    'Update',
+                    style: TextStyle(
+                      color: updateAccent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              } else if (isCurrent) {
+                statusBadge = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppBranding.headerEmerald,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'Current',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              } else if (isAndroidNative && isUpToDate) {
+                statusBadge = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppBranding.primaryEmerald.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'Up to date',
+                    style: TextStyle(
+                      color: AppBranding.headerEmerald,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              } else if (isAndroidNative && isInstalled) {
+                statusBadge = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppBranding.primaryEmerald.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'Installed',
+                    style: TextStyle(
+                      color: AppBranding.headerEmerald,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              }
+
               return Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -713,10 +919,12 @@ class _StandaloneAppsSheetContentState
                       : cs.surfaceContainerLowest,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: isCurrent
-                        ? AppBranding.headerEmerald.withValues(alpha: 0.65)
-                        : cs.outlineVariant.withValues(alpha: 0.6),
-                    width: isCurrent ? 1.4 : 1.0,
+                    color: isUpdateAvailable
+                        ? updateAccent.withValues(alpha: 0.55)
+                        : isCurrent
+                            ? AppBranding.headerEmerald.withValues(alpha: 0.65)
+                            : cs.outlineVariant.withValues(alpha: 0.6),
+                    width: (isCurrent || isUpdateAvailable) ? 1.4 : 1.0,
                   ),
                 ),
                 child: Column(
@@ -756,56 +964,22 @@ class _StandaloneAppsSheetContentState
                                       ),
                                     ),
                                   ),
-                                  if (isCurrent) ...[
+                                  if (statusBadge != null) ...[
                                     const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppBranding.headerEmerald,
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: const Text(
-                                        'Current',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ] else if (isInstalled) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppBranding.primaryEmerald
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: const Text(
-                                        'Installed',
-                                        style: TextStyle(
-                                          color: AppBranding.headerEmerald,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
+                                    statusBadge,
                                   ],
                                 ],
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${spec.needsOpenCv ? 'Full media engine' : 'Ultra-lightweight'} · $sizeText',
+                                versionLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11.5,
-                                  color: cs.onSurfaceVariant,
+                                  color: isUpdateAvailable
+                                      ? updateAccent
+                                      : cs.onSurfaceVariant,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -943,21 +1117,10 @@ class _StandaloneAppsSheetContentState
                           child: OutlinedButton.icon(
                             onPressed: isCurrent && kIsWeb
                                 ? null
-                                : () => isAndroidNative && isInstalled
-                                    ? _openSmart(spec)
-                                    : _openUrl(webUrl, spec.displayName),
-                            icon: Icon(
-                              isAndroidNative && isInstalled
-                                  ? Icons.launch_rounded
-                                  : Icons.public_rounded,
-                              size: 16,
-                            ),
+                                : () => _openUrl(webUrl, spec.displayName),
+                            icon: const Icon(Icons.public_rounded, size: 16),
                             label: Text(
-                              isCurrent && kIsWeb
-                                  ? 'Open Now'
-                                  : (isAndroidNative && isInstalled
-                                      ? 'Open App'
-                                      : 'Web App'),
+                              isCurrent && kIsWeb ? 'Open Now' : 'Web App',
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: OutlinedButton.styleFrom(
@@ -973,48 +1136,132 @@ class _StandaloneAppsSheetContentState
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: FilledButton.icon(
-                            onPressed: dl.isBusy
-                                ? null
-                                : () => isAndroidNative
-                                    ? _startInAppInstall(spec, apkUrl, entry)
-                                    : _openUrl(
-                                        apkUrl, '${spec.displayName} APK'),
-                            icon: Icon(
-                              isReadyToInstall
-                                  ? Icons.install_mobile_rounded
-                                  : (isDownloading || isInstalling)
-                                      ? Icons.downloading_rounded
-                                      : Icons.android_rounded,
-                              size: 16,
-                            ),
-                            label: Text(
-                              isDownloading
-                                  ? 'Downloading...'
-                                  : isInstalling
-                                      ? 'Installing...'
-                                      : isReadyToInstall
-                                          ? 'Install Now'
-                                          : isDlError
-                                              ? 'Retry APK'
-                                              : (isInstalled
-                                                  ? 'Update APK'
-                                                  : 'Get APK'),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppBranding.headerEmerald,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
+                          child: Builder(
+                            builder: (_) {
+                              final bool isSiblingReadyLatest = !isCurrent &&
+                                  isAndroidNative &&
+                                  (isUpToDate ||
+                                      appStatus ==
+                                          _SuiteAppStatus.installedUnknown);
+                              final bool isCurrentLatest = isCurrent &&
+                                  isAndroidNative &&
+                                  (isUpToDate ||
+                                      appStatus ==
+                                          _SuiteAppStatus.installedUnknown);
+
+                              VoidCallback? onTap;
+                              IconData btnIcon;
+                              String btnLabel;
+                              Color bgColor = AppBranding.headerEmerald;
+                              Color fgColor = Colors.white;
+
+                              if (isDownloading) {
+                                onTap = null;
+                                btnIcon = Icons.downloading_rounded;
+                                btnLabel = 'Downloading...';
+                              } else if (isInstalling) {
+                                onTap = null;
+                                btnIcon = Icons.downloading_rounded;
+                                btnLabel = 'Installing...';
+                              } else if (isReadyToInstall) {
+                                onTap = () =>
+                                    _startInAppInstall(spec, apkUrl, entry);
+                                btnIcon = Icons.install_mobile_rounded;
+                                btnLabel = 'Install Now';
+                              } else if (isDlError) {
+                                onTap = () =>
+                                    _startInAppInstall(spec, apkUrl, entry);
+                                btnIcon = Icons.refresh_rounded;
+                                btnLabel = 'Retry APK';
+                              } else if (!isAndroidNative) {
+                                onTap = () => _openUrl(
+                                    apkUrl, '${spec.displayName} APK');
+                                btnIcon = Icons.android_rounded;
+                                btnLabel = 'Get APK';
+                              } else if (isUpdateAvailable) {
+                                onTap = () =>
+                                    _startInAppInstall(spec, apkUrl, entry);
+                                btnIcon = Icons.system_update_rounded;
+                                btnLabel = 'Update';
+                                bgColor = updateAccent;
+                              } else if (isSiblingReadyLatest) {
+                                onTap = () => _openSmart(spec);
+                                btnIcon = Icons.open_in_new_rounded;
+                                btnLabel = 'Open';
+                              } else if (isCurrent &&
+                                  isAndroidNative &&
+                                  _loading &&
+                                  !isInstalled) {
+                                onTap = null;
+                                btnIcon = Icons.hourglass_top_rounded;
+                                btnLabel = 'Checking...';
+                                bgColor = cs.surfaceContainerHighest;
+                                fgColor = cs.onSurfaceVariant;
+                              } else if (isCurrentLatest) {
+                                onTap = null;
+                                btnIcon = Icons.check_circle_rounded;
+                                btnLabel =
+                                    isUpToDate ? 'Up to date' : 'Installed';
+                                bgColor = cs.surfaceContainerHighest;
+                                fgColor = cs.onSurfaceVariant;
+                              } else {
+                                onTap = () =>
+                                    _startInAppInstall(spec, apkUrl, entry);
+                                btnIcon = Icons.download_rounded;
+                                btnLabel = 'Install';
+                              }
+
+                              return FilledButton.icon(
+                                onPressed: onTap,
+                                icon: Icon(btnIcon, size: 16),
+                                label: Text(
+                                  btnLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: bgColor,
+                                  foregroundColor: fgColor,
+                                  disabledBackgroundColor: isCurrentLatest
+                                      ? cs.surfaceContainerHighest
+                                      : bgColor.withValues(alpha: 0.45),
+                                  disabledForegroundColor: isCurrentLatest
+                                      ? cs.onSurfaceVariant
+                                      : Colors.white.withValues(alpha: 0.85),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 9,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        if (!isCurrent &&
+                            isAndroidNative &&
+                            isUpdateAvailable &&
+                            !dl.isBusy) ...[
+                          const SizedBox(width: 6),
+                          IconButton.outlined(
+                            tooltip: 'Open ${spec.displayName}',
+                            onPressed: () => _openSmart(spec),
+                            style: IconButton.styleFrom(
+                              padding: const EdgeInsets.all(8),
+                              minimumSize: const Size(38, 38),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
+                              side: BorderSide(color: cs.outlineVariant),
+                            ),
+                            icon: Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                              color: AppBranding.headerEmerald,
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],

@@ -39,6 +39,22 @@ enum SuiteLaunchTarget {
   failed,
 }
 
+/// Installed Android package details for a sibling (or current) Ibadia app.
+class SuiteInstalledAppInfo {
+  final bool isInstalled;
+  final String versionName;
+  final int versionCode;
+
+  const SuiteInstalledAppInfo({
+    required this.isInstalled,
+    this.versionName = '',
+    this.versionCode = 0,
+  });
+
+  static const SuiteInstalledAppInfo notInstalled =
+      SuiteInstalledAppInfo(isInstalled: false);
+}
+
 /// Cross-app deep-linking & sibling APK detection bridge.
 /// Implements the exact fallback priority:
 ///   1. Target standalone APK (e.g. `com.ibadia.whiteboard`)
@@ -105,15 +121,35 @@ class SuiteLinksBridge {
 
   /// Checks whether a sibling Ibadia package ID is installed on Android.
   Future<bool> isAppInstalled(String packageId) async {
-    if (!isNativeAndroid) return false;
+    final info = await getInstalledAppInfo(packageId);
+    return info.isInstalled;
+  }
+
+  /// Reads installed status, versionName, and numeric versionCode for any
+  /// Ibadia package ID on Android.
+  Future<SuiteInstalledAppInfo> getInstalledAppInfo(String packageId) async {
+    if (!isNativeAndroid || packageId.trim().isEmpty) {
+      return SuiteInstalledAppInfo.notInstalled;
+    }
     try {
-      final res = await _channel.invokeMethod<bool>(
-        'isPackageInstalled',
-        {'packageName': packageId},
+      final raw = await _channel.invokeMapMethod<dynamic, dynamic>(
+        'getInstalledPackageInfo',
+        {'packageName': packageId.trim()},
       );
-      return res == true;
+      if (raw == null || raw['installed'] != true) {
+        return SuiteInstalledAppInfo.notInstalled;
+      }
+      final rawCode = raw['versionCode'];
+      final int code = rawCode is int
+          ? rawCode
+          : int.tryParse(rawCode?.toString() ?? '') ?? 0;
+      return SuiteInstalledAppInfo(
+        isInstalled: true,
+        versionName: (raw['versionName'] ?? '').toString().trim(),
+        versionCode: code,
+      );
     } catch (_) {
-      return false;
+      return SuiteInstalledAppInfo.notInstalled;
     }
   }
 
