@@ -484,12 +484,13 @@ jobs:
           VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
           ASSETS=$(find release_assets -maxdepth 1 -type f \( -name '*.apk' -o -name 'version.json' -o -name 'versions.json' \) | sort)
-          if gh release view latest >/dev/null 2>&1; then
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
             # shellcheck disable=SC2086
-            gh release upload latest ${ASSETS} --clobber
+            gh release upload latest ${ASSETS} --repo "${{ github.repository }}" --clobber
           else
             # shellcheck disable=SC2086
             gh release create latest ${ASSETS} \
+              --repo "${{ github.repository }}" \
               --title "Ibadia Multi-App Android APKs" \
               --notes "Latest automated Android release builds: Full Ibadia + Quran, Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam."
           fi
