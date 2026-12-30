@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/media_library_bridge.dart';
@@ -16,12 +17,14 @@ import '../services/ooxml_templates.dart';
 import '../services/studio_pdf_export.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'audio_player_screen.dart';
 import 'document_scanner_screen.dart';
 import 'image_editor_screen.dart';
 import 'office_editor_screens.dart';
 import 'pdf_reader_screen.dart';
+import 'settings_screen.dart';
 import 'video_player_screen.dart';
 import 'whiteboard_screen.dart';
 
@@ -1657,8 +1660,27 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
                             : const Icon(Icons.refresh_rounded),
                         onPressed: _scanning ? null : () => unawaited(_scanStorage()),
                       ),
+                    if (_view == _HubView.home && !isSearching)
+                      const AppSuiteHeaderButton(),
+                    if (_view == _HubView.home &&
+                        !isSearching &&
+                        AppFlavorConfig.active == AppFlavor.anyfile)
+                      Builder(
+                        builder: (drawerCtx) => IconButton(
+                          tooltip: t.settings,
+                          icon: const Icon(
+                            Icons.settings_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: () =>
+                              Scaffold.of(drawerCtx).openEndDrawer(),
+                        ),
+                      ),
                   ],
                 ),
+          endDrawer: AppFlavorConfig.active == AppFlavor.anyfile
+              ? const CompactSettingsDrawer(scope: SettingsScope.standalone)
+              : null,
           floatingActionButton: (_selectMode || isSearching)
               ? null
               : (_view == _HubView.kind &&

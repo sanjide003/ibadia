@@ -7,6 +7,7 @@ import '../core/config/app_branding.dart';
 import '../core/config/app_flavor.dart';
 import '../providers/quran_providers.dart';
 import '../providers/tv_annotation_provider.dart';
+import '../providers/update_provider.dart';
 import '../services/hive_db.dart';
 import '../services/web_platform_bridge.dart';
 import 'tv_annotation_overlay.dart';
@@ -24,9 +25,11 @@ Future<void> initIbadiaFlavorBinding(AppFlavor flavor) async {
   await HiveDb.instance.ensureInitialized();
 }
 
-/// Shared MaterialApp shell for standalone Ibadia flavors (preserves themes,
-/// localization, TV mode, edge-to-edge overlays, and splash dismissal).
-class IbadiaFlavorApp extends ConsumerWidget {
+/// Shared MaterialApp shell for standalone Ibadia flavors.
+/// Uses the EXACT original Ibadia emerald theme (#065F46), light/sepia/dark
+/// surfaces, localization, TV mode, edge-to-edge overlays, splash dismissal,
+/// and per-flavor silent update check.
+class IbadiaFlavorApp extends ConsumerStatefulWidget {
   final AppFlavor flavor;
   final Widget home;
 
@@ -36,6 +39,11 @@ class IbadiaFlavorApp extends ConsumerWidget {
     required this.home,
   });
 
+  @override
+  ConsumerState<IbadiaFlavorApp> createState() => _IbadiaFlavorAppState();
+}
+
+class _IbadiaFlavorAppState extends ConsumerState<IbadiaFlavorApp> {
   static const List<String> _uiFontFallback = [
     'NotoSansMalayalam',
     'NotoSansArabic',
@@ -43,11 +51,20 @@ class IbadiaFlavorApp extends ConsumerWidget {
     'sans-serif',
   ];
 
-  ThemeData _buildLightTheme(Color seedColor) {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(updateProvider.notifier).checkForUpdates(silent: true);
+    });
+  }
+
+  ThemeData _buildLightTheme() {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: seedColor,
+      seedColor: AppBranding.primaryEmerald,
       brightness: Brightness.light,
-      primary: seedColor,
+      primary: AppBranding.primaryEmerald,
     );
     return ThemeData(
       useMaterial3: true,
@@ -55,12 +72,12 @@ class IbadiaFlavorApp extends ConsumerWidget {
       scaffoldBackgroundColor: AppBranding.lightCanvas,
       fontFamily: 'PlusJakartaSans',
       fontFamilyFallback: _uiFontFallback,
-      appBarTheme: AppBarTheme(
-        backgroundColor: seedColor,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppBranding.headerEmerald,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
+        systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
@@ -69,11 +86,11 @@ class IbadiaFlavorApp extends ConsumerWidget {
     );
   }
 
-  ThemeData _buildSepiaTheme(Color seedColor) {
+  ThemeData _buildSepiaTheme() {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: seedColor,
+      seedColor: AppBranding.headerEmerald,
       brightness: Brightness.light,
-      primary: seedColor,
+      primary: AppBranding.headerEmerald,
       surface: AppBranding.sepiaCard,
     );
     return ThemeData(
@@ -82,12 +99,12 @@ class IbadiaFlavorApp extends ConsumerWidget {
       scaffoldBackgroundColor: AppBranding.sepiaCanvas,
       fontFamily: 'PlusJakartaSans',
       fontFamilyFallback: _uiFontFallback,
-      appBarTheme: AppBarTheme(
-        backgroundColor: seedColor,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppBranding.headerEmerald,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
+        systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
@@ -124,8 +141,8 @@ class IbadiaFlavorApp extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final spec = AppFlavorConfig.specFor(flavor);
+  Widget build(BuildContext context) {
+    final spec = AppFlavorConfig.specFor(widget.flavor);
     final (themeModeKey, appLang, tvModeEnabled, tvFontScale) = ref.watch(
       settingsProvider.select(
         (s) => (s.themeMode, s.appLanguage, s.tvModeEnabled, s.tvFontScale),
@@ -150,7 +167,7 @@ class IbadiaFlavorApp extends ConsumerWidget {
 
     final bool isDarkTheme = themeModeKey == 'dark';
     final bool isSepiaTheme = themeModeKey == 'sepia';
-    final String browserThemeHex = isDarkTheme ? '#064E3B' : spec.themeColorHex;
+    final String browserThemeHex = isDarkTheme ? '#064E3B' : '#065F46';
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       WebPlatformBridge.instance.dismissWebSplash();
@@ -176,9 +193,8 @@ class IbadiaFlavorApp extends ConsumerWidget {
       ),
     );
 
-    final ThemeData activeLightTheme = isSepiaTheme
-        ? _buildSepiaTheme(spec.accentColor)
-        : _buildLightTheme(spec.accentColor);
+    final ThemeData activeLightTheme =
+        isSepiaTheme ? _buildSepiaTheme() : _buildLightTheme();
     final ThemeMode materialThemeMode =
         isDarkTheme ? ThemeMode.dark : ThemeMode.light;
 
@@ -226,7 +242,7 @@ class IbadiaFlavorApp extends ConsumerWidget {
           ),
         );
       },
-      home: home,
+      home: widget.home,
     );
   }
 }

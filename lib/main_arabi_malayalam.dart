@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_flavor.dart';
-import 'screens/arabi_malayalam_screen.dart';
+import 'screens/arabi_malayalam_standalone_screen.dart';
 import 'widgets/ibadia_app_shell.dart';
 
 Future<void> main() async {
@@ -11,7 +11,7 @@ Future<void> main() async {
     const ProviderScope(
       child: IbadiaFlavorApp(
         flavor: AppFlavor.arabiMalayalam,
-        home: ArabiMalayalamScreen(),
+        home: ArabiMalayalamStandaloneScreen(),
       ),
     ),
   );

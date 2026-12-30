@@ -14,11 +14,14 @@ import '../models/surah_model.dart';
 import '../providers/islamic_features_providers.dart';
 import '../providers/quran_providers.dart';
 import '../providers/update_provider.dart';
+import '../services/digital_ink_types.dart';
 import '../services/hive_db.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/prayer_alarm_bridge.dart';
 import '../services/storage_service.dart';
+import '../services/suite_links_bridge.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/web_pwa_widgets.dart';
@@ -148,6 +151,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _openStandaloneFeature('prayer_times');
     });
     MediaLibraryBridge.instance.setOnExternalFileHandler(_openExternalMedia);
+    SuiteLinksBridge.instance.setOnIncomingLinkHandler(_handleSuiteLink);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -161,7 +165,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           }
         }),
       );
+      unawaited(
+        SuiteLinksBridge.instance.consumeInitialLink().then((link) {
+          if (link != null && mounted) {
+            _handleSuiteLink(link);
+          }
+        }),
+      );
     });
+  }
+
+  void _handleSuiteLink(SuiteIncomingLink link) {
+    if (!mounted) return;
+    switch (link.module) {
+      case 'whiteboard':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WhiteboardScreen(
+              initialText: link.hasText ? link.text : null,
+              initialLanguage: link.lang == 'arabiMalayalam'
+                  ? WhiteboardLanguage.arabiMalayalam
+                  : null,
+            ),
+          ),
+        );
+        break;
+      case 'arabi-malayalam':
+        _openStandaloneFeature('arabi_malayalam');
+        break;
+      case 'tajweed':
+        _openStandaloneFeature('tajweed');
+        break;
+      case 'anyfile':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MediaLibraryScreen()),
+        );
+        break;
+      case 'quran':
+        setState(() => _tabIndex = 1);
+        break;
+    }
   }
 
   void _openExternalMedia(MediaLibraryItem item) {
@@ -178,6 +221,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void dispose() {
     PrayerAlarmBridge.instance.setOnOpenSurahHandler(null);
+    SuiteLinksBridge.instance.setOnIncomingLinkHandler(null);
     PrayerAlarmBridge.instance.setOnOpenPrayerTabHandler(null);
     MediaLibraryBridge.instance.setOnExternalFileHandler(null);
     WidgetsBinding.instance.removeObserver(this);
@@ -511,11 +555,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ? const [
                             AppBarFontSizeControls(),
                             TvModeActionButton(),
+                            AppSuiteHeaderButton(),
                             SizedBox(width: 6),
                           ]
                         : [
                             const AppBarFontSizeControls(),
                             const TvModeActionButton(),
+                            const AppSuiteHeaderButton(),
                             Builder(
                               builder: (drawerCtx) => IconButton(
                                 tooltip: t.settings,

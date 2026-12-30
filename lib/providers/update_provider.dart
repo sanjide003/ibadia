@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../services/android_updater_bridge.dart';
 import '../services/web_platform_bridge.dart';
 
@@ -266,11 +267,26 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
             continue;
           }
 
-          final int candidateBuild = _parseBuildNumber(parsed['buildNumber']);
+          // When reading the unified versions.json catalog, unwrap this flavor's entry.
+          Map<String, dynamic> effectiveManifest = parsed;
+          final rawApps = parsed['apps'];
+          if (rawApps is Map<String, dynamic>) {
+            final activeId = AppFlavorConfig.currentSpec.id;
+            final entry = rawApps[activeId];
+            if (entry is Map<String, dynamic>) {
+              effectiveManifest = entry;
+            } else {
+              lastError = 'flavor_missing_in_catalog';
+              continue;
+            }
+          }
+
+          final int candidateBuild =
+              _parseBuildNumber(effectiveManifest['buildNumber']);
           final String candidateVersion =
-              (parsed['version'] ?? '').toString().trim();
+              (effectiveManifest['version'] ?? '').toString().trim();
           final String candidatePkg =
-              (parsed['packageName'] ?? '').toString().trim();
+              (effectiveManifest['packageName'] ?? '').toString().trim();
 
           if (!kIsWeb) {
             // Reject Flutter's web version.json or any manifest missing a valid Android buildNumber.
@@ -291,7 +307,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
               (candidateBuild == bestBuild &&
                   _compareSemver(candidateVersion, bestVersion) > 0);
           if (isBetter) {
-            bestManifest = parsed;
+            bestManifest = effectiveManifest;
             bestBuild = candidateBuild;
             bestVersion = candidateVersion;
           }
@@ -329,7 +345,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       final resolvedDownloadUrl =
           (remoteApkUrl != null && remoteApkUrl.isNotEmpty)
               ? remoteApkUrl
-              : AppBranding.resolvedAndroidApkUrl;
+              : AppFlavorConfig.currentSpec.defaultApkUrl;
 
       final localCert = (state.installedCertSha256 ?? '').trim().toLowerCase();
       final bool certConflict = !kIsWeb &&
@@ -409,6 +425,9 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       final cleanOrigin = origin.replaceAll(RegExp(r'/+$'), '');
       return ['$cleanOrigin/app_version.json'];
     }
+    if (!AppFlavorConfig.currentSpec.isFullSuite) {
+      return AppFlavorConfig.catalogManifestCandidateUrls;
+    }
     return AppBranding.androidManifestCandidateUrls;
   }
 
@@ -436,7 +455,8 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
       return;
     }
 
-    final apkCandidates = AppBranding.androidApkCandidateUrls(state.downloadUrl);
+    final apkCandidates =
+        AppFlavorConfig.apkCandidateUrlsForActive(state.downloadUrl);
     if (apkCandidates.isEmpty) {
       state = state.copyWith(errorMessage: 'missing_apk_url');
       return;
@@ -591,7 +611,7 @@ class AppUpdateNotifier extends StateNotifier<AppUpdateState> {
   Future<void> openApkInBrowserFallback() async {
     final apkUrl = (state.downloadUrl != null && state.downloadUrl!.isNotEmpty)
         ? state.downloadUrl!
-        : AppBranding.resolvedAndroidApkUrl;
+        : AppFlavorConfig.currentSpec.defaultApkUrl;
     if (apkUrl.isEmpty) return;
 
     if (kIsWeb) {

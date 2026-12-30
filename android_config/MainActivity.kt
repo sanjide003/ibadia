@@ -120,6 +120,7 @@ class MainActivity : FlutterActivity() {
         private const val TTS_CHANNEL = "com.ibadia/arabic_tts"
         private const val MEDIA_CHANNEL = "com.ibadia/media_library"
         private const val SCANNER_CHANNEL = "com.ibadia/scanner"
+        private const val SUITE_LINKS_CHANNEL = "com.ibadia/suite_links"
         private const val REQ_POST_NOTIF = 4102
         private const val REQ_MEDIA_PERM = 4103
     }
@@ -127,12 +128,14 @@ class MainActivity : FlutterActivity() {
     private var alarmChannel: MethodChannel? = null
     private var ttsChannel: MethodChannel? = null
     private var mediaChannel: MethodChannel? = null
+    private var suiteLinksChannel: MethodChannel? = null
     private var arabicTts: TextToSpeech? = null
     private var arabicTtsReady = false
     private var arabicTtsUnavailable = false
     private var pendingTtsText: String? = null
     private var pendingLaunchAction: Map<String, Any>? = null
     private var pendingExternalMedia: Map<String, Any>? = null
+    private var pendingSuiteLink: Map<String, String>? = null
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaObserver: ContentObserver? = null
@@ -161,6 +164,7 @@ class MainActivity : FlutterActivity() {
         PrayerAlarmController.reconcileActiveDndState(applicationContext)
         pendingLaunchAction = extractLaunchAction(intent)
         pendingExternalMedia = MediaLibraryHelper.extractExternalMediaIntent(this, intent)
+        pendingSuiteLink = extractSuiteLink(intent)
     }
 
     override fun onResume() {
@@ -188,6 +192,64 @@ class MainActivity : FlutterActivity() {
                 pendingExternalMedia = extMedia
             }
         }
+        val suiteLink = extractSuiteLink(intent)
+        if (suiteLink != null) {
+            if (suiteLinksChannel != null) {
+                suiteLinksChannel?.invokeMethod("onIncomingSuiteLink", suiteLink)
+            } else {
+                pendingSuiteLink = suiteLink
+            }
+        }
+    }
+
+    private fun extractSuiteLink(intent: Intent?): Map<String, String>? {
+        if (intent == null) return null
+        val data = intent.data
+        if (data != null && data.scheme == "ibadia-suite") {
+            val module = (data.host ?: intent.getStringExtra("ibadia_module") ?: "").trim().lowercase()
+            val text = data.getQueryParameter("text") ?: intent.getStringExtra("ibadia_text") ?: ""
+            val lang = data.getQueryParameter("lang") ?: intent.getStringExtra("ibadia_lang") ?: ""
+            if (module.isNotEmpty() || text.isNotEmpty()) {
+                return mapOf("module" to module, "text" to text, "lang" to lang)
+            }
+        }
+        val extraModule = (intent.getStringExtra("ibadia_module") ?: "").trim().lowercase()
+        val extraText = intent.getStringExtra("ibadia_text") ?: ""
+        val extraLang = intent.getStringExtra("ibadia_lang") ?: ""
+        if (extraModule.isNotEmpty() || extraText.isNotEmpty()) {
+            return mapOf("module" to extraModule, "text" to extraText, "lang" to extraLang)
+        }
+        return null
+    }
+
+    private fun isPackageInstalled(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        return try {
+            packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildSuiteLaunchIntent(
+        packageName: String,
+        deepLinkUri: String,
+        module: String,
+        text: String,
+        lang: String,
+    ): Intent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri)).apply {
+            setPackage(packageName)
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (module.isNotEmpty()) putExtra("ibadia_module", module)
+            if (text.isNotEmpty()) putExtra("ibadia_text", text)
+            if (lang.isNotEmpty()) putExtra("ibadia_lang", lang)
+        }
+        return intent
     }
 
     override fun onPictureInPictureModeChanged(
@@ -220,6 +282,75 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        suiteLinksChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SUITE_LINKS_CHANNEL)
+        suiteLinksChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumeInitialSuiteLink" -> {
+                    val data = pendingSuiteLink
+                    pendingSuiteLink = null
+                    result.success(data)
+                }
+                "isPackageInstalled" -> {
+                    val pkg = call.argument<String>("packageName") ?: ""
+                    result.success(isPackageInstalled(pkg))
+                }
+                "launchSuiteTarget" -> {
+                    val targetPkg = (call.argument<String>("targetPackage") ?: "").trim()
+                    val fullPkg = (call.argument<String>("fullPackage") ?: "").trim()
+                    val deepLinkUri = (call.argument<String>("deepLinkUri") ?: "").trim()
+                    val fallbackWebUrl = (call.argument<String>("fallbackWebUrl") ?: "").trim()
+                    val module = (call.argument<String>("module") ?: "").trim()
+                    val text = call.argument<String>("text") ?: ""
+                    val lang = call.argument<String>("lang") ?: ""
+
+                    val launchedTarget = if (targetPkg.isNotEmpty() && targetPkg != packageName && isPackageInstalled(targetPkg)) {
+                        try {
+                            val i = buildSuiteLaunchIntent(targetPkg, deepLinkUri, module, text, lang)
+                            startActivity(i)
+                            "standalone"
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+
+                    if (launchedTarget != null) {
+                        result.success(launchedTarget)
+                        return@setMethodCallHandler
+                    }
+
+                    val launchedFull = if (fullPkg.isNotEmpty() && fullPkg != packageName && isPackageInstalled(fullPkg)) {
+                        try {
+                            val i = buildSuiteLaunchIntent(fullPkg, deepLinkUri, module, text, lang)
+                            startActivity(i)
+                            "full"
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else null
+
+                    if (launchedFull != null) {
+                        result.success(launchedFull)
+                        return@setMethodCallHandler
+                    }
+
+                    if (fallbackWebUrl.isNotEmpty()) {
+                        try {
+                            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackWebUrl)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(webIntent)
+                            result.success("web")
+                        } catch (_: Exception) {
+                            result.success("failed")
+                        }
+                    } else {
+                        result.success("failed")
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         mediaChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_CHANNEL)
         mediaChannel?.setMethodCallHandler { call, result ->

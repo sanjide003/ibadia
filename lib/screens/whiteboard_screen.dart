@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../providers/tv_annotation_provider.dart';
@@ -16,14 +17,17 @@ import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../services/local_bytes_store.dart';
+import '../services/suite_links_bridge.dart';
 import '../services/unified_card_export.dart';
 import '../services/whiteboard_intelligence.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/image_filter_utils.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import '../widgets/whiteboard_harakat_keypad.dart';
 import '../widgets/whiteboard_image_editor.dart';
+import 'settings_screen.dart';
 
 enum _WhiteboardMode { handwriteToText, freehandDraw, eraser }
 
@@ -357,11 +361,38 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       if (mounted) {
         unawaited(_refreshGalleryNotes());
       }
+      if (AppFlavorConfig.active == AppFlavor.whiteboard) {
+        SuiteLinksBridge.instance.setOnIncomingLinkHandler(_applyIncomingSuiteLink);
+        final incoming = await SuiteLinksBridge.instance.consumeInitialLink();
+        if (incoming != null && incoming.hasText && mounted) {
+          _applyIncomingSuiteLink(incoming);
+        }
+      }
     });
+  }
+
+  void _applyIncomingSuiteLink(SuiteIncomingLink link) {
+    final text = (link.text ?? '').trim();
+    if (!mounted || text.isEmpty) return;
+    final WhiteboardLanguage lang = link.lang == 'arabiMalayalam'
+        ? WhiteboardLanguage.arabiMalayalam
+        : _language;
+    _bumpState(() {
+      _language = lang;
+      _showGallery = false;
+    });
+    _appendTextToNotebook(
+      text,
+      lang,
+      joinWithSpace: false,
+    );
   }
 
   @override
   void dispose() {
+    if (AppFlavorConfig.active == AppFlavor.whiteboard) {
+      SuiteLinksBridge.instance.setOnIncomingLinkHandler(null);
+    }
     _autoConvertTimer?.cancel();
     _phoneticCtrl.dispose();
     _scrollController.dispose();
@@ -3859,9 +3890,11 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     required TextAlign currentAlign,
   }) {
     if (_showGallery) {
+      final bool isStandaloneBoard =
+          AppFlavorConfig.active == AppFlavor.whiteboard;
       return AppBar(
         centerTitle: false,
-        titleSpacing: 4,
+        titleSpacing: isStandaloneBoard ? 12 : 4,
         toolbarHeight: tvModeEnabled ? kToolbarHeight : 52,
         backgroundColor: headerBg,
         foregroundColor: Colors.white,
@@ -3869,20 +3902,49 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         shadowColor: Colors.transparent,
         scrolledUnderElevation: 0,
         elevation: 0,
-        leading: IconButton(
-          tooltip: t.backToHome,
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          t.actionWhiteboard,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 17,
-            color: Colors.white,
-          ),
+        automaticallyImplyLeading: !isStandaloneBoard,
+        leading: isStandaloneBoard
+            ? null
+            : IconButton(
+                tooltip: t.backToHome,
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isStandaloneBoard) ...[
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  AppBranding.logoAsset,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 9),
+            ],
+            Flexible(
+              child: Text(
+                isStandaloneBoard ? 'Ibadia Whiteboard' : t.actionWhiteboard,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           if (tvModeEnabled)
@@ -3901,7 +3963,21 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
             )
           else ...[
             const TvModeActionButton(compact: true),
-            const SizedBox(width: 6),
+            const AppSuiteHeaderButton(compact: true),
+            if (isStandaloneBoard)
+              Builder(
+                builder: (drawerCtx) => IconButton(
+                  tooltip: t.settings,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.settings_rounded,
+                    color: Colors.white,
+                    size: 21,
+                  ),
+                  onPressed: () => Scaffold.of(drawerCtx).openEndDrawer(),
+                ),
+              ),
+            const SizedBox(width: 4),
           ],
         ],
       );
@@ -4834,6 +4910,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           },
           child: Scaffold(
             backgroundColor: boardBg,
+            endDrawer: AppFlavorConfig.active == AppFlavor.whiteboard
+                ? const CompactSettingsDrawer(scope: SettingsScope.standalone)
+                : null,
             appBar: _buildAppBar(
               t: t,
               headerBg: headerBg,

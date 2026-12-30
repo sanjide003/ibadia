@@ -6,19 +6,23 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../data/tajweed_chart_data.dart';
 import '../data/tajweed_primer_data.dart';
 import '../data/ttq_curriculum_data.dart';
 import '../providers/quran_providers.dart';
+import '../providers/update_provider.dart';
 import '../services/tajweed_chart_export_service.dart';
 import '../services/ttq_audio_service.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/tajweed_widgets.dart';
 import '../widgets/ttq_audio_button.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'makharij_atlas_screen.dart';
+import 'settings_screen.dart';
 
 Future<void> openTajweedHub(
   BuildContext context, {
@@ -66,6 +70,8 @@ class TajweedHubScreen extends ConsumerWidget {
     final expLang = t.explanationLang;
     final double scale = AppTypography.unifiedScale(settings);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool isStandaloneApp = AppFlavorConfig.active == AppFlavor.tajweed;
+    final updateState = ref.watch(updateProvider);
 
     return Directionality(
       textDirection: t.textDirection,
@@ -83,6 +89,25 @@ class TajweedHubScreen extends ConsumerWidget {
           title: settings.tvModeEnabled
               ? Row(
                   children: [
+                    if (isStandaloneApp) ...[
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            width: 1,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset(
+                          AppBranding.logoAsset,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                    ],
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 200),
                       child: Text(
@@ -97,32 +122,104 @@ class TajweedHubScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: TvHeaderControlsInline(),
+                        child: Builder(
+                          builder: (drawerCtx) => TvHeaderControlsInline(
+                            onOpenSettings: isStandaloneApp
+                                ? () => Scaffold.of(drawerCtx).openEndDrawer()
+                                : null,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 )
-              : Text(
-                  t.tajweedGuideTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize:
-                        MediaQuery.sizeOf(context).width < 380 ? 16.5 : 19,
-                  ),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isStandaloneApp) ...[
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            width: 1,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset(
+                          AppBranding.logoAsset,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                    ],
+                    Flexible(
+                      child: Text(
+                        t.tajweedGuideTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: MediaQuery.sizeOf(context).width < 380
+                              ? 16.5
+                              : 19,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
           actions: settings.tvModeEnabled
               ? const [SizedBox.shrink()]
-              : const [
-                  AppBarFontSizeControls(),
-                  TvModeActionButton(),
-                  SizedBox(width: 4),
+              : [
+                  const AppBarFontSizeControls(),
+                  const TvModeActionButton(),
+                  const AppSuiteHeaderButton(),
+                  if (isStandaloneApp)
+                    Builder(
+                      builder: (drawerCtx) => IconButton(
+                        tooltip: t.settings,
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const Icon(
+                              Icons.settings_rounded,
+                              color: Colors.white,
+                            ),
+                            if (updateState.updateAvailable)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: BoxDecoration(
+                                    color: AppBranding.accentGold,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: pal.headerBg,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        onPressed: () =>
+                            Scaffold.of(drawerCtx).openEndDrawer(),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 4),
                 ],
         ),
+        endDrawer: isStandaloneApp
+            ? const CompactSettingsDrawer(scope: SettingsScope.standalone)
+            : null,
         body: NoTextScaling(
           child: ListView(
             padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),

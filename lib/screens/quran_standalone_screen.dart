@@ -7,9 +7,11 @@ import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../models/surah_model.dart';
 import '../providers/quran_providers.dart';
+import '../providers/update_provider.dart';
 import '../services/storage_service.dart';
 import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/tv_mode_widgets.dart';
+import '../widgets/web_pwa_widgets.dart';
 import 'export_screen.dart';
 import 'settings_screen.dart';
 import 'surah_reader_screen.dart';
@@ -68,9 +70,11 @@ class _QuranStandaloneScreenState extends ConsumerState<QuranStandaloneScreen> {
     final surahsAsync = ref.watch(surahListProvider);
     final lastRead = ref.watch(lastReadProvider);
     final bookmarks = ref.watch(bookmarksProvider);
+    final updateState = ref.watch(updateProvider);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSepia = settings.themeMode == 'sepia';
+    final headerBg = AppBranding.headerColor(isDark: isDark);
     final canvasBg = AppBranding.canvasColor(isDark: isDark, isSepia: isSepia);
     final cardBg = AppBranding.cardColor(isDark: isDark, isSepia: isSepia);
     final cardBorder =
@@ -106,19 +110,150 @@ class _QuranStandaloneScreenState extends ConsumerState<QuranStandaloneScreen> {
       child: Scaffold(
         backgroundColor: canvasBg,
         appBar: AppBar(
-          title: Text(
-            appBarTitle,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Ibadia App Suite',
-              icon: const Icon(Icons.apps_rounded),
-              onPressed: () => showStandaloneAppsSheet(context),
-            ),
-          ],
+          centerTitle: false,
+          titleSpacing: settings.tvModeEnabled ? 10 : 12,
+          backgroundColor: headerBg,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          elevation: 0,
+          title: settings.tvModeEnabled
+              ? Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                          width: 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        AppBranding.logoAsset,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 185),
+                      child: Text(
+                        appBarTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Builder(
+                          builder: (drawerCtx) => TvHeaderControlsInline(
+                            onOpenSettings: _bottomIndex == 4
+                                ? null
+                                : () => Scaffold.of(drawerCtx).openEndDrawer(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                          width: 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        AppBranding.logoAsset,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Flexible(
+                      child: Text(
+                        appBarTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: MediaQuery.sizeOf(context).width < 380
+                              ? 16.5
+                              : 19,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+          actions: settings.tvModeEnabled
+              ? const [SizedBox.shrink()]
+              : [
+                  const AppBarFontSizeControls(),
+                  const TvModeActionButton(),
+                  const AppSuiteHeaderButton(),
+                  if (_bottomIndex != 4)
+                    Builder(
+                      builder: (drawerCtx) => IconButton(
+                        tooltip: t.settings,
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const Icon(
+                              Icons.settings_rounded,
+                              color: Colors.white,
+                            ),
+                            if (updateState.updateAvailable)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: BoxDecoration(
+                                    color: AppBranding.accentGold,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: headerBg,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        onPressed: () =>
+                            Scaffold.of(drawerCtx).openEndDrawer(),
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 4),
+                ],
         ),
-        body: IndexedStack(
+        endDrawer: _bottomIndex == 4
+            ? null
+            : const CompactSettingsDrawer(scope: SettingsScope.quran),
+        body: Column(
+          children: [
+            OfflineStatusBanner(strings: t),
+            Expanded(
+              child: IndexedStack(
           index: _bottomIndex,
           children: [
             _buildSurahTab(
@@ -156,6 +291,9 @@ class _QuranStandaloneScreenState extends ConsumerState<QuranStandaloneScreen> {
               cardBg: cardBg,
               cardBorder: cardBorder,
               hPad: hPad,
+            ),
+              ],
+            ),
             ),
           ],
         ),
@@ -659,6 +797,12 @@ class _QuranStandaloneScreenState extends ConsumerState<QuranStandaloneScreen> {
               const QuranSettingsSection(),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        HomeAppUpdatesCard(
+          strings: t,
+          cardBg: cardBg,
+          cardBorder: cardBorder,
         ),
         const SizedBox(height: 14),
         StandaloneAppsCard(cardBg: cardBg, cardBorder: cardBorder),

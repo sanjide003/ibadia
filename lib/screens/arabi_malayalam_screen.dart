@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/digital_ink_types.dart';
 import '../services/export_service.dart';
+import '../services/suite_links_bridge.dart';
 import '../services/unified_card_export.dart';
 import '../widgets/arabi_malayalam_studio_tab.dart';
 import '../widgets/tv_mode_widgets.dart';
@@ -55,17 +57,43 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
     await ExportService.shareText(am, subject: t.actionArabiMalayalam);
   }
 
-  void _sendToWhiteboard() {
+  Future<void> _sendToWhiteboard() async {
     final am = UnifiedCardExport.formatText([_studioCtrl.text]);
     if (am.isEmpty) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WhiteboardScreen(
-          initialText: am,
-          initialLanguage: WhiteboardLanguage.arabiMalayalam,
+
+    // Inside Full Ibadia, open Whiteboard directly in-process.
+    if (AppFlavorConfig.active == AppFlavor.full) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WhiteboardScreen(
+            initialText: am,
+            initialLanguage: WhiteboardLanguage.arabiMalayalam,
+          ),
         ),
-      ),
+      );
+      return;
+    }
+
+    // In standalone Arabi-Malayalam:
+    //   1. Open Ibadia Whiteboard APK if installed
+    //   2. Else open Full Ibadia APK straight into Whiteboard
+    //   3. Else open Web Whiteboard PWA with text query param
+    final res = await SuiteLinksBridge.instance.launchModule(
+      AppFlavor.whiteboard,
+      text: am,
+      lang: 'arabiMalayalam',
     );
+    if (!mounted) return;
+    if (res == SuiteLaunchTarget.failed) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WhiteboardScreen(
+            initialText: am,
+            initialLanguage: WhiteboardLanguage.arabiMalayalam,
+          ),
+        ),
+      );
+    }
   }
 
   Future<Uint8List> _renderCardPngBytes() async {

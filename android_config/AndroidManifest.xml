@@ -61,6 +61,12 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ibadia-suite" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
@@ -170,6 +176,12 @@
     </application>
 
     <queries>
+        <package android:name="com.ibadia.ibadia" />
+        <package android:name="com.ibadia.quran" />
+        <package android:name="com.ibadia.tajweed" />
+        <package android:name="com.ibadia.anyfile" />
+        <package android:name="com.ibadia.whiteboard" />
+        <package android:name="com.ibadia.arabimalayalam" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
@@ -177,6 +189,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="ibadia-suite" />
         </intent>
     </queries>
 </manifest>

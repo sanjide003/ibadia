@@ -18,7 +18,7 @@ import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'features_views.dart';
 
-enum SettingsScope { quran, features, ibadah, all }
+enum SettingsScope { quran, features, ibadah, standalone, all }
 
 /// Modular Ibadah & Salah Guide display toggles (Arabic-only default + study aids).
 class IbadahSettingsSection extends ConsumerWidget {
@@ -1229,6 +1229,8 @@ class CompactSettingsDrawer extends ConsumerWidget {
         title = t.featuresSettingsTitle;
       case SettingsScope.ibadah:
         title = t.ibadahSettingsTitle;
+      case SettingsScope.standalone:
+        title = t.settings;
       case SettingsScope.all:
         title = t.settings;
     }
@@ -1291,6 +1293,27 @@ class CompactSettingsDrawer extends ConsumerWidget {
                     if (scope == SettingsScope.all) ...[
                       const Divider(height: 30),
                       const IbadahSettingsSection(),
+                    ],
+                    if (scope == SettingsScope.standalone ||
+                        scope == SettingsScope.quran ||
+                        scope == SettingsScope.all) ...[
+                      const Divider(height: 28),
+                      HomeAppUpdatesCard(
+                        strings: t,
+                        cardBg: Theme.of(context).colorScheme.surfaceContainerLowest,
+                        cardBorder: Theme.of(context)
+                            .colorScheme
+                            .outlineVariant
+                            .withValues(alpha: 0.55),
+                      ),
+                      const SizedBox(height: 12),
+                      StandaloneAppsCard(
+                        cardBg: Theme.of(context).colorScheme.surfaceContainerLowest,
+                        cardBorder: Theme.of(context)
+                            .colorScheme
+                            .outlineVariant
+                            .withValues(alpha: 0.55),
+                      ),
                     ],
                     const Divider(height: 28),
                     _AppBrandFooterCard(strings: t),

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../core/config/app_branding.dart';
 import '../core/config/app_flavor.dart';
 import '../providers/quran_providers.dart';
+import '../services/suite_links_bridge.dart';
 import '../services/web_platform_bridge.dart';
 import 'web_pwa_widgets.dart';
 
@@ -41,6 +42,28 @@ class _FlavorReleaseEntry {
       apkSizeMb: resolvedMb,
       apkUrl: json['apkUrl']?.toString(),
       webUrl: json['webUrl']?.toString(),
+    );
+  }
+}
+
+/// Reusable AppBar icon button opening the Ibadia App Suite switcher from ANY
+/// screen header across all 6 apps.
+class AppSuiteHeaderButton extends StatelessWidget {
+  final bool compact;
+
+  const AppSuiteHeaderButton({super.key, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Ibadia App Suite',
+      visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+      icon: Icon(
+        Icons.apps_rounded,
+        color: Colors.white,
+        size: compact ? 21 : 23,
+      ),
+      onPressed: () => showStandaloneAppsSheet(context),
     );
   }
 }
@@ -127,7 +150,7 @@ class StandaloneAppsCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Standalone Ibadia Apps',
+                  'Ibadia App Suite',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -140,7 +163,7 @@ class StandaloneAppsCard extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(
             isStandaloneFlavor
-                ? 'You are using ${current.displayName}. Open the full Ibadia suite or install other lightweight modules separately.'
+                ? 'You are using ${current.displayName}. Switch to the full Ibadia suite or open/install other lightweight modules.'
                 : 'Install smaller standalone apps for Quran, Tajweed, AnyFile, Whiteboard, or Arabi-Malayalam — web apps share your saved data automatically.',
             style: TextStyle(
               fontSize: 12.5,
@@ -151,9 +174,11 @@ class StandaloneAppsCard extends ConsumerWidget {
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: () => showStandaloneAppsSheet(context),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: const Text('Browse All 6 Apps (PWA & APK)'),
+            icon: const Icon(Icons.apps_rounded, size: 18),
+            label: const Text('Browse All 6 Apps (Open / Web / APK)'),
             style: FilledButton.styleFrom(
+              backgroundColor: AppBranding.headerEmerald,
+              foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -179,6 +204,7 @@ class _StandaloneAppsSheetContent extends ConsumerStatefulWidget {
 class _StandaloneAppsSheetContentState
     extends ConsumerState<_StandaloneAppsSheetContent> {
   Map<String, _FlavorReleaseEntry> _catalog = const {};
+  final Set<String> _installedIds = <String>{};
   bool _loading = true;
 
   @override
@@ -188,10 +214,23 @@ class _StandaloneAppsSheetContentState
   }
 
   Future<void> _load() async {
-    final data = await _fetchFlavorCatalog();
+    final catalogFuture = _fetchFlavorCatalog();
+    final installed = <String>{};
+    if (SuiteLinksBridge.instance.isNativeAndroid) {
+      for (final spec in AppFlavorConfig.all) {
+        if (spec.flavor == AppFlavorConfig.active) continue;
+        final ok = await SuiteLinksBridge.instance
+            .isAppInstalled(spec.androidPackageId);
+        if (ok) installed.add(spec.id);
+      }
+    }
+    final data = await catalogFuture;
     if (!mounted) return;
     setState(() {
       _catalog = data;
+      _installedIds
+        ..clear()
+        ..addAll(installed);
       _loading = false;
     });
   }
@@ -209,10 +248,25 @@ class _StandaloneAppsSheetContentState
     }
   }
 
+  Future<void> _openSmart(AppFlavorSpec spec) async {
+    final t = ref.read(stringsProvider);
+    final res = await SuiteLinksBridge.instance.launchModule(spec.flavor);
+    if (!mounted) return;
+    if (res == SuiteLaunchTarget.failed) {
+      showTopForegroundNotice(
+        context,
+        message: 'Could not open ${spec.displayName}',
+        textDirection: t.textDirection,
+        isError: true,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final activeFlavor = AppFlavorConfig.active;
+    final bool isAndroidNative = SuiteLinksBridge.instance.isNativeAndroid;
 
     return Column(
       children: [
@@ -229,7 +283,21 @@ class _StandaloneAppsSheetContentState
           padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
           child: Row(
             children: [
-              Icon(Icons.apps_rounded, color: cs.primary, size: 22),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppBranding.headerEmerald.withValues(alpha: 0.25),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  AppBranding.logoAsset,
+                  fit: BoxFit.cover,
+                ),
+              ),
               const SizedBox(width: 10),
               const Expanded(
                 child: Column(
@@ -243,7 +311,7 @@ class _StandaloneAppsSheetContentState
                       ),
                     ),
                     Text(
-                      'Download only the modules you need',
+                      'Open online or download standalone APKs',
                       style: TextStyle(fontSize: 12),
                     ),
                   ],
@@ -267,13 +335,16 @@ class _StandaloneAppsSheetContentState
             itemBuilder: (context, index) {
               final spec = AppFlavorConfig.all[index];
               final isCurrent = spec.flavor == activeFlavor;
+              final isInstalled = _installedIds.contains(spec.id);
               final entry = _catalog[spec.id];
-              final apkUrl = (entry?.apkUrl != null && entry!.apkUrl!.isNotEmpty)
-                  ? entry.apkUrl!
-                  : spec.defaultApkUrl;
-              final webUrl = (entry?.webUrl != null && entry!.webUrl!.isNotEmpty)
-                  ? entry.webUrl!
-                  : spec.webUrl;
+              final apkUrl =
+                  (entry?.apkUrl != null && entry!.apkUrl!.isNotEmpty)
+                      ? entry.apkUrl!
+                      : spec.defaultApkUrl;
+              final webUrl =
+                  (entry?.webUrl != null && entry!.webUrl!.isNotEmpty)
+                      ? entry.webUrl!
+                      : spec.webUrl;
               final sizeText = entry?.apkSizeMb != null
                   ? '${entry!.apkSizeMb!.toStringAsFixed(1)} MB APK'
                   : (_loading ? 'Checking size...' : 'Standalone APK');
@@ -282,12 +353,12 @@ class _StandaloneAppsSheetContentState
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: isCurrent
-                      ? spec.accentColor.withValues(alpha: 0.08)
+                      ? AppBranding.headerEmerald.withValues(alpha: 0.08)
                       : cs.surfaceContainerLowest,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: isCurrent
-                        ? spec.accentColor.withValues(alpha: 0.65)
+                        ? AppBranding.headerEmerald.withValues(alpha: 0.65)
                         : cs.outlineVariant.withValues(alpha: 0.6),
                     width: isCurrent ? 1.4 : 1.0,
                   ),
@@ -301,12 +372,13 @@ class _StandaloneAppsSheetContentState
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: spec.accentColor.withValues(alpha: 0.14),
+                            color: AppBranding.headerEmerald
+                                .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             spec.icon,
-                            color: spec.accentColor,
+                            color: AppBranding.headerEmerald,
                             size: 21,
                           ),
                         ),
@@ -336,13 +408,34 @@ class _StandaloneAppsSheetContentState
                                         vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: spec.accentColor,
+                                        color: AppBranding.headerEmerald,
                                         borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: const Text(
                                         'Current',
                                         style: TextStyle(
                                           color: Colors.white,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ] else if (isInstalled) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppBranding.primaryEmerald
+                                            .withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: const Text(
+                                        'Installed',
+                                        style: TextStyle(
+                                          color: AppBranding.headerEmerald,
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -381,10 +474,21 @@ class _StandaloneAppsSheetContentState
                           child: OutlinedButton.icon(
                             onPressed: isCurrent && kIsWeb
                                 ? null
-                                : () => _openUrl(webUrl, spec.displayName),
-                            icon: const Icon(Icons.public_rounded, size: 16),
+                                : () => isAndroidNative && isInstalled
+                                    ? _openSmart(spec)
+                                    : _openUrl(webUrl, spec.displayName),
+                            icon: Icon(
+                              isAndroidNative && isInstalled
+                                  ? Icons.launch_rounded
+                                  : Icons.public_rounded,
+                              size: 16,
+                            ),
                             label: Text(
-                              isCurrent && kIsWeb ? 'Open Now' : 'Web App',
+                              isCurrent && kIsWeb
+                                  ? 'Open Now'
+                                  : (isAndroidNative && isInstalled
+                                      ? 'Open App'
+                                      : 'Web App'),
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: OutlinedButton.styleFrom(
@@ -404,12 +508,12 @@ class _StandaloneAppsSheetContentState
                             onPressed: () =>
                                 _openUrl(apkUrl, '${spec.displayName} APK'),
                             icon: const Icon(Icons.android_rounded, size: 16),
-                            label: const Text(
-                              'Get APK',
+                            label: Text(
+                              isInstalled ? 'Update APK' : 'Get APK',
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: FilledButton.styleFrom(
-                              backgroundColor: spec.accentColor,
+                              backgroundColor: AppBranding.headerEmerald,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,

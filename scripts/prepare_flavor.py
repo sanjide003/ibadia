@@ -77,7 +77,7 @@ FLAVORS: Dict[str, dict] = {
         "base_href": "/quran/",
         "package_id": "com.ibadia.quran",
         "apk_name": "Ibadia-Quran.apk",
-        "theme_color": "#047857",
+        "theme_color": "#065F46",
         "description": (
             "Ibadia Quran — Lightweight offline Quran reader with Mushaf & Verse "
             "modes, bookmarks, audio recitation, and PDF/PNG export."
@@ -118,7 +118,7 @@ FLAVORS: Dict[str, dict] = {
         "base_href": "/tajweed/",
         "package_id": "com.ibadia.tajweed",
         "apk_name": "Ibadia-Tajweed.apk",
-        "theme_color": "#0F766E",
+        "theme_color": "#065F46",
         "description": (
             "Ibadia Tajweed — Tajweed Primer, interactive Makharij Atlas, "
             "and TTQ curriculum with audio guides."
@@ -157,7 +157,7 @@ FLAVORS: Dict[str, dict] = {
         "base_href": "/anyfile/",
         "package_id": "com.ibadia.anyfile",
         "apk_name": "Ibadia-AnyFile.apk",
-        "theme_color": "#1D4ED8",
+        "theme_color": "#065F46",
         "description": (
             "Ibadia AnyFile — PDF, Word, Excel, PowerPoint, Image editor, "
             "Document Scanner, Audio, and Video classroom studio."
@@ -187,7 +187,7 @@ FLAVORS: Dict[str, dict] = {
         "base_href": "/whiteboard/",
         "package_id": "com.ibadia.whiteboard",
         "apk_name": "Ibadia-Whiteboard.apk",
-        "theme_color": "#0E7490",
+        "theme_color": "#065F46",
         "description": (
             "Ibadia Whiteboard — Classroom whiteboard with freehand ink, "
             "handwriting input, image editing, and PNG export."
@@ -222,7 +222,7 @@ FLAVORS: Dict[str, dict] = {
         "base_href": "/arabi-malayalam/",
         "package_id": "com.ibadia.arabimalayalam",
         "apk_name": "Ibadia-ArabiMalayalam.apk",
-        "theme_color": "#B45309",
+        "theme_color": "#065F46",
         "description": (
             "Ibadia Arabi-Malayalam — Arabi-Malayalam converter, script studio, "
             "and shareable PNG card creator."
@@ -495,11 +495,17 @@ def cmd_android(flavor_id: str) -> None:
             m_text,
         )
 
-    # Strip file-viewer intent filters on non-AnyFile standalone apps
+    # Strip file-viewer intent filters on non-AnyFile standalone apps,
+    # while ALWAYS preserving the ibadia-suite cross-app deep-link filter.
     if not spec["keep_file_intents"]:
+        def _keep_or_drop_filter(match: re.Match[str]) -> str:
+            block = match.group(0)
+            if 'android:scheme="ibadia-suite"' in block:
+                return block
+            return ""
         m_text = re.sub(
             r'\s*<intent-filter>\s*<action android:name="android\.intent\.action\.VIEW"[\s\S]*?</intent-filter>',
-            "",
+            _keep_or_drop_filter,
             m_text,
         )
 
