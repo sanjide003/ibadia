@@ -1,4 +1,4 @@
-name: Build Ibadia Android APK
+name: Build Ibadia Android APKs (Multi-App Matrix)
 
 on:
   push:
@@ -16,10 +16,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
-      contents: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [full, quran, tajweed, anyfile, whiteboard, arabi-malayalam]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve flavor metadata
+        id: meta
+        run: |
+          echo "entrypoint=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field entrypoint)" >> "$GITHUB_OUTPUT"
+          echo "display_name=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field display_name)" >> "$GITHUB_OUTPUT"
+          echo "package_id=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field package_id)" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field apk_name)" >> "$GITHUB_OUTPUT"
+          echo "subpath=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field subpath)" >> "$GITHUB_OUTPUT"
+          echo "needs_opencv=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field needs_opencv)" >> "$GITHUB_OUTPUT"
+          echo "needs_pdfbox=$(python3 scripts/prepare_flavor.py info --flavor '${{ matrix.flavor }}' --field needs_pdfbox)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -34,7 +49,6 @@ jobs:
           cache: true
 
       - name: Preserve consistent Android signing keystore
-        id: debug_keystore_cache
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -48,9 +62,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-v1-${{ runner.os }}-${{ hashFiles('pubspec.yaml', '.github/workflows/android-build.yml') }}
+          key: gradle-v2-${{ runner.os }}-${{ matrix.flavor }}-${{ hashFiles('pubspec.yaml', '.github/workflows/android-build.yml', 'scripts/prepare_flavor.py') }}
           restore-keys: |
-            gradle-v1-${{ runner.os }}-
+            gradle-v2-${{ runner.os }}-${{ matrix.flavor }}-
+            gradle-v2-${{ runner.os }}-
 
       - name: Validate and configure Android signing keystore
         env:
@@ -163,8 +178,6 @@ jobs:
               for k, v in desired.items():
                   kept_lines.append(f"{k}={v}")
               props_path.write_text("\n".join(kept_lines) + "\n")
-              print("=== Configured android/gradle.properties ===")
-              print(props_path.read_text())
           PY
 
       - name: Apply Custom Android Manifest, FileProvider, Splash & Updater MainActivity
@@ -178,67 +191,10 @@ jobs:
           cp android_config/MainActivity.kt android/app/src/main/kotlin/com/ibadia/ibadia/MainActivity.kt
           cp android_config/proguard-rules.pro android/app/proguard-rules.pro
 
-      - name: Add Offline PDFBox-Android, OpenCV & ProGuard Rules
+      - name: Apply flavor trimming (assets, fonts, app ID, permissions & native libs)
         run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          if not p.exists():
-              raise RuntimeError("android/app/build.gradle.kts not found")
-          text = p.read_text()
-          deps_to_add = [
-              ("com.tom-roush:pdfbox-android", '    implementation("com.tom-roush:pdfbox-android:2.0.27.0")\n'),
-              ("org.opencv:opencv", '    implementation("org.opencv:opencv:4.14.0")\n'),
-          ]
-          for marker, dep_line in deps_to_add:
-              if marker not in text:
-                  if "dependencies {" in text:
-                      text = text.replace("dependencies {\n", "dependencies {\n" + dep_line, 1)
-                  else:
-                      text = text + "\ndependencies {\n" + dep_line + "}\n"
-                  print(f"Injected {marker} dependency into android/app/build.gradle.kts")
-              else:
-                  print(f"{marker} dependency already present")
-
-          if "libc++_shared.so" not in text:
-              packaging_block = (
-                  '\n    packaging {\n'
-                  '        jniLibs.pickFirsts.add("**/libc++_shared.so")\n'
-                  '    }\n'
-              )
-              if re.search(r'\nandroid\s*\{', text):
-                  text, p_count = re.subn(
-                      r'(\nandroid\s*\{)',
-                      r'\1' + packaging_block,
-                      text,
-                      count=1,
-                  )
-                  if p_count == 1:
-                      print("Injected libc++_shared.so pickFirst packaging block")
-              else:
-                  print("Warning: android { block not found for packaging block")
-
-          if "proguard-rules.pro" not in text:
-              proguard_block = (
-                  '\n            proguardFiles(\n'
-                  '                getDefaultProguardFile("proguard-android-optimize.txt"),\n'
-                  '                "proguard-rules.pro"\n'
-                  '            )'
-              )
-              text, count = re.subn(
-                  r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
-                  r'\1' + proguard_block,
-                  text,
-                  count=1,
-              )
-              if count != 1:
-                  raise RuntimeError(f"Failed to inject proguardFiles into release buildType (matched {count} times)")
-              print("Injected proguard-rules.pro into release buildType")
-          else:
-              print("proguard-rules.pro already referenced")
-          p.write_text(text)
-          PY
+          python3 scripts/prepare_flavor.py pubspec --flavor "${{ matrix.flavor }}"
+          python3 scripts/prepare_flavor.py android --flavor "${{ matrix.flavor }}"
 
       - name: Configure release keystore signing if secret is present
         if: env.USE_RELEASE_KEYSTORE == 'true'
@@ -291,24 +247,29 @@ jobs:
       - name: Generate Android Launcher Icons
         run: dart run flutter_launcher_icons
 
-      - name: Analyze Dart code
+      - name: Analyze Dart code (full flavor)
+        if: matrix.flavor == 'full'
         run: flutter analyze --no-fatal-infos
 
-      - name: Build Single Universal Release APK
+      - name: Build Universal Release APK for ${{ matrix.flavor }}
         env:
           QURAN_API_KEY: ${{ secrets.QURAN_API_KEY }}
           WEB_APP_URL: ${{ vars.WEB_APP_URL }}
           GRADLE_OPTS: "-Dorg.gradle.daemon=false -Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
         run: |
           BUILD_NUMBER=$((1000 + ${{ github.run_number }}))
-          APK_LINK="https://github.com/${{ github.repository }}/releases/download/latest/Ibadia.apk"
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          ENTRYPOINT="${{ steps.meta.outputs.entrypoint }}"
+          APK_LINK="https://github.com/${{ github.repository }}/releases/download/latest/${APK_NAME}"
           MANIFEST_LINK="https://github.com/${{ github.repository }}/releases/download/latest/version.json"
           SHARE_WEB_URL="${WEB_APP_URL:-https://ibadia.vercel.app}"
           BUILD_SUCCESS=0
           for attempt in 1 2; do
-            echo "APK build attempt ${attempt}/2..."
+            echo "[${{ matrix.flavor }}] APK build attempt ${attempt}/2..."
             if timeout 18m flutter build apk --release \
+              -t "${ENTRYPOINT}" \
               --build-number="${BUILD_NUMBER}" \
+              --dart-define=IBADIA_FLAVOR="${{ matrix.flavor }}" \
               --dart-define=QURAN_API_KEY="${QURAN_API_KEY}" \
               --dart-define=ANDROID_APK_URL="${APK_LINK}" \
               --dart-define=WEB_APP_URL="${SHARE_WEB_URL}" \
@@ -323,57 +284,58 @@ jobs:
             sleep 10
           done
           if [ "${BUILD_SUCCESS}" -ne 1 ]; then
-            echo "ERROR: flutter build apk failed after 2 attempts."
+            echo "ERROR: flutter build apk failed for flavor '${{ matrix.flavor }}' after 2 attempts."
             exit 1
           fi
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Ibadia.apk
+          mkdir -p build/flavor_out
+          cp build/app/outputs/flutter-apk/app-release.apk "build/flavor_out/${APK_NAME}"
           echo "BUILD_NUMBER=${BUILD_NUMBER}" >> "$GITHUB_ENV"
           echo "APK_LINK=${APK_LINK}" >> "$GITHUB_ENV"
 
-      - name: Verify APK, extract signing certificate & enforce package continuity
+      - name: Verify APK, extract signing cert & write flavor metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEB_APP_URL: ${{ vars.WEB_APP_URL }}
           ALLOW_SIGNING_CHANGE: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_signing_key_change == true }}
         run: |
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          EXPECTED_PKG="${{ steps.meta.outputs.package_id }}"
+          APK_PATH="build/flavor_out/${APK_NAME}"
           BUILD_TOOLS_DIR=$(find "${ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           AAPT_BIN="${BUILD_TOOLS_DIR}/aapt"
           APKSIGNER_BIN="${BUILD_TOOLS_DIR}/apksigner"
-          echo "Using build-tools: ${BUILD_TOOLS_DIR}"
 
-          BADGING=$("${AAPT_BIN}" dump badging build/app/outputs/flutter-apk/Ibadia.apk)
-          echo "${BADGING}" | head -n 30
+          BADGING=$("${AAPT_BIN}" dump badging "${APK_PATH}")
+          echo "${BADGING}" | head -n 25
           echo "${BADGING}" | grep -q "launchable-activity:" || {
             echo "::error::APK does not contain a launchable-activity!"
             exit 1
           }
           PKG_NAME=$(echo "${BADGING}" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)
-          if [ "${PKG_NAME}" != "com.ibadia.ibadia" ]; then
-            echo "::error::Unexpected package name '${PKG_NAME}' (expected 'com.ibadia.ibadia')."
+          if [ "${PKG_NAME}" != "${EXPECTED_PKG}" ]; then
+            echo "::error::Unexpected package name '${PKG_NAME}' (expected '${EXPECTED_PKG}')."
             exit 1
           fi
 
-          CERT_INFO=$("${APKSIGNER_BIN}" verify --print-certs build/app/outputs/flutter-apk/Ibadia.apk)
-          echo "${CERT_INFO}"
+          CERT_INFO=$("${APKSIGNER_BIN}" verify --print-certs "${APK_PATH}")
           NEW_SHA256=$(echo "${CERT_INFO}" | sed -n 's/.*certificate SHA-256 digest: \([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]')
           if [ -z "${NEW_SHA256}" ]; then
             echo "::error::Could not extract APK signing certificate SHA-256."
             exit 1
           fi
-          echo "New APK signingCertSha256: ${NEW_SHA256}"
 
-          if [ "${USE_RELEASE_KEYSTORE}" = "true" ]; then
-            if echo "${CERT_INFO}" | grep -qi "CN=Android Debug"; then
-              echo "::error::USE_RELEASE_KEYSTORE=true, but the APK was still signed with the Android Debug certificate!"
-              exit 1
-            fi
+          if [ "${USE_RELEASE_KEYSTORE}" = "true" ] && echo "${CERT_INFO}" | grep -qi "CN=Android Debug"; then
+            echo "::error::USE_RELEASE_KEYSTORE=true, but the APK was still signed with the Android Debug certificate!"
+            exit 1
           fi
 
-          # Check currently published 'latest' release signature to prevent silent package conflicts on user phones
-          PREV_SHA256=""
-          if gh release view latest >/dev/null 2>&1; then
-            mkdir -p /tmp/prev_release
-            if gh release download latest -p version.json -D /tmp/prev_release 2>/dev/null; then
-              PREV_SHA256=$(python3 - <<'PY' /tmp/prev_release/version.json
+          # Enforce signing certificate continuity strictly on the full app (existing user base)
+          if [ "${{ matrix.flavor }}" = "full" ]; then
+            PREV_SHA256=""
+            if gh release view latest >/dev/null 2>&1; then
+              mkdir -p /tmp/prev_release
+              if gh release download latest -p version.json -D /tmp/prev_release 2>/dev/null; then
+                PREV_SHA256=$(python3 - <<'PY' /tmp/prev_release/version.json
           import json, sys
           try:
               data = json.load(open(sys.argv[1]))
@@ -381,89 +343,158 @@ jobs:
           except Exception:
               print("")
           PY
-              )
+                )
+              fi
+              if [ -z "${PREV_SHA256}" ] && gh release download latest -p Ibadia.apk -D /tmp/prev_release 2>/dev/null; then
+                PREV_SHA256=$("${APKSIGNER_BIN}" verify --print-certs /tmp/prev_release/Ibadia.apk 2>/dev/null | sed -n 's/.*certificate SHA-256 digest: \([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]' || true)
+              fi
             fi
-            if [ -z "${PREV_SHA256}" ] && gh release download latest -p Ibadia.apk -D /tmp/prev_release 2>/dev/null; then
-              PREV_SHA256=$("${APKSIGNER_BIN}" verify --print-certs /tmp/prev_release/Ibadia.apk 2>/dev/null | sed -n 's/.*certificate SHA-256 digest: \([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]' || true)
-            fi
-          fi
 
-          if [ -n "${PREV_SHA256}" ] && [ "${PREV_SHA256}" != "${NEW_SHA256}" ]; then
-            echo "WARNING: Signing certificate changed! Previous: ${PREV_SHA256}, New: ${NEW_SHA256}"
-            if [ "${ALLOW_SIGNING_CHANGE}" != "true" ]; then
-              {
-                echo "### Blocked: APK Signing Certificate Mismatch"
-                echo "Publishing was blocked to prevent **App not installed as package conflicts with an existing package** on users' phones."
-                echo "- Published \`latest\` certificate SHA-256: \`${PREV_SHA256}\`"
-                echo "- New build certificate SHA-256: \`${NEW_SHA256}\`"
-                echo ""
-                echo "**How to resolve:**"
-                echo "1. Restore your consistent keystore secrets (\`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_STORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, \`ANDROID_KEY_PASSWORD\`), **OR**"
-                echo "2. If you are intentionally switching to a new permanent release keystore, re-run this workflow via **Actions -> Run workflow** with **Allow replacing the published APK signing certificate** checked."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::error::APK signing certificate (${NEW_SHA256}) differs from currently published latest release (${PREV_SHA256}). Blocking publish to prevent package conflict errors. Re-run with allow_signing_key_change=true if intentional."
-              exit 1
+            if [ -n "${PREV_SHA256}" ] && [ "${PREV_SHA256}" != "${NEW_SHA256}" ]; then
+              if [ "${ALLOW_SIGNING_CHANGE}" != "true" ]; then
+                echo "::error::APK signing certificate (${NEW_SHA256}) differs from currently published latest release (${PREV_SHA256}). Blocking publish."
+                exit 1
+              fi
             fi
           fi
 
           APP_VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
-          cat > build/app/outputs/flutter-apk/version.json <<EOF
-          {
-            "version": "${APP_VERSION}",
-            "buildNumber": ${BUILD_NUMBER},
-            "packageName": "${PKG_NAME}",
-            "signingCertSha256": "${NEW_SHA256}",
-            "apkUrl": "${APK_LINK}",
-            "commit": "${{ github.sha }}",
-            "updatedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          }
-          EOF
-
-          if [ "${USE_RELEASE_KEYSTORE}" != "true" ]; then
-            {
-              echo "### Recommendation: Configure Permanent Release Keystore Secrets"
-              echo "This build used a cached debug keystore (\`SHA-256: ${NEW_SHA256}\`). GitHub caches expire after 7 days of inactivity, which can cause package signature conflicts on updates."
-              echo "Configure \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_STORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` in **Repository Settings -> Secrets and variables -> Actions** for permanent signing stability."
-            } >> "$GITHUB_STEP_SUMMARY"
+          APK_BYTES=$(stat -c%s "${APK_PATH}")
+          SUBPATH="${{ steps.meta.outputs.subpath }}"
+          WEB_BASE="${WEB_APP_URL:-https://ibadia.vercel.app}"
+          WEB_BASE="${WEB_BASE%/}"
+          if [ -z "${SUBPATH}" ]; then
+            FLAVOR_WEB_URL="${WEB_BASE}/"
+          else
+            FLAVOR_WEB_URL="${WEB_BASE}/${SUBPATH}/"
           fi
 
-      - name: Publish Public Release APK & Update Manifest
+          python3 - <<'PY' \
+            "build/flavor_out/meta-${{ matrix.flavor }}.json" \
+            "${{ matrix.flavor }}" \
+            "${{ steps.meta.outputs.display_name }}" \
+            "${APP_VERSION}" \
+            "${BUILD_NUMBER}" \
+            "${PKG_NAME}" \
+            "${APK_NAME}" \
+            "${APK_BYTES}" \
+            "${NEW_SHA256}" \
+            "${APK_LINK}" \
+            "${FLAVOR_WEB_URL}" \
+            "${{ github.sha }}"
+          import datetime, json, sys
+          (
+              out_path, flavor_id, display_name, ver, build_num, pkg_name,
+              apk_name, size_bytes, sha256, apk_url, web_url, commit
+          ) = sys.argv[1:]
+          b = int(size_bytes)
+          meta = {
+              "id": flavor_id,
+              "displayName": display_name,
+              "version": ver,
+              "buildNumber": int(build_num),
+              "packageName": pkg_name,
+              "apkFileName": apk_name,
+              "apkSizeBytes": b,
+              "apkSizeMb": round(b / (1024 * 1024), 2),
+              "signingCertSha256": sha256,
+              "apkUrl": apk_url,
+              "webUrl": web_url,
+              "commit": commit,
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2)
+          print(f"Wrote {out_path} ({meta['apkSizeMb']} MB)")
+          PY
+
+      - name: Upload flavor APK & metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.flavor }}
+          path: build/flavor_out/*
+
+  publish-release:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all built APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          path: release_assets
+          merge-multiple: true
+
+      - name: Build unified versions.json and backward-compatible version.json
+        run: |
+          python3 - <<'PY'
+          import datetime, glob, json, os
+          from pathlib import Path
+
+          apps = {}
+          for path in sorted(glob.glob("release_assets/meta-*.json")):
+              data = json.load(open(path, "r", encoding="utf-8"))
+              apps[data["id"]] = data
+
+          if "full" not in apps:
+              raise SystemExit("Missing metadata for 'full' flavor!")
+
+          full = apps["full"]
+          legacy = {
+              "version": full["version"],
+              "buildNumber": full["buildNumber"],
+              "packageName": full["packageName"],
+              "signingCertSha256": full["signingCertSha256"],
+              "apkUrl": full["apkUrl"],
+              "commit": full["commit"],
+              "updatedAt": full["updatedAt"],
+          }
+          Path("release_assets/version.json").write_text(json.dumps(legacy, indent=2) + "\n", encoding="utf-8")
+
+          catalog = {
+              "version": full["version"],
+              "buildNumber": full["buildNumber"],
+              "commit": full["commit"],
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "apps": apps,
+          }
+          Path("release_assets/versions.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              lines = [
+                  "### Ibadia Multi-App APK Release Summary",
+                  "",
+                  "| App | Package ID | APK File | Size (MB) |",
+                  "| :--- | :--- | :--- | ---: |",
+              ]
+              for fid in ["full", "quran", "tajweed", "anyfile", "whiteboard", "arabi-malayalam"]:
+                  if fid in apps:
+                      a = apps[fid]
+                      lines.append(f"| **{a['displayName']}** | `{a['packageName']}` | `{a['apkFileName']}` | {a['apkSizeMb']:.2f} MB |")
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Publish all 6 APKs & manifests to GitHub Release 'latest'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
+          ASSETS=$(find release_assets -maxdepth 1 -type f \( -name '*.apk' -o -name 'version.json' -o -name 'versions.json' \) | sort)
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest \
-              build/app/outputs/flutter-apk/Ibadia.apk \
-              --clobber
-            gh release upload latest \
-              build/app/outputs/flutter-apk/version.json \
-              --clobber
+            # shellcheck disable=SC2086
+            gh release upload latest ${ASSETS} --clobber
           else
-            gh release create latest \
-              build/app/outputs/flutter-apk/Ibadia.apk \
-              build/app/outputs/flutter-apk/version.json \
-              --title "Ibadia Latest Android APK" \
-              --notes "Latest automated Android release build (Ibadia.apk)."
+            # shellcheck disable=SC2086
+            gh release create latest ${ASSETS} \
+              --title "Ibadia Multi-App Android APKs" \
+              --notes "Latest automated Android release builds: Full Ibadia + Quran, Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam."
           fi
 
           if [ -n "${VERCEL_DEPLOY_HOOK_URL:-}" ]; then
-            echo "Triggering Vercel deploy hook to mirror APK..."
+            echo "Triggering Vercel deploy hook to mirror latest catalogs..."
             curl -fsSL -X POST "${VERCEL_DEPLOY_HOOK_URL}" || true
           fi
-
-          VISIBILITY=$(gh repo view "${{ github.repository }}" --json visibility -q .visibility || echo "UNKNOWN")
-          if [ "${VISIBILITY}" = "PRIVATE" ]; then
-            echo "::warning::Repository ${{ github.repository }} is PRIVATE. GitHub Releases download URLs return 404 to Android phones unless the repo is Public or Vercel mirroring (GITHUB_TOKEN + VERCEL_DEPLOY_HOOK_URL) is configured."
-            {
-              echo "### Warning: Repository is Private"
-              echo "Android in-app updater downloads \`version.json\` and \`Ibadia.apk\` without GitHub login."
-              echo "Make \`${{ github.repository }}\` **Public** (or configure Vercel mirroring) so installed APKs can reach the update server."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload Single Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ibadia-APK
-          path: build/app/outputs/flutter-apk/Ibadia.apk

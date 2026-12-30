@@ -13,6 +13,7 @@ import '../providers/quran_providers.dart';
 import '../providers/update_provider.dart';
 import '../services/prayer_alarm_bridge.dart';
 import '../widgets/quick_reader_controls.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/tv_mode_widgets.dart';
 import '../widgets/web_pwa_widgets.dart';
 import 'features_views.dart';
@@ -1484,6 +1485,14 @@ class SettingsTabView extends ConsumerWidget {
         // 4. Unified App Updates, Install PWA, Download APK & Share Card
         HomeAppUpdatesCard(
           strings: t,
+          cardBg: cardBg,
+          cardBorder: cardBorder,
+        ),
+
+        const SizedBox(height: 16),
+
+        // 5. Standalone Ibadia App Suite (6 PWAs & APKs)
+        StandaloneAppsCard(
           cardBg: cardBg,
           cardBorder: cardBorder,
         ),
