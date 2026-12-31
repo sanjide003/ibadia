@@ -25,6 +25,7 @@ import 'package:flutter/material.dart'
         TextSpan,
         TextStyle;
 import 'package:flutter/services.dart' show rootBundle;
+import '../core/config/ibadia_folders.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -195,6 +196,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: _stripExt(title),
+      subfolder: IbadiaFolders.anyfile,
     );
   }
 
@@ -571,7 +573,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: cleanBase,
-      subfolder: cleanBase,
+      subfolder: IbadiaFolders.nested(IbadiaFolders.anyfile, cleanBase),
     );
   }
 
@@ -607,7 +609,7 @@ class StudioPdfExport {
     return ExportService.savePngPages(
       pages: pages,
       baseName: cleanBase,
-      subfolder: cleanBase,
+      subfolder: IbadiaFolders.nested(IbadiaFolders.anyfile, cleanBase),
       customBaseNames: names,
     );
   }
@@ -670,6 +672,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: _stripExt(title),
+      subfolder: IbadiaFolders.anyfile,
     );
   }
 
@@ -730,6 +733,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: _stripExt(title),
+      subfolder: IbadiaFolders.anyfile,
     );
   }
 
@@ -814,6 +818,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: _stripExt(title),
+      subfolder: IbadiaFolders.anyfile,
     );
   }
 
@@ -881,6 +886,7 @@ class StudioPdfExport {
     return ExportService.savePdfBytes(
       bytes: bytes,
       baseName: _stripExt(note.title),
+      subfolder: IbadiaFolders.whiteboard,
     );
   }
 

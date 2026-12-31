@@ -851,7 +851,7 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
     if (!mounted) return;
     showTopForegroundNotice(
       context,
-      message: ok ? 'PDF exported to Download/Ibadia' : strings.anyFileSaveFailed,
+      message: ok ? 'PDF exported to Download/Ibadia/AnyFile' : strings.anyFileSaveFailed,
       textDirection: strings.textDirection,
       icon: ok ? Icons.picture_as_pdf_rounded : Icons.error_outline_rounded,
     );

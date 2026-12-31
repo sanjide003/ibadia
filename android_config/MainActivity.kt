@@ -209,8 +209,9 @@ class MainActivity : FlutterActivity() {
             val module = (data.host ?: intent.getStringExtra("ibadia_module") ?: "").trim().lowercase()
             val text = data.getQueryParameter("text") ?: intent.getStringExtra("ibadia_text") ?: ""
             val lang = data.getQueryParameter("lang") ?: intent.getStringExtra("ibadia_lang") ?: ""
-            if (module.isNotEmpty() || text.isNotEmpty()) {
-                return mapOf("module" to module, "text" to text, "lang" to lang)
+            val noteId = data.getQueryParameter("noteId") ?: intent.getStringExtra("ibadia_note_id") ?: ""
+            if (module.isNotEmpty() || text.isNotEmpty() || noteId.isNotEmpty()) {
+                return mapOf("module" to module, "text" to text, "lang" to lang, "noteId" to noteId)
             }
         }
         val extraModule = (intent.getStringExtra("ibadia_module") ?: "").trim().lowercase()
@@ -240,6 +241,7 @@ class MainActivity : FlutterActivity() {
         module: String,
         text: String,
         lang: String,
+        noteId: String = "",
     ): Intent {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri)).apply {
             setPackage(packageName)
@@ -248,6 +250,7 @@ class MainActivity : FlutterActivity() {
             if (module.isNotEmpty()) putExtra("ibadia_module", module)
             if (text.isNotEmpty()) putExtra("ibadia_text", text)
             if (lang.isNotEmpty()) putExtra("ibadia_lang", lang)
+            if (noteId.isNotEmpty()) putExtra("ibadia_note_id", noteId)
         }
         return intent
     }
@@ -322,10 +325,11 @@ class MainActivity : FlutterActivity() {
                     val module = (call.argument<String>("module") ?: "").trim()
                     val text = call.argument<String>("text") ?: ""
                     val lang = call.argument<String>("lang") ?: ""
+                    val noteId = call.argument<String>("noteId") ?: ""
 
                     val launchedTarget = if (targetPkg.isNotEmpty() && targetPkg != packageName && isPackageInstalled(targetPkg)) {
                         try {
-                            val i = buildSuiteLaunchIntent(targetPkg, deepLinkUri, module, text, lang)
+                            val i = buildSuiteLaunchIntent(targetPkg, deepLinkUri, module, text, lang, noteId)
                             startActivity(i)
                             "standalone"
                         } catch (_: Exception) {
@@ -340,7 +344,7 @@ class MainActivity : FlutterActivity() {
 
                     val launchedFull = if (fullPkg.isNotEmpty() && fullPkg != packageName && isPackageInstalled(fullPkg)) {
                         try {
-                            val i = buildSuiteLaunchIntent(fullPkg, deepLinkUri, module, text, lang)
+                            val i = buildSuiteLaunchIntent(fullPkg, deepLinkUri, module, text, lang, noteId)
                             startActivity(i)
                             "full"
                         } catch (_: Exception) {
@@ -551,6 +555,97 @@ class MainActivity : FlutterActivity() {
                             mainHandler.post { result.success(saved) }
                         } catch (e: Exception) {
                             mainHandler.post { result.error("SAVE_ERROR", e.message, null) }
+                        }
+                    }
+                }
+
+                "getSharedSyncStatus" -> {
+                    try {
+                        val status = MediaLibraryHelper.getSharedSyncStatus(applicationContext)
+                        result.success(status)
+                    } catch (e: Exception) {
+                        result.success(
+                            mapOf(
+                                "supported" to true,
+                                "hasAccess" to false,
+                                "rootPath" to ""
+                            )
+                        )
+                    }
+                }
+
+                "readSharedSyncJson" -> {
+                    val storeName = call.argument<String>("storeName") ?: ""
+                    mediaExecutor.execute {
+                        try {
+                            val content = MediaLibraryHelper.readSharedSyncJson(applicationContext, storeName)
+                            mainHandler.post { result.success(content) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
+                "writeSharedSyncJson" -> {
+                    val storeName = call.argument<String>("storeName") ?: ""
+                    val content = call.argument<String>("content") ?: ""
+                    mediaExecutor.execute {
+                        try {
+                            val ok = MediaLibraryHelper.writeSharedSyncJson(applicationContext, storeName, content)
+                            mainHandler.post { result.success(ok) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(false) }
+                        }
+                    }
+                }
+
+                "writeSharedWhiteboardMedia" -> {
+                    val fileName = call.argument<String>("fileName") ?: ""
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    mediaExecutor.execute {
+                        try {
+                            val path = MediaLibraryHelper.writeSharedWhiteboardMedia(
+                                applicationContext,
+                                fileName,
+                                bytes
+                            )
+                            mainHandler.post { result.success(path) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
+                "readSharedWhiteboardMedia" -> {
+                    val fileName = call.argument<String>("fileName") ?: ""
+                    mediaExecutor.execute {
+                        try {
+                            val bytes = MediaLibraryHelper.readSharedWhiteboardMedia(
+                                applicationContext,
+                                fileName
+                            )
+                            mainHandler.post { result.success(bytes) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(null) }
+                        }
+                    }
+                }
+
+                "deleteSharedWhiteboardMedia" -> {
+                    val fileName = call.argument<String>("fileName") ?: ""
+                    mediaExecutor.execute {
+                        try {
+                            val ok = MediaLibraryHelper.deleteSharedWhiteboardMedia(
+                                applicationContext,
+                                fileName
+                            )
+                            mainHandler.post { result.success(ok) }
+                        } catch (_: Exception) {
+                            mainHandler.post { result.success(false) }
                         }
                     }
                 }
@@ -1961,6 +2056,142 @@ internal object MediaLibraryHelper {
             norm.endsWith("/Download/Ibadia", ignoreCase = true)
     }
 
+    private fun isInternalSharedPath(path: String): Boolean {
+        if (path.isBlank()) return false
+        val norm = path.replace('\\', '/').lowercase(Locale.ROOT)
+        return norm.contains("/download/ibadia/.sync/") ||
+            norm.endsWith("/download/ibadia/.sync") ||
+            norm.contains("/download/ibadia/whiteboard/media/") ||
+            norm.endsWith("/download/ibadia/whiteboard/media")
+    }
+
+    private fun getIbadiaRootDir(): File {
+        return File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Ibadia"
+        )
+    }
+
+    private fun ensureDirWithNoMedia(dir: File): Boolean {
+        return try {
+            if (!dir.exists()) dir.mkdirs()
+            val noMedia = File(dir, ".nomedia")
+            if (!noMedia.exists()) {
+                noMedia.createNewFile()
+            }
+            dir.exists() && dir.isDirectory
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun sanitizeStoreName(raw: String): String? {
+        val clean = raw.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty() || clean.length > 64) return null
+        return if (clean.matches(Regex("^[a-z0-9_]+$"))) clean else null
+    }
+
+    private fun sanitizeMediaFileName(raw: String): String? {
+        val base = raw.trim().substringAfterLast('/').substringAfterLast('\\')
+        if (base.isEmpty() || base == "." || base == ".." || base.length > 128) return null
+        val cleaned = base.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return cleaned.takeIf { it.isNotEmpty() && !it.startsWith(".") }
+    }
+
+    fun getSharedSyncStatus(context: Context): Map<String, Any> {
+        val root = getIbadiaRootDir()
+        return mapOf(
+            "supported" to true,
+            "hasAccess" to hasFullStorageAccess(context),
+            "rootPath" to root.absolutePath
+        )
+    }
+
+    fun readSharedSyncJson(context: Context, storeName: String): String? {
+        val safe = sanitizeStoreName(storeName) ?: return null
+        if (!hasFullStorageAccess(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Still try reading in case this app created the file itself.
+        }
+        return try {
+            val file = File(File(getIbadiaRootDir(), ".sync"), "$safe.json")
+            if (!file.exists() || !file.canRead()) return null
+            file.readText(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun writeSharedSyncJson(context: Context, storeName: String, content: String): Boolean {
+        val safe = sanitizeStoreName(storeName) ?: return false
+        return try {
+            val syncDir = File(getIbadiaRootDir(), ".sync")
+            if (!ensureDirWithNoMedia(syncDir)) return false
+            val target = File(syncDir, "$safe.json")
+            val tmp = File(syncDir, "$safe.json.tmp")
+            FileOutputStream(tmp, false).use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+                try {
+                    out.fd.sync()
+                } catch (_: Exception) {}
+            }
+            if (!tmp.renameTo(target)) {
+                // Fallback copy if rename fails across filesystem boundaries
+                target.writeBytes(tmp.readBytes())
+                tmp.delete()
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun writeSharedWhiteboardMedia(context: Context, fileName: String, bytes: ByteArray): String? {
+        val safe = sanitizeMediaFileName(fileName) ?: return null
+        return try {
+            val mediaDir = File(getIbadiaRootDir(), "Whiteboard/Media")
+            if (!ensureDirWithNoMedia(mediaDir)) return null
+            val target = File(mediaDir, safe)
+            val tmp = File(mediaDir, "$safe.tmp")
+            FileOutputStream(tmp, false).use { out ->
+                out.write(bytes)
+                out.flush()
+                try {
+                    out.fd.sync()
+                } catch (_: Exception) {}
+            }
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(bytes)
+                tmp.delete()
+            }
+            target.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun readSharedWhiteboardMedia(context: Context, fileName: String): ByteArray? {
+        val safe = sanitizeMediaFileName(fileName) ?: return null
+        return try {
+            val file = File(File(getIbadiaRootDir(), "Whiteboard/Media"), safe)
+            if (!file.exists() || !file.canRead() || file.length() <= 0L) return null
+            file.readBytes()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun deleteSharedWhiteboardMedia(context: Context, fileName: String): Boolean {
+        val safe = sanitizeMediaFileName(fileName) ?: return false
+        return try {
+            val file = File(File(getIbadiaRootDir(), "Whiteboard/Media"), safe)
+            if (!file.exists()) return true
+            file.delete()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun hasFullStorageAccess(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
@@ -2189,9 +2420,11 @@ internal object MediaLibraryHelper {
             } catch (_: Exception) {}
         }
 
-        return byPath.values.sortedByDescending {
-            (it["dateModifiedMs"] as? Long) ?: 0L
-        }
+        return byPath.values
+            .filter { !isInternalSharedPath((it["path"] as? String) ?: "") }
+            .sortedByDescending {
+                (it["dateModifiedMs"] as? Long) ?: 0L
+            }
     }
 
     private fun queryMediaCollection(
@@ -2270,6 +2503,8 @@ internal object MediaLibraryHelper {
         if (depth > 8 || out.size >= 6500) return
         val name = dir.name
         if (depth > 0 && (name.startsWith(".") || skipDirNames.contains(name))) return
+        if (depth > 0 && isInternalSharedPath(dir.absolutePath)) return
+        if (depth > 0 && File(dir, ".nomedia").exists()) return
         val children = dir.listFiles() ?: return
         for (child in children) {
             if (child.isDirectory) {
@@ -2537,7 +2772,7 @@ internal object MediaLibraryHelper {
         bitmap.compress(Bitmap.CompressFormat.PNG, 96, out)
         bitmap.recycle()
         val safeName = if (fileName.lowercase(Locale.ROOT).endsWith(".png")) fileName else "$fileName.png"
-        return saveToIbadiaDownloads(context, out.toByteArray(), safeName, "image/png")
+        return saveToIbadiaDownloads(context, out.toByteArray(), safeName, "image/png", "AnyFile")
     }
 
     private fun sanitizeFileName(raw: String): String {
@@ -2572,11 +2807,18 @@ internal object MediaLibraryHelper {
         val cleanName = sanitizeFileName(fileName)
         val safeMime = mimeType.ifBlank { "application/octet-stream" }
         val cleanSub = subfolder
-            ?.replace(Regex("[^a-zA-Z0-9_\\- ]"), "_")
-            ?.trim()
-            ?.replace(Regex("\\s+"), "_")
-            ?.take(64)
-            ?.takeIf { it.isNotBlank() && it != "." && it != ".." }
+            ?.replace('\\', '/')
+            ?.split('/')
+            ?.map { seg ->
+                seg.replace(Regex("[^a-zA-Z0-9_\\- ]"), "_")
+                    .trim()
+                    .replace(Regex("\\s+"), "_")
+                    .take(48)
+            }
+            ?.filter { it.isNotBlank() && it != "." && it != ".." }
+            ?.take(3)
+            ?.joinToString("/")
+            ?.takeIf { it.isNotBlank() }
         val relSubPath = if (cleanSub != null) "Ibadia/$cleanSub" else "Ibadia"
         val displayFolder = "Download/$relSubPath"
 
@@ -2877,12 +3119,12 @@ internal object MediaLibraryHelper {
                     "displayName" to safeName
                 )
             }
-            val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf").toMutableMap()
+            val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf", "AnyFile").toMutableMap()
             dup["overwritten"] = false
             dup["fallbackDuplicate"] = true
             return dup
         }
-        val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf").toMutableMap()
+        val dup = saveToIbadiaDownloads(context, finalBytes, safeName, "application/pdf", "AnyFile").toMutableMap()
         dup["overwritten"] = false
         dup["fallbackDuplicate"] = false
         return dup
@@ -3131,7 +3373,7 @@ internal object MediaLibraryHelper {
                 }
             }
         } catch (_: Exception) {}
-        return out.values.toList()
+        return out.values.filter { !isInternalSharedPath((it["path"] as? String) ?: "") }
     }
 
     // ----- High-Quality PDF -> PNG Export for Sharing -----
@@ -4364,7 +4606,7 @@ internal object MediaLibraryHelper {
             }
             // Fallback to Ibadia Downloads duplicate if OS blocked direct overwrite
         }
-        val saved = saveToIbadiaDownloads(context, bytes, fileName, "application/pdf")
+        val saved = saveToIbadiaDownloads(context, bytes, fileName, "application/pdf", "AnyFile")
         return mapOf(
             "saved" to ((saved["saved"] as? Boolean) ?: false),
             "mode" to "duplicate",

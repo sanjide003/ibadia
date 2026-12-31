@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'hive_db.dart';
 import 'media_library_models.dart';
+import 'shared_suite_sync_service.dart';
 
 /// Persists virtual folders, stars, custom display names, resume positions,
 /// and normalized per-page PDF pen annotations in Hive.
@@ -32,7 +33,7 @@ class MediaLibraryService {
 
   // ----- Folders -----
 
-  Future<List<MediaFolder>> loadFolders() async {
+  Future<List<MediaFolder>> _loadLocalFolders() async {
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_foldersKey);
@@ -50,13 +51,44 @@ class MediaLibraryService {
     }
   }
 
-  Future<void> _saveFolders(List<MediaFolder> folders) async {
+  Future<List<MediaFolder>> loadFolders() async {
+    final local = await _loadLocalFolders();
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final merged = await SharedSuiteSyncService.instance.syncListStore(
+        storeName: SharedSuiteSyncService.storeAnyFileFolders,
+        localItems: local.map((f) => f.toJson()).toList(),
+      );
+      final list = merged
+          .map((e) => MediaFolder.fromJson(e))
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      await _saveFoldersLocalOnly(list);
+      return list;
+    } catch (_) {
+      return local;
+    }
+  }
+
+  Future<void> _saveFoldersLocalOnly(List<MediaFolder> folders) async {
     await HiveDb.instance.ensureInitialized();
     await HiveDb.instance.appPrefsBox.put(
       _foldersKey,
       jsonEncode(folders.map((f) => f.toJson()).toList()),
     );
     await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  Future<void> _saveFolders(
+    List<MediaFolder> folders, {
+    Set<String> deletedIds = const <String>{},
+  }) async {
+    await _saveFoldersLocalOnly(folders);
+    await SharedSuiteSyncService.instance.writeListStore(
+      storeName: SharedSuiteSyncService.storeAnyFileFolders,
+      items: folders.map((f) => f.toJson()).toList(),
+      deletedIds: deletedIds,
+    );
   }
 
   List<MediaFolder> childrenOf(List<MediaFolder> all, String? parentId) {
@@ -168,31 +200,42 @@ class MediaLibraryService {
     final folders = List<MediaFolder>.from(await loadFolders());
     final toRemove = descendantIds(folders, folderId);
     folders.removeWhere((f) => toRemove.contains(f.id));
-    await _saveFolders(folders);
+    await _saveFolders(folders, deletedIds: toRemove);
 
     final metaMap = Map<String, MediaItemMeta>.from(await loadAllMeta());
-    bool changed = false;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final touched = <String, MediaItemMeta>{};
     for (final entry in metaMap.entries.toList()) {
       final hasAny = entry.value.folderIds.any(toRemove.contains);
       if (hasAny) {
-        metaMap[entry.key] = entry.value.copyWith(
+        final next = entry.value.copyWith(
           folderIds: entry.value.folderIds
               .where((id) => !toRemove.contains(id))
               .toList(),
-          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          updatedAtMs: nowMs,
         );
-        changed = true;
+        metaMap[entry.key] = next;
+        touched[entry.key] = next;
       }
     }
-    if (changed) {
-      await _saveAllMeta(metaMap);
+    if (touched.isNotEmpty) {
+      await _saveAllMetaLocalOnly(metaMap);
+      for (final e in touched.entries) {
+        await SharedSuiteSyncService.instance.upsertMapEntry(
+          storeName: SharedSuiteSyncService.storeAnyFileMeta,
+          key: e.key,
+          value: e.value.toJson(),
+          remove: false,
+          updatedAtMs: nowMs,
+        );
+      }
     }
     return folders;
   }
 
   // ----- Item Metadata (Custom Name, Star, Folders, Resume Position) -----
 
-  Future<Map<String, MediaItemMeta>> loadAllMeta() async {
+  Future<Map<String, MediaItemMeta>> _loadLocalMeta() async {
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_metaKey);
@@ -211,7 +254,35 @@ class MediaLibraryService {
     }
   }
 
-  Future<void> _saveAllMeta(Map<String, MediaItemMeta> map) async {
+  Future<Map<String, MediaItemMeta>> loadAllMeta() async {
+    final local = await _loadLocalMeta();
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final localJson = <String, dynamic>{};
+      final localTs = <String, int>{};
+      local.forEach((k, v) {
+        localJson[k] = v.toJson();
+        localTs[k] = v.updatedAtMs;
+      });
+      final mergedRaw = await SharedSuiteSyncService.instance.syncMapStore(
+        storeName: SharedSuiteSyncService.storeAnyFileMeta,
+        localMap: localJson,
+        localTimestamps: localTs,
+      );
+      final out = <String, MediaItemMeta>{};
+      mergedRaw.forEach((k, v) {
+        if (v is Map) {
+          out[k] = MediaItemMeta.fromJson(Map<String, dynamic>.from(v));
+        }
+      });
+      await _saveAllMetaLocalOnly(out);
+      return out;
+    } catch (_) {
+      return local;
+    }
+  }
+
+  Future<void> _saveAllMetaLocalOnly(Map<String, MediaItemMeta> map) async {
     await HiveDb.instance.ensureInitialized();
     final encoded = <String, dynamic>{};
     map.forEach((k, v) => encoded[k] = v.toJson());
@@ -230,11 +301,17 @@ class MediaLibraryService {
   ) async {
     final all = Map<String, MediaItemMeta>.from(await loadAllMeta());
     final current = all[itemKey] ?? const MediaItemMeta();
-    final next = transform(current).copyWith(
-      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final next = transform(current).copyWith(updatedAtMs: nowMs);
     all[itemKey] = next;
-    await _saveAllMeta(all);
+    await _saveAllMetaLocalOnly(all);
+    await SharedSuiteSyncService.instance.upsertMapEntry(
+      storeName: SharedSuiteSyncService.storeAnyFileMeta,
+      key: itemKey,
+      value: next.toJson(),
+      remove: false,
+      updatedAtMs: nowMs,
+    );
     return next;
   }
 
@@ -305,25 +382,64 @@ class MediaLibraryService {
   String _pageKey(String itemKey, int pageIndex) => '$itemKey::p$pageIndex';
 
   Future<Map<String, List<PdfPageStroke>>> _loadAllAnnotations() async {
+    final local = <String, List<PdfPageStroke>>{};
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_annotationsKey);
-      if (raw is! String || raw.isEmpty) return {};
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return {};
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (k is String && v is List) {
+              local[k] = v
+                  .whereType<Map>()
+                  .map(
+                    (e) =>
+                        PdfPageStroke.fromJson(Map<String, dynamic>.from(e)),
+                  )
+                  .toList();
+            }
+          });
+        }
+      }
+    } catch (_) {}
+
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final localJson = <String, dynamic>{};
+      local.forEach((k, v) {
+        localJson[k] = v.map((s) => s.toJson()).toList();
+      });
+      final mergedRaw = await SharedSuiteSyncService.instance.syncMapStore(
+        storeName: SharedSuiteSyncService.storePdfAnnotations,
+        localMap: localJson,
+      );
       final out = <String, List<PdfPageStroke>>{};
-      decoded.forEach((k, v) {
-        if (k is String && v is List) {
+      mergedRaw.forEach((k, v) {
+        if (v is List) {
           out[k] = v
               .whereType<Map>()
               .map((e) => PdfPageStroke.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
       });
+      await _saveAllAnnotationsLocalOnly(out);
       return out;
     } catch (_) {
-      return {};
+      return local;
     }
+  }
+
+  Future<void> _saveAllAnnotationsLocalOnly(
+    Map<String, List<PdfPageStroke>> all,
+  ) async {
+    await HiveDb.instance.ensureInitialized();
+    final encoded = <String, dynamic>{};
+    all.forEach((k, v) {
+      encoded[k] = v.map((s) => s.toJson()).toList();
+    });
+    await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
+    await HiveDb.instance.appPrefsBox.flush();
   }
 
   Future<List<PdfPageStroke>> loadPageStrokes(
@@ -361,76 +477,137 @@ class MediaLibraryService {
     } else {
       all[key] = strokes;
     }
-    await HiveDb.instance.ensureInitialized();
-    final encoded = <String, dynamic>{};
-    all.forEach((k, v) {
-      encoded[k] = v.map((s) => s.toJson()).toList();
-    });
-    await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
-    await HiveDb.instance.appPrefsBox.flush();
+    await _saveAllAnnotationsLocalOnly(all);
+    await SharedSuiteSyncService.instance.upsertMapEntry(
+      storeName: SharedSuiteSyncService.storePdfAnnotations,
+      key: key,
+      value: strokes.isEmpty ? null : strokes.map((s) => s.toJson()).toList(),
+      remove: strokes.isEmpty,
+    );
   }
 
   /// Atomically migrates metadata and saved PDF strokes when a file is renamed on disk.
   Future<void> migrateItemKey(String oldKey, String newKey) async {
     if (oldKey.isEmpty || newKey.isEmpty || oldKey == newKey) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final allMeta = Map<String, MediaItemMeta>.from(await loadAllMeta());
     final existing = allMeta.remove(oldKey);
     if (existing != null) {
-      allMeta[newKey] = existing.copyWith(
+      final moved = existing.copyWith(
         clearCustomTitle: true,
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: nowMs,
       );
-      await _saveAllMeta(allMeta);
+      allMeta[newKey] = moved;
+      await _saveAllMetaLocalOnly(allMeta);
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storeAnyFileMeta,
+        key: oldKey,
+        remove: true,
+        updatedAtMs: nowMs,
+      );
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storeAnyFileMeta,
+        key: newKey,
+        value: moved.toJson(),
+        remove: false,
+        updatedAtMs: nowMs,
+      );
     }
 
     final allInk = await _loadAllAnnotations();
     final oldPrefix = '$oldKey::p';
+    final removedInkKeys = <String>[];
     final moves = <String, List<PdfPageStroke>>{};
     for (final entry in allInk.entries.toList()) {
       if (entry.key.startsWith(oldPrefix)) {
         final pagePart = entry.key.substring(oldPrefix.length);
         moves['$newKey::p$pagePart'] = entry.value;
+        removedInkKeys.add(entry.key);
         allInk.remove(entry.key);
       }
     }
     if (moves.isNotEmpty) {
       allInk.addAll(moves);
-      final encoded = <String, dynamic>{};
-      allInk.forEach((k, v) {
-        encoded[k] = v.map((s) => s.toJson()).toList();
-      });
-      await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
-      await HiveDb.instance.appPrefsBox.flush();
+      await _saveAllAnnotationsLocalOnly(allInk);
+      for (final rk in removedInkKeys) {
+        await SharedSuiteSyncService.instance.upsertMapEntry(
+          storeName: SharedSuiteSyncService.storePdfAnnotations,
+          key: rk,
+          remove: true,
+          updatedAtMs: nowMs,
+        );
+      }
+      for (final e in moves.entries) {
+        await SharedSuiteSyncService.instance.upsertMapEntry(
+          storeName: SharedSuiteSyncService.storePdfAnnotations,
+          key: e.key,
+          value: e.value.map((s) => s.toJson()).toList(),
+          remove: false,
+          updatedAtMs: nowMs,
+        );
+      }
     }
 
     final allMasks = await _loadAllMasksMap();
     final movedMasks = allMasks.remove(oldKey);
     if (movedMasks != null) {
       allMasks[newKey] = movedMasks;
-      await _saveAllMasksMap(allMasks);
+      await _saveAllMasksMapLocalOnly(allMasks);
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storePdfMasks,
+        key: oldKey,
+        remove: true,
+        updatedAtMs: nowMs,
+      );
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storePdfMasks,
+        key: newKey,
+        value: movedMasks,
+        remove: false,
+        updatedAtMs: nowMs,
+      );
     }
   }
 
   Future<void> removeItemData(String itemKey) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final allMeta = Map<String, MediaItemMeta>.from(await loadAllMeta());
     if (allMeta.remove(itemKey) != null) {
-      await _saveAllMeta(allMeta);
+      await _saveAllMetaLocalOnly(allMeta);
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storeAnyFileMeta,
+        key: itemKey,
+        remove: true,
+        updatedAtMs: nowMs,
+      );
     }
     final allInk = await _loadAllAnnotations();
     final prefix = '$itemKey::p';
-    final before = allInk.length;
-    allInk.removeWhere((k, _) => k.startsWith(prefix));
-    if (allInk.length != before) {
-      final encoded = <String, dynamic>{};
-      allInk.forEach((k, v) {
-        encoded[k] = v.map((s) => s.toJson()).toList();
-      });
-      await HiveDb.instance.appPrefsBox.put(_annotationsKey, jsonEncode(encoded));
-      await HiveDb.instance.appPrefsBox.flush();
+    final removedInk =
+        allInk.keys.where((k) => k.startsWith(prefix)).toList();
+    if (removedInk.isNotEmpty) {
+      for (final rk in removedInk) {
+        allInk.remove(rk);
+      }
+      await _saveAllAnnotationsLocalOnly(allInk);
+      for (final rk in removedInk) {
+        await SharedSuiteSyncService.instance.upsertMapEntry(
+          storeName: SharedSuiteSyncService.storePdfAnnotations,
+          key: rk,
+          remove: true,
+          updatedAtMs: nowMs,
+        );
+      }
     }
     final allMasks = await _loadAllMasksMap();
     if (allMasks.remove(itemKey) != null) {
-      await _saveAllMasksMap(allMasks);
+      await _saveAllMasksMapLocalOnly(allMasks);
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storePdfMasks,
+        key: itemKey,
+        remove: true,
+        updatedAtMs: nowMs,
+      );
     }
     await clearInkDraft(itemKey);
   }
@@ -481,7 +658,7 @@ class MediaLibraryService {
 
   // ----- Trash Registry -----
 
-  Future<List<TrashMediaItem>> loadTrash() async {
+  Future<List<TrashMediaItem>> _loadLocalTrash() async {
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_trashKey);
@@ -499,13 +676,45 @@ class MediaLibraryService {
     }
   }
 
-  Future<void> saveTrash(List<TrashMediaItem> items) async {
+  Future<List<TrashMediaItem>> loadTrash() async {
+    final local = await _loadLocalTrash();
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final merged = await SharedSuiteSyncService.instance.syncListStore(
+        storeName: SharedSuiteSyncService.storeAnyFileTrash,
+        localItems: local.map((e) => e.toJson()).toList(),
+        timestampKey: 'deletedAtMs',
+      );
+      final list = merged
+          .map((e) => TrashMediaItem.fromJson(e))
+          .toList()
+        ..sort((a, b) => b.deletedAtMs.compareTo(a.deletedAtMs));
+      await _saveTrashLocalOnly(list);
+      return list;
+    } catch (_) {
+      return local;
+    }
+  }
+
+  Future<void> _saveTrashLocalOnly(List<TrashMediaItem> items) async {
     await HiveDb.instance.ensureInitialized();
     await HiveDb.instance.appPrefsBox.put(
       _trashKey,
       jsonEncode(items.map((e) => e.toJson()).toList()),
     );
     await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  Future<void> saveTrash(
+    List<TrashMediaItem> items, {
+    Set<String> deletedIds = const <String>{},
+  }) async {
+    await _saveTrashLocalOnly(items);
+    await SharedSuiteSyncService.instance.writeListStore(
+      storeName: SharedSuiteSyncService.storeAnyFileTrash,
+      items: items.map((e) => e.toJson()).toList(),
+      deletedIds: deletedIds,
+    );
   }
 
   Future<List<TrashMediaItem>> addTrashItem(TrashMediaItem item) async {
@@ -519,23 +728,47 @@ class MediaLibraryService {
   Future<List<TrashMediaItem>> removeTrashItem(String id) async {
     final list = List<TrashMediaItem>.from(await loadTrash());
     list.removeWhere((e) => e.id == id);
-    await saveTrash(list);
+    await saveTrash(list, deletedIds: {id});
     return list;
   }
 
   // ----- Saved Custom PDF Annotation Colors -----
 
   Future<List<int>> loadPdfCustomColors() async {
+    List<int> local = const [];
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_pdfCustomColorsKey);
-      if (raw is! String || raw.isEmpty) return const [];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      return decoded.whereType<num>().map((e) => e.toInt()).toList();
-    } catch (_) {
-      return const [];
-    }
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          local = decoded.whereType<num>().map((e) => e.toInt()).toList();
+        }
+      }
+    } catch (_) {}
+
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final shared = await SharedSuiteSyncService.instance.readValueStore(
+        SharedSuiteSyncService.storePdfCustomColors,
+      );
+      if (shared is List) {
+        final colors = shared.whereType<num>().map((e) => e.toInt()).toList();
+        await HiveDb.instance.ensureInitialized();
+        await HiveDb.instance.appPrefsBox.put(
+          _pdfCustomColorsKey,
+          jsonEncode(colors),
+        );
+        await HiveDb.instance.appPrefsBox.flush();
+        return colors;
+      } else if (local.isNotEmpty) {
+        await SharedSuiteSyncService.instance.writeValueStore(
+          SharedSuiteSyncService.storePdfCustomColors,
+          local,
+        );
+      }
+    } catch (_) {}
+    return local;
   }
 
   Future<void> savePdfCustomColors(List<int> colors) async {
@@ -545,19 +778,40 @@ class MediaLibraryService {
       jsonEncode(colors),
     );
     await HiveDb.instance.appPrefsBox.flush();
+    await SharedSuiteSyncService.instance.writeValueStore(
+      SharedSuiteSyncService.storePdfCustomColors,
+      colors,
+    );
   }
 
   // ----- Auto-Saved Unsaved Ink Draft Recovery -----
 
   Future<Map<String, dynamic>> _loadDraftMap() async {
+    Map<String, dynamic> local = {};
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_pdfInkDraftsKey);
-      if (raw is! String || raw.isEmpty) return {};
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) local = Map<String, dynamic>.from(decoded);
+      }
     } catch (_) {}
-    return {};
+
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final merged = await SharedSuiteSyncService.instance.syncMapStore(
+        storeName: SharedSuiteSyncService.storePdfInkDrafts,
+        localMap: local,
+      );
+      await HiveDb.instance.ensureInitialized();
+      await HiveDb.instance.appPrefsBox.put(
+        _pdfInkDraftsKey,
+        jsonEncode(merged),
+      );
+      return merged;
+    } catch (_) {
+      return local;
+    }
   }
 
   Future<void> saveInkDraft(
@@ -578,6 +832,12 @@ class MediaLibraryService {
     }
     await HiveDb.instance.ensureInitialized();
     await HiveDb.instance.appPrefsBox.put(_pdfInkDraftsKey, jsonEncode(map));
+    await SharedSuiteSyncService.instance.upsertMapEntry(
+      storeName: SharedSuiteSyncService.storePdfInkDrafts,
+      key: itemKey,
+      value: docObj.isEmpty ? null : docObj,
+      remove: docObj.isEmpty,
+    );
   }
 
   Future<Map<int, List<PdfPageStroke>>?> loadInkDraft(String itemKey) async {
@@ -603,23 +863,41 @@ class MediaLibraryService {
     if (map.remove(itemKey) != null) {
       await HiveDb.instance.ensureInitialized();
       await HiveDb.instance.appPrefsBox.put(_pdfInkDraftsKey, jsonEncode(map));
+      await SharedSuiteSyncService.instance.upsertMapEntry(
+        storeName: SharedSuiteSyncService.storePdfInkDrafts,
+        key: itemKey,
+        remove: true,
+      );
     }
   }
 
   // ----- Interactive PDF Valuation Masks (Per-Document, Per-Page) -----
 
   Future<Map<String, dynamic>> _loadAllMasksMap() async {
+    Map<String, dynamic> local = {};
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_pdfMasksKey);
-      if (raw is! String || raw.isEmpty) return {};
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) local = Map<String, dynamic>.from(decoded);
+      }
     } catch (_) {}
-    return {};
+
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final merged = await SharedSuiteSyncService.instance.syncMapStore(
+        storeName: SharedSuiteSyncService.storePdfMasks,
+        localMap: local,
+      );
+      await _saveAllMasksMapLocalOnly(merged);
+      return merged;
+    } catch (_) {
+      return local;
+    }
   }
 
-  Future<void> _saveAllMasksMap(Map<String, dynamic> map) async {
+  Future<void> _saveAllMasksMapLocalOnly(Map<String, dynamic> map) async {
     await HiveDb.instance.ensureInitialized();
     await HiveDb.instance.appPrefsBox.put(_pdfMasksKey, jsonEncode(map));
     await HiveDb.instance.appPrefsBox.flush();
@@ -659,7 +937,13 @@ class MediaLibraryService {
     } else {
       map[itemKey] = docObj;
     }
-    await _saveAllMasksMap(map);
+    await _saveAllMasksMapLocalOnly(map);
+    await SharedSuiteSyncService.instance.upsertMapEntry(
+      storeName: SharedSuiteSyncService.storePdfMasks,
+      key: itemKey,
+      value: docObj.isEmpty ? null : docObj,
+      remove: docObj.isEmpty,
+    );
   }
 
   // ----- Per-Category AnyFile Grid/List View Preferences -----

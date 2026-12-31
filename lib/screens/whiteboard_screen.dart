@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/config/app_flavor.dart';
+import '../core/config/ibadia_folders.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../providers/tv_annotation_provider.dart';
@@ -17,6 +18,8 @@ import '../services/arabic_harakat_helper.dart';
 import '../services/digital_ink_service.dart';
 import '../services/export_service.dart';
 import '../services/local_bytes_store.dart';
+import '../services/media_library_bridge.dart';
+import '../services/shared_suite_sync_service.dart';
 import '../services/suite_links_bridge.dart';
 import '../services/unified_card_export.dart';
 import '../services/whiteboard_intelligence.dart';
@@ -234,7 +237,8 @@ class WhiteboardScreen extends ConsumerStatefulWidget {
   ConsumerState<WhiteboardScreen> createState() => _WhiteboardScreenState();
 }
 
-class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
+class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen>
+    with WidgetsBindingObserver {
   static const List<Color> _lightBoardColors = [
     Color(0xFF111827), // Deep Ink
     Color(0xFF047857), // Emerald
@@ -318,6 +322,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _inkBridge = createDigitalInkBridge();
     _mode = _inkBridge.isRecognitionSupported
         ? _WhiteboardMode.handwriteToText
@@ -359,21 +364,55 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         );
       }
       if (mounted) {
+        unawaited(SharedSuiteSyncService.instance.refreshStatus());
         unawaited(_refreshGalleryNotes());
       }
       if (AppFlavorConfig.active == AppFlavor.whiteboard) {
         SuiteLinksBridge.instance.setOnIncomingLinkHandler(_applyIncomingSuiteLink);
         final incoming = await SuiteLinksBridge.instance.consumeInitialLink();
-        if (incoming != null && incoming.hasText && mounted) {
+        if (incoming != null && (incoming.hasText || incoming.hasNoteId) && mounted) {
           _applyIncomingSuiteLink(incoming);
         }
       }
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(SharedSuiteSyncService.instance.refreshStatus());
+      if (_showGallery) {
+        unawaited(_refreshGalleryNotes());
+      }
+    }
+  }
+
   void _applyIncomingSuiteLink(SuiteIncomingLink link) {
+    if (!mounted) return;
+    if (link.hasNoteId) {
+      final targetId = link.noteId!.trim();
+      unawaited(() async {
+        final notes = await WhiteboardStorageService.loadNotes();
+        SavedWhiteboardNote? target;
+        for (final n in notes) {
+          if (n.id == targetId) {
+            target = n;
+            break;
+          }
+        }
+        if (mounted && target != null) {
+          _hydrateFromSavedNote(target, ref.read(stringsProvider));
+          _bumpState(() {
+            _currentSavedNoteId = target!.id;
+            _currentSavedNoteTitle = target.title;
+            _showGallery = false;
+          });
+        }
+      }());
+      return;
+    }
     final text = (link.text ?? '').trim();
-    if (!mounted || text.isEmpty) return;
+    if (text.isEmpty) return;
     final WhiteboardLanguage lang = link.lang == 'arabiMalayalam'
         ? WhiteboardLanguage.arabiMalayalam
         : _language;
@@ -390,6 +429,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (AppFlavorConfig.active == AppFlavor.whiteboard) {
       SuiteLinksBridge.instance.setOnIncomingLinkHandler(null);
     }
@@ -1258,6 +1298,58 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
                   ),
               ],
             ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: SharedSuiteSyncService.instance.needsStorageAccessNotifier,
+            builder: (context, needsAccess, _) {
+              if (!needsAccess) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer.withValues(alpha: isDarkUi ? 0.35 : 0.6),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: cs.primary.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_shared_rounded, size: 20, color: cs.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Enable shared storage access to sync boards across Ibadia apps.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () async {
+                          await MediaLibraryBridge.instance.requestAllFilesAccess();
+                          await SharedSuiteSyncService.instance.refreshStatus();
+                          if (mounted) {
+                            await _refreshGalleryNotes();
+                          }
+                        },
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Enable Sync',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
           Expanded(
             child: GridView.builder(
@@ -3623,11 +3715,14 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
         await ExportService.savePngPages(
           pages: [bytes],
           baseName: baseName,
+          subfolder: IbadiaFolders.whiteboard,
         );
         if (mounted) {
           showTopForegroundNotice(
             context,
-            message: t.whiteboardSavedNotice,
+            message: kIsWeb
+                ? t.whiteboardSavedNotice
+                : 'Saved to ${IbadiaFolders.displayPath(IbadiaFolders.whiteboard)}',
             textDirection: t.textDirection,
             icon: Icons.check_circle_rounded,
           );

@@ -379,4 +379,27 @@ class MediaLibraryBridge {
 
   Future<Map<String, dynamic>> getVideoBgAudioState() =>
       impl.getVideoBgAudioStateImpl();
+
+  // ----- Shared Cross-App Sync (Download/Ibadia/.sync & Whiteboard/Media) -----
+
+  Future<Map<String, dynamic>> getSharedSyncStatus() =>
+      impl.getSharedSyncStatusImpl();
+
+  Future<String?> readSharedSyncJson(String storeName) =>
+      impl.readSharedSyncJsonImpl(storeName);
+
+  Future<bool> writeSharedSyncJson(String storeName, String content) =>
+      impl.writeSharedSyncJsonImpl(storeName, content);
+
+  Future<String?> writeSharedWhiteboardMedia({
+    required String fileName,
+    required Uint8List bytes,
+  }) =>
+      impl.writeSharedWhiteboardMediaImpl(fileName: fileName, bytes: bytes);
+
+  Future<Uint8List?> readSharedWhiteboardMedia(String fileName) =>
+      impl.readSharedWhiteboardMediaImpl(fileName);
+
+  Future<bool> deleteSharedWhiteboardMedia(String fileName) =>
+      impl.deleteSharedWhiteboardMediaImpl(fileName);
 }

@@ -599,3 +599,21 @@ Future<int> stopVideoBgAudioImpl() async => 0;
 
 Future<Map<String, dynamic>> getVideoBgAudioStateImpl() async =>
     {'active': false, 'playing': false, 'positionMs': 0, 'title': ''};
+
+Future<Map<String, dynamic>> getSharedSyncStatusImpl() async =>
+    {'supported': false, 'hasAccess': true, 'rootPath': ''};
+
+Future<String?> readSharedSyncJsonImpl(String storeName) async => null;
+
+Future<bool> writeSharedSyncJsonImpl(String storeName, String content) async =>
+    false;
+
+Future<String?> writeSharedWhiteboardMediaImpl({
+  required String fileName,
+  required Uint8List bytes,
+}) async =>
+    null;
+
+Future<Uint8List?> readSharedWhiteboardMediaImpl(String fileName) async => null;
+
+Future<bool> deleteSharedWhiteboardMediaImpl(String fileName) async => false;

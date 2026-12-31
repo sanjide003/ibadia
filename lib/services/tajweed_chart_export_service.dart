@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../core/config/api_config.dart';
 import '../core/config/app_branding.dart';
+import '../core/config/ibadia_folders.dart';
 import '../data/tajweed_chart_data.dart';
 import 'export_service.dart';
 import 'unified_card_export.dart';
@@ -52,6 +53,7 @@ class TajweedChartExportService {
     return ExportService.savePngPages(
       pages: pages.map((p) => p.bytes).toList(growable: false),
       baseName: 'ibadia_tajweed_chart',
+      subfolder: IbadiaFolders.tajweed,
     );
   }
 
@@ -165,6 +167,7 @@ class TajweedChartExportService {
     return ExportService.savePngPages(
       pages: [page.bytes],
       baseName: baseName,
+      subfolder: IbadiaFolders.tajweed,
     );
   }
 

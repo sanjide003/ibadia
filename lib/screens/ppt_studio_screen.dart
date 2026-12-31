@@ -1012,7 +1012,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Saves into Download/Ibadia/${_deckFolderLabel()}/',
+                  'Saves into Download/Ibadia/AnyFile/${_deckFolderLabel()}/',
                   style: TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 8),
@@ -1133,7 +1133,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
     }
 
     if (!mounted) return;
-    final folder = 'Download/Ibadia/${_deckFolderLabel()}';
+    final folder = 'Download/Ibadia/AnyFile/${_deckFolderLabel()}';
     showTopForegroundNotice(
       context,
       message: ok

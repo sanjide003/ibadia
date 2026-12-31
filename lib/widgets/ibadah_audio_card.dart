@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../core/config/ibadia_folders.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/l10n/app_strings.dart';
@@ -597,6 +598,7 @@ class IbadahAudioCard extends ConsumerWidget {
                     final savedToGallery = await ExportService.savePngPages(
                       pages: [rendered.bytes],
                       baseName: baseName,
+                      subfolder: IbadiaFolders.islamic,
                     );
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

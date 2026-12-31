@@ -15,6 +15,7 @@ import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../services/ooxml_templates.dart';
 import '../services/studio_pdf_export.dart';
+import '../services/suite_links_bridge.dart';
 import '../services/whiteboard_storage_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/standalone_apps_sheet.dart';
@@ -96,6 +97,23 @@ Future<void> openAnyMediaItem(
       );
       break;
     case MediaKind.whiteboard:
+      if (!kIsWeb &&
+          AppFlavorConfig.active == AppFlavor.anyfile &&
+          (item.whiteboardNoteId ?? '').isNotEmpty) {
+        final wbSpec = AppFlavorConfig.specFor(AppFlavor.whiteboard);
+        final fullSpec = AppFlavorConfig.specFor(AppFlavor.full);
+        final hasWb =
+            await SuiteLinksBridge.instance.isAppInstalled(wbSpec.androidPackageId);
+        final hasFull = !hasWb &&
+            await SuiteLinksBridge.instance.isAppInstalled(fullSpec.androidPackageId);
+        if (hasWb || hasFull) {
+          await SuiteLinksBridge.instance.launchModule(
+            AppFlavor.whiteboard,
+            noteId: item.whiteboardNoteId,
+          );
+          return;
+        }
+      }
       screen = WhiteboardScreen(initialNoteId: item.whiteboardNoteId);
       break;
   }
@@ -223,6 +241,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_reloadMetaAndFolders());
       if (_waitingForPerm) {
         _waitingForPerm = false;
         unawaited(_refreshPermissionAndScan());

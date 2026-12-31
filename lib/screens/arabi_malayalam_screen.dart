@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_flavor.dart';
+import '../core/config/ibadia_folders.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/digital_ink_types.dart';
@@ -165,6 +166,7 @@ class _ArabiMalayalamScreenState extends ConsumerState<ArabiMalayalamScreen> {
         await ExportService.savePngPages(
           pages: [bytes],
           baseName: 'ibadia_arabi_malayalam',
+          subfolder: IbadiaFolders.arabiMalayalam,
         );
       }
       if (!mounted) return;

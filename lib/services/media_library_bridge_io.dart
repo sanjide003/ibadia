@@ -763,3 +763,78 @@ Future<Map<String, dynamic>> getVideoBgAudioStateImpl() async {
   } catch (_) {}
   return {'active': false, 'playing': false, 'positionMs': 0, 'title': ''};
 }
+
+Future<Map<String, dynamic>> getSharedSyncStatusImpl() async {
+  if (!Platform.isAndroid) {
+    return {'supported': false, 'hasAccess': true, 'rootPath': ''};
+  }
+  try {
+    final raw = await _channel.invokeMethod<dynamic>('getSharedSyncStatus');
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+  } catch (_) {}
+  return {'supported': true, 'hasAccess': false, 'rootPath': ''};
+}
+
+Future<String?> readSharedSyncJsonImpl(String storeName) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<String>('readSharedSyncJson', {
+      'storeName': storeName,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> writeSharedSyncJsonImpl(String storeName, String content) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('writeSharedSyncJson', {
+      'storeName': storeName,
+      'content': content,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<String?> writeSharedWhiteboardMediaImpl({
+  required String fileName,
+  required Uint8List bytes,
+}) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<String>('writeSharedWhiteboardMedia', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<Uint8List?> readSharedWhiteboardMediaImpl(String fileName) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<Uint8List>('readSharedWhiteboardMedia', {
+      'fileName': fileName,
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> deleteSharedWhiteboardMediaImpl(String fileName) async {
+  if (!Platform.isAndroid) return false;
+  try {
+    final ok = await _channel.invokeMethod<bool>('deleteSharedWhiteboardMedia', {
+      'fileName': fileName,
+    });
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}

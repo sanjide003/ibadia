@@ -186,6 +186,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               initialLanguage: link.lang == 'arabiMalayalam'
                   ? WhiteboardLanguage.arabiMalayalam
                   : null,
+              initialNoteId: link.hasNoteId ? link.noteId : null,
             ),
           ),
         );

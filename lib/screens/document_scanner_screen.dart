@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:file_saver/file_saver.dart';
+import '../core/config/ibadia_folders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -943,6 +944,7 @@ class _DocumentScannerScreenState extends ConsumerState<DocumentScannerScreen>
         bytes: pdfBytes,
         fileName: fullFileName,
         mimeType: 'application/pdf',
+        subfolder: IbadiaFolders.anyfile,
       );
       if (!mounted) return;
       if (!saveRes.saved) {

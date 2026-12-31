@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/config/ibadia_folders.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_typography.dart';
 import '../core/theme/quran_fonts.dart';
@@ -864,9 +865,24 @@ class _ExportPreviewScreenState extends State<ExportPreviewScreen> {
             title: widget.documentTitle,
           );
         } else {
+          final lower = widget.baseFileName.toLowerCase();
+          final String targetFolder = lower.contains('tajweed')
+              ? IbadiaFolders.tajweed
+              : (lower.contains('haddad') ||
+                      lower.contains('majlis') ||
+                      lower.contains('ibadah') ||
+                      lower.contains('prayer') ||
+                      lower.contains('dua'))
+                  ? IbadiaFolders.islamic
+                  : lower.contains('arabi')
+                      ? IbadiaFolders.arabiMalayalam
+                      : lower.contains('whiteboard')
+                          ? IbadiaFolders.whiteboard
+                          : IbadiaFolders.quran;
           savedToGallery = await ExportService.savePngPages(
             pages: capturedPngs,
             baseName: widget.baseFileName,
+            subfolder: targetFolder,
           );
           saved = true;
         }

@@ -837,6 +837,20 @@ class ExportService {
     return doc.save();
   }
 
+  static String? _sanitizeSubfolder(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parts = raw
+        .trim()
+        .replaceAll('\\', '/')
+        .split('/')
+        .map((seg) => _sanitizeName(seg))
+        .where((seg) => seg.isNotEmpty && seg != '.' && seg != '..')
+        .take(3)
+        .toList();
+    if (parts.isEmpty) return null;
+    return parts.join('/');
+  }
+
   /// Saves PDF directly via browser download on Web or into `Download/Ibadia(/<subfolder>)` on Android.
   static Future<bool> savePdfBytes({
     required Uint8List bytes,
@@ -844,9 +858,7 @@ class ExportService {
     String? subfolder,
   }) async {
     final cleanBase = _sanitizeName(baseName);
-    final cleanSub = (subfolder != null && subfolder.trim().isNotEmpty)
-        ? _sanitizeName(subfolder)
-        : null;
+    final cleanSub = _sanitizeSubfolder(subfolder);
     if (kIsWeb) {
       await FileSaver.instance.saveFile(
         name: cleanBase,
@@ -885,9 +897,7 @@ class ExportService {
     List<String>? customBaseNames,
   }) async {
     final cleanBase = _sanitizeName(baseName);
-    final cleanSub = (subfolder != null && subfolder.trim().isNotEmpty)
-        ? _sanitizeName(subfolder)
-        : null;
+    final cleanSub = _sanitizeSubfolder(subfolder);
     if (!kIsWeb) {
       for (int i = 0; i < pages.length; i++) {
         final nameBase = (customBaseNames != null && i < customBaseNames.length)

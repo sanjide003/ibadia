@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/config/app_branding.dart';
 import '../core/config/app_flavor.dart';
+import '../core/config/ibadia_folders.dart';
 import '../core/l10n/app_strings.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
@@ -535,6 +536,7 @@ Future<MediaSaveResult> saveEditedMediaBytes(
       bytes: bytes,
       fileName: _appendEditedSuffix(baseName),
       mimeType: mime,
+      subfolder: IbadiaFolders.anyfile,
     );
     if (context.mounted) {
       showTopForegroundNotice(
@@ -559,6 +561,7 @@ Future<MediaSaveResult> saveEditedMediaBytes(
     bytes: bytes,
     fileName: _appendEditedSuffix(baseName),
     mimeType: mime,
+    subfolder: IbadiaFolders.anyfile,
   );
   if (context.mounted) {
     showTopForegroundNotice(

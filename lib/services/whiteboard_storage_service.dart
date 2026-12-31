@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'digital_ink_types.dart';
 import 'hive_db.dart';
+import 'local_bytes_store.dart';
+import 'shared_suite_sync_service.dart';
 
 class SavedWhiteboardSpan {
   final String text;
@@ -349,7 +351,7 @@ class WhiteboardStorageService {
     return 'Untitled ${maxNum + 1}';
   }
 
-  static Future<List<SavedWhiteboardNote>> loadNotes() async {
+  static Future<List<SavedWhiteboardNote>> _loadLocalNotes() async {
     try {
       await HiveDb.instance.ensureInitialized();
       final raw = HiveDb.instance.appPrefsBox.get(_storageKey);
@@ -371,11 +373,94 @@ class WhiteboardStorageService {
     }
   }
 
-  static Future<void> _persistNotes(List<SavedWhiteboardNote> notes) async {
+  static Future<List<SavedWhiteboardImage>> _migrateLegacyImageRefs(
+    List<SavedWhiteboardImage> images,
+  ) async {
+    if (!SharedSuiteSyncService.instance.isSupported || images.isEmpty) {
+      return images;
+    }
+    final out = <SavedWhiteboardImage>[];
+    for (final im in images) {
+      if (im.sourceRef.startsWith('file:')) {
+        try {
+          final bytes = await loadWhiteboardImageBytes(im.sourceRef);
+          if (bytes != null && bytes.isNotEmpty) {
+            final dot = im.sourceRef.lastIndexOf('.');
+            final ext = (dot > 0 && dot + 1 < im.sourceRef.length)
+                ? im.sourceRef.substring(dot + 1)
+                : 'png';
+            final newRef = await persistWhiteboardImageBytes(
+              id: im.id,
+              bytes: bytes,
+              extension: ext,
+            );
+            out.add(
+              SavedWhiteboardImage(
+                id: im.id,
+                sourceRef: newRef,
+                x: im.x,
+                y: im.y,
+                width: im.width,
+                height: im.height,
+                cropLeft: im.cropLeft,
+                cropTop: im.cropTop,
+                cropRight: im.cropRight,
+                cropBottom: im.cropBottom,
+                rotationDeg: im.rotationDeg,
+                flipX: im.flipX,
+                filterPreset: im.filterPreset,
+                brightness: im.brightness,
+                contrast: im.contrast,
+                saturation: im.saturation,
+                warmth: im.warmth,
+                grayscale: im.grayscale,
+              ),
+            );
+            continue;
+          }
+        } catch (_) {}
+      }
+      out.add(im);
+    }
+    return out;
+  }
+
+  static Future<List<SavedWhiteboardNote>> loadNotes() async {
+    final local = await _loadLocalNotes();
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
+    try {
+      final mergedMaps = await SharedSuiteSyncService.instance.syncListStore(
+        storeName: SharedSuiteSyncService.storeWhiteboardNotes,
+        localItems: local.map((n) => n.toJson()).toList(),
+      );
+      final notes = mergedMaps
+          .map((m) => SavedWhiteboardNote.fromJson(m))
+          .toList()
+        ..sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
+      await _persistLocalOnly(notes);
+      return notes;
+    } catch (_) {
+      return local;
+    }
+  }
+
+  static Future<void> _persistLocalOnly(List<SavedWhiteboardNote> notes) async {
     await HiveDb.instance.ensureInitialized();
     final encoded = jsonEncode(notes.map((n) => n.toJson()).toList());
     await HiveDb.instance.appPrefsBox.put(_storageKey, encoded);
     await HiveDb.instance.appPrefsBox.flush();
+  }
+
+  static Future<void> _persistNotes(
+    List<SavedWhiteboardNote> notes, {
+    Set<String> deletedIds = const <String>{},
+  }) async {
+    await _persistLocalOnly(notes);
+    await SharedSuiteSyncService.instance.writeListStore(
+      storeName: SharedSuiteSyncService.storeWhiteboardNotes,
+      items: notes.map((n) => n.toJson()).toList(),
+      deletedIds: deletedIds,
+    );
   }
 
   static Future<SavedWhiteboardNote> saveNewNote({
@@ -391,6 +476,7 @@ class WhiteboardStorageService {
     final cleanTitle = rawTitle.trim().isNotEmpty
         ? rawTitle.trim()
         : nextUntitledTitle(current);
+    final migratedImages = await _migrateLegacyImageRefs(images);
     final now = DateTime.now().millisecondsSinceEpoch;
     final note = SavedWhiteboardNote(
       id: 'wb_${now}_${current.length + 1}',
@@ -400,7 +486,7 @@ class WhiteboardStorageService {
       showGrid: showGrid,
       lines: lines,
       strokes: strokes,
-      images: images,
+      images: migratedImages,
       createdAtMs: now,
       updatedAtMs: now,
     );
@@ -433,6 +519,7 @@ class WhiteboardStorageService {
         images: images,
       );
     }
+    final migratedImages = await _migrateLegacyImageRefs(images);
     final existing = current[idx];
     final cleanTitle =
         rawTitle.trim().isNotEmpty ? rawTitle.trim() : existing.title;
@@ -443,7 +530,7 @@ class WhiteboardStorageService {
       showGrid: showGrid,
       lines: lines,
       strokes: strokes,
-      images: images,
+      images: migratedImages,
       updatedAtMs: now,
     );
     current.removeAt(idx);
@@ -472,7 +559,7 @@ class WhiteboardStorageService {
   static Future<List<SavedWhiteboardNote>> deleteNote(String id) async {
     final current = List<SavedWhiteboardNote>.from(await loadNotes());
     current.removeWhere((n) => n.id == id);
-    await _persistNotes(current);
+    await _persistNotes(current, deletedIds: {id});
     return current;
   }
 }

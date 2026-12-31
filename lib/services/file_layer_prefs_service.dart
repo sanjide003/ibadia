@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'hive_db.dart';
+import 'shared_suite_sync_service.dart';
 
 /// Persisted per-file layer visibility, locks, and Excel sheet protection/hide state.
 /// Stored locally in Hive so untouched OpenXML files remain byte-for-byte intact.
@@ -81,17 +82,30 @@ class FileLayerPrefsService {
   static const String _storageKey = 'file_layer_prefs_v1';
 
   Future<Map<String, dynamic>> _readAll() async {
+    Map<String, dynamic> local = <String, dynamic>{};
     await HiveDb.instance.ensureInitialized();
     final raw = HiveDb.instance.appPrefsBox.get(_storageKey);
-    if (raw is! String || raw.isEmpty) return <String, dynamic>{};
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) local = decoded;
+      } catch (_) {}
+    }
+
+    if (!SharedSuiteSyncService.instance.isSupported) return local;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {}
-    return <String, dynamic>{};
+      final merged = await SharedSuiteSyncService.instance.syncMapStore(
+        storeName: SharedSuiteSyncService.storeFileLayerPrefs,
+        localMap: local,
+      );
+      await _writeAllLocalOnly(merged);
+      return merged;
+    } catch (_) {
+      return local;
+    }
   }
 
-  Future<void> _writeAll(Map<String, dynamic> map) async {
+  Future<void> _writeAllLocalOnly(Map<String, dynamic> map) async {
     await HiveDb.instance.ensureInitialized();
     await HiveDb.instance.appPrefsBox.put(_storageKey, jsonEncode(map));
     await HiveDb.instance.appPrefsBox.flush();
@@ -101,8 +115,8 @@ class FileLayerPrefsService {
     if (fileKey.isEmpty) return const FileLayerPrefs();
     final all = await _readAll();
     final entry = all[fileKey];
-    if (entry is Map<String, dynamic>) {
-      return FileLayerPrefs.fromJson(entry);
+    if (entry is Map) {
+      return FileLayerPrefs.fromJson(Map<String, dynamic>.from(entry));
     }
     return const FileLayerPrefs();
   }
@@ -110,8 +124,15 @@ class FileLayerPrefsService {
   Future<void> save(String fileKey, FileLayerPrefs prefs) async {
     if (fileKey.isEmpty) return;
     final all = await _readAll();
-    all[fileKey] = prefs.toJson();
-    await _writeAll(all);
+    final json = prefs.toJson();
+    all[fileKey] = json;
+    await _writeAllLocalOnly(all);
+    await SharedSuiteSyncService.instance.upsertMapEntry(
+      storeName: SharedSuiteSyncService.storeFileLayerPrefs,
+      key: fileKey,
+      value: json,
+      remove: false,
+    );
   }
 
   Future<FileLayerPrefs> toggleLock(String fileKey, String layerId) async {

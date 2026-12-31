@@ -13,20 +13,24 @@ class SuiteIncomingLink {
   final String module;
   final String? text;
   final String? lang;
+  final String? noteId;
 
   const SuiteIncomingLink({
     required this.module,
     this.text,
     this.lang,
+    this.noteId,
   });
 
   bool get hasText => text != null && text!.trim().isNotEmpty;
+  bool get hasNoteId => noteId != null && noteId!.trim().isNotEmpty;
 
   factory SuiteIncomingLink.fromMap(Map<dynamic, dynamic> map) {
     return SuiteIncomingLink(
       module: (map['module'] ?? '').toString().trim().toLowerCase(),
       text: map['text']?.toString(),
       lang: map['lang']?.toString(),
+      noteId: map['noteId']?.toString(),
     );
   }
 }
@@ -96,12 +100,15 @@ class SuiteLinksBridge {
     if (kIsWeb) {
       final qp = Uri.base.queryParameters;
       final text = qp['text'];
-      if (text != null && text.trim().isNotEmpty) {
+      final noteId = qp['noteId'];
+      if ((text != null && text.trim().isNotEmpty) ||
+          (noteId != null && noteId.trim().isNotEmpty)) {
         final activeSpec = AppFlavorConfig.currentSpec;
         return SuiteIncomingLink(
           module: activeSpec.subpath.isEmpty ? 'home' : activeSpec.subpath,
           text: text,
           lang: qp['lang'],
+          noteId: noteId,
         );
       }
       return null;
@@ -112,7 +119,7 @@ class SuiteLinksBridge {
           await _channel.invokeMapMethod<dynamic, dynamic>('consumeInitialSuiteLink');
       if (raw == null) return null;
       final link = SuiteIncomingLink.fromMap(raw);
-      if (link.module.isEmpty && !link.hasText) return null;
+      if (link.module.isEmpty && !link.hasText && !link.hasNoteId) return null;
       return link;
     } catch (_) {
       return null;
@@ -159,11 +166,13 @@ class SuiteLinksBridge {
     AppFlavor target, {
     String? text,
     String? lang,
+    String? noteId,
   }) async {
     final targetSpec = AppFlavorConfig.specFor(target);
     final query = <String, String>{
       if (text != null && text.trim().isNotEmpty) 'text': text,
       if (lang != null && lang.trim().isNotEmpty) 'lang': lang,
+      if (noteId != null && noteId.trim().isNotEmpty) 'noteId': noteId,
     };
     final webUrl = targetSpec.webUrlWithQuery(query);
     final deepUri = targetSpec.deepLinkUri(query: query);
@@ -188,6 +197,7 @@ class SuiteLinksBridge {
             'module': targetSpec.subpath.isEmpty ? 'home' : targetSpec.subpath,
             'text': text ?? '',
             'lang': lang ?? '',
+            'noteId': noteId ?? '',
           },
         );
         switch (rawResult) {
