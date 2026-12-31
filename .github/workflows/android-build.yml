@@ -483,17 +483,58 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
         run: |
-          ASSETS=$(find release_assets -maxdepth 1 -type f \( -name '*.apk' -o -name 'version.json' -o -name 'versions.json' \) | sort)
-          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            # shellcheck disable=SC2086
-            gh release upload latest ${ASSETS} --repo "${{ github.repository }}" --clobber
-          else
-            # shellcheck disable=SC2086
-            gh release create latest ${ASSETS} \
-              --repo "${{ github.repository }}" \
-              --title "Ibadia Multi-App Android APKs" \
-              --notes "Latest automated Android release builds: Full Ibadia + Quran, Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam."
+          REPO="${{ github.repository }}"
+          if ! gh release view latest --repo "${REPO}" >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              echo "Creating 'latest' release (attempt ${attempt}/3)..."
+              if gh release create latest \
+                --repo "${REPO}" \
+                --title "Ibadia Multi-App Android APKs" \
+                --notes "Latest automated Android release builds: Full Ibadia + Quran, Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam."; then
+                break
+              fi
+              if [ "${attempt}" -eq 3 ]; then
+                echo "::error::Failed to create GitHub Release 'latest' after 3 attempts."
+                exit 1
+              fi
+              sleep $((attempt * 10))
+            done
           fi
+
+          upload_with_retry() {
+            local file="$1"
+            local name
+            name="$(basename "${file}")"
+            local delay=5
+            for attempt in 1 2 3 4; do
+              echo "Uploading ${name} (attempt ${attempt}/4)..."
+              if gh release upload latest "${file}" --repo "${REPO}" --clobber; then
+                echo "Uploaded ${name}."
+                return 0
+              fi
+              if [ "${attempt}" -lt 4 ]; then
+                echo "::warning::Upload failed for ${name} (attempt ${attempt}/4); retrying in ${delay}s..."
+                sleep "${delay}"
+                delay=$((delay * 2))
+              fi
+            done
+            echo "::error::Failed to upload ${name} after 4 attempts."
+            return 1
+          }
+
+          # Upload all APKs first, then publish version.json & versions.json last
+          # so clients never observe a newer manifest before its APK is ready.
+          APK_ASSETS=$(find release_assets -maxdepth 1 -type f -name '*.apk' | sort)
+          while IFS= read -r asset; do
+            [ -z "${asset}" ] && continue
+            upload_with_retry "${asset}"
+          done <<< "${APK_ASSETS}"
+
+          for manifest in release_assets/version.json release_assets/versions.json; do
+            if [ -f "${manifest}" ]; then
+              upload_with_retry "${manifest}"
+            fi
+          done
 
           if [ -n "${VERCEL_DEPLOY_HOOK_URL:-}" ]; then
             echo "Triggering Vercel deploy hook to mirror latest catalogs..."
