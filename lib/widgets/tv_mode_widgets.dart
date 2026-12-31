@@ -64,21 +64,9 @@ Future<void> toggleTvMode(
   await applyTvModePlatformState(next);
 
   await ref.read(settingsProvider.notifier).updateWith((cur) {
-    final double nextTextScale;
-    if (next && cur.tvFontScale < 1.25) {
-      nextTextScale = 1.35;
-    } else if (!next && (cur.tvFontScale - 1.35).abs() < 0.02) {
-      nextTextScale = 1.0;
-    } else {
-      nextTextScale = cur.tvFontScale;
-    }
-    final synced = AppTypography.withLockedTranslationSize(
-      cur,
-      cur.translationFontSize,
-    );
-    return synced.copyWith(
+    return cur.copyWith(
       tvModeEnabled: next,
-      tvFontScale: nextTextScale,
+      tvFontScale: next ? 1.35 : 1.0,
     );
   });
 
@@ -687,12 +675,43 @@ class TvDisplaySettingsSection extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Text(
-                t.fontSize,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      t.fontSize,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (settings.tvModeEnabled
+                              ? AppBranding.accentGold
+                              : cs.primary)
+                          .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      settings.tvModeEnabled ? 'TV' : 'Normal',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: settings.tvModeEnabled
+                            ? AppBranding.accentGold
+                            : cs.primary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Text(
@@ -719,13 +738,10 @@ class TvDisplaySettingsSection extends ConsumerWidget {
             ),
             Expanded(
               child: Slider(
-                min: AppTypography.minTranslationFontSize,
-                max: AppTypography.maxTranslationFontSize,
-                divisions: 56,
-                value: settings.translationFontSize.clamp(
-                  AppTypography.minTranslationFontSize,
-                  AppTypography.maxTranslationFontSize,
-                ),
+                min: AppTypography.activeMinTranslationSize(settings),
+                max: AppTypography.activeMaxTranslationSize(settings),
+                divisions: AppTypography.activeSliderDivisions(settings),
+                value: AppTypography.activeTranslationFontSize(settings),
                 onChanged: (v) => notifier.updateWith(
                   (s) => AppTypography.withLockedTranslationSize(s, v),
                 ),

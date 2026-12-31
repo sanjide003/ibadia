@@ -1449,8 +1449,9 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
     // Watch ONLY settings that affect the Quran text/layout — never autoScrollSpeed or fabRelX/Y!
     final readingMode =
         ref.watch(settingsProvider.select((s) => s.readingMode));
-    final translationFontSize =
-        ref.watch(settingsProvider.select((s) => s.translationFontSize));
+    final activeTransSize = ref.watch(
+      settingsProvider.select((s) => AppTypography.activeTranslationFontSize(s)),
+    );
     final showTranslation =
         ref.watch(settingsProvider.select((s) => s.showTranslation));
     final selectedTranslations =
@@ -1459,8 +1460,6 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
         ref.watch(settingsProvider.select((s) => s.appLanguage));
     final tvModeEnabled =
         ref.watch(settingsProvider.select((s) => s.tvModeEnabled));
-    final tvFontScale =
-        ref.watch(settingsProvider.select((s) => s.tvFontScale));
     final quranFontId =
         ref.watch(settingsProvider.select((s) => s.quranFontId));
     final activeFont = QuranFonts.resolve(quranFontId);
@@ -1502,15 +1501,10 @@ class _SurahReaderScreenState extends ConsumerState<SurahReaderScreen>
       });
     }
 
-    final double clampedTrans = translationFontSize.clamp(
-      AppTypography.minTranslationFontSize,
-      AppTypography.maxTranslationFontSize,
-    );
-    final double safeTvScale = tvFontScale.clamp(0.85, 2.2);
     final double readerScale =
-        ((clampedTrans / AppTypography.baselineTranslationFontSize) *
-                safeTvScale)
-            .clamp(0.68, 5.9);
+        (activeTransSize / AppTypography.baselineTranslationFontSize)
+            .clamp(0.68, 5.9)
+            .toDouble();
     final double unifiedArabicPx = AppTypography.scaled(
       AppTypography.baselineArabicFontSize,
       readerScale,

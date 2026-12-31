@@ -165,9 +165,25 @@ class AppSettings {
   // TV / Classroom Mode preferences (nullable backing fields for DDC safety)
   final bool? _tvModeEnabled;
   final double? _tvFontScale;
+  final double? _tvArabicFontSize;
+  final double? _tvTranslationFontSize;
 
   bool get tvModeEnabled => _tvModeEnabled ?? false;
-  double get tvFontScale => (_tvFontScale ?? 1.0).clamp(0.85, 2.2);
+  double get tvFontScale => (_tvFontScale ?? 1.0).clamp(0.85, 2.2).toDouble();
+  double get tvTranslationFontSize =>
+      (_tvTranslationFontSize ?? AppTypography.defaultTvTranslationFontSize)
+          .clamp(
+            AppTypography.minTvTranslationFontSize,
+            AppTypography.maxTvTranslationFontSize,
+          )
+          .toDouble();
+  double get tvArabicFontSize =>
+      (_tvArabicFontSize ?? AppTypography.defaultTvArabicFontSize)
+          .clamp(
+            AppTypography.minTvArabicFontSize,
+            AppTypography.maxTvArabicFontSize,
+          )
+          .toDouble();
 
   PrayerAlarmConfig alarmConfigFor(String prayerKey) =>
       prayerConfigs[prayerKey] ?? PrayerAlarmConfig(prayerKey: prayerKey);
@@ -233,6 +249,8 @@ class AppSettings {
     bool? ibadahMalayalamHeadings = true,
     bool? tvModeEnabled = false,
     double? tvFontScale = 1.0,
+    double? tvArabicFontSize,
+    double? tvTranslationFontSize,
   })  : _quranFontId = quranFontId,
         _prayerLocationMode = prayerLocationMode,
         _prayerCity = prayerCity,
@@ -280,7 +298,9 @@ class AppSettings {
         _ibadahShowAudio = ibadahShowAudio,
         _ibadahMalayalamHeadings = ibadahMalayalamHeadings,
         _tvModeEnabled = tvModeEnabled,
-        _tvFontScale = tvFontScale;
+        _tvFontScale = tvFontScale,
+        _tvArabicFontSize = tvArabicFontSize,
+        _tvTranslationFontSize = tvTranslationFontSize;
 
   int tuneFor(String prayerKey) {
     switch (prayerKey) {
@@ -411,6 +431,8 @@ class AppSettings {
     bool? ibadahMalayalamHeadings,
     bool? tvModeEnabled,
     double? tvFontScale,
+    double? tvArabicFontSize,
+    double? tvTranslationFontSize,
   }) {
     return AppSettings(
       appLanguage: appLanguage ?? this.appLanguage,
@@ -481,7 +503,20 @@ class AppSettings {
       ibadahMalayalamHeadings:
           ibadahMalayalamHeadings ?? this.ibadahMalayalamHeadings,
       tvModeEnabled: tvModeEnabled ?? this.tvModeEnabled,
-      tvFontScale: (tvFontScale ?? this.tvFontScale).clamp(0.85, 2.2),
+      tvFontScale: (tvFontScale ?? this.tvFontScale).clamp(0.85, 2.2).toDouble(),
+      tvArabicFontSize: (tvArabicFontSize ?? this.tvArabicFontSize)
+          .clamp(
+            AppTypography.minTvArabicFontSize,
+            AppTypography.maxTvArabicFontSize,
+          )
+          .toDouble(),
+      tvTranslationFontSize:
+          (tvTranslationFontSize ?? this.tvTranslationFontSize)
+              .clamp(
+                AppTypography.minTvTranslationFontSize,
+                AppTypography.maxTvTranslationFontSize,
+              )
+              .toDouble(),
     );
   }
 }
@@ -696,6 +731,8 @@ class StorageService {
   static const _ibadahMlHeadingsKey = 'pref_ibadah_ml_headings_v1';
   static const _tvModeEnabledKey = 'pref_tv_mode_enabled_v1';
   static const _tvFontScaleKey = 'pref_tv_font_scale_v1';
+  static const _tvArSizeKey = 'pref_tv_arabic_size_v1';
+  static const _tvTrSizeKey = 'pref_tv_trans_size_v1';
 
   // Offline API caches
   static const _dailyPrayerCacheKey = 'prayer_daily_cache_v1';
@@ -849,6 +886,24 @@ class StorageService {
             AppTypography.maxArabicFontSize,
           );
 
+    final bool loadedTvModeEnabled =
+        _readTyped<bool>(box, _tvModeEnabledKey) ?? false;
+    final double loadedTvTransSize = (_readDouble(box, _tvTrSizeKey) ??
+            AppTypography.defaultTvTranslationFontSize)
+        .clamp(
+          AppTypography.minTvTranslationFontSize,
+          AppTypography.maxTvTranslationFontSize,
+        )
+        .toDouble();
+    final double? rawTvArabicSize = _readDouble(box, _tvArSizeKey);
+    final double loadedTvArabicSize = (rawTvArabicSize ??
+            (loadedTvTransSize * AppTypography.quranLockedRatio))
+        .clamp(
+          AppTypography.minTvArabicFontSize,
+          AppTypography.maxTvArabicFontSize,
+        )
+        .toDouble();
+
     final bool hasMigratedFontV2 =
         _readTyped<bool>(box, _quranFontDefaultV2MigratedKey) ?? false;
     final String resolvedFontId;
@@ -931,9 +986,10 @@ class StorageService {
       ibadahShowAudio: _readTyped<bool>(box, _ibadahShowAudioKey) ?? false,
       ibadahMalayalamHeadings:
           _readTyped<bool>(box, _ibadahMlHeadingsKey) ?? true,
-      tvModeEnabled: _readTyped<bool>(box, _tvModeEnabledKey) ?? false,
-      tvFontScale:
-          (_readDouble(box, _tvFontScaleKey) ?? 1.0).clamp(0.85, 2.2),
+      tvModeEnabled: loadedTvModeEnabled,
+      tvFontScale: loadedTvModeEnabled ? 1.35 : 1.0,
+      tvArabicFontSize: loadedTvArabicSize,
+      tvTranslationFontSize: loadedTvTransSize,
     );
   }
 
@@ -998,6 +1054,8 @@ class StorageService {
       _ibadahMlHeadingsKey: settings.ibadahMalayalamHeadings,
       _tvModeEnabledKey: settings.tvModeEnabled,
       _tvFontScaleKey: settings.tvFontScale,
+      _tvArSizeKey: settings.tvArabicFontSize,
+      _tvTrSizeKey: settings.tvTranslationFontSize,
     });
 
     if (settings.exportIncludeTranslation != null) {

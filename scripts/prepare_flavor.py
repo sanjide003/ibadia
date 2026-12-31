@@ -199,7 +199,6 @@ FLAVORS: Dict[str, dict] = {
         "fonts": ["IbadiaArabiMalayalam", *COMMON_FONTS],
         "strip_permissions": [
             "android.permission.CAMERA",
-            "android.permission.MANAGE_EXTERNAL_STORAGE",
             "android.permission.READ_MEDIA_VIDEO",
             "android.permission.READ_MEDIA_AUDIO",
             "android.permission.READ_MEDIA_IMAGES",

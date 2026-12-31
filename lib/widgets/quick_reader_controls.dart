@@ -164,12 +164,36 @@ class QuickReaderControls extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              t.fontSize,
-              style: TextStyle(
-                fontSize: fontValueSize,
-                fontWeight: FontWeight.w700,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  t.fontSize,
+                  style: TextStyle(
+                    fontSize: fontValueSize,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    settings.tvModeEnabled ? 'TV' : 'Normal',
+                    style: TextStyle(
+                      fontSize: compact ? 9.5 : 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: cs.primary,
+                    ),
+                  ),
+                ),
+              ],
             ),
             Text(
               '${(AppTypography.unifiedScale(settings) * 100).round()}%',
@@ -198,13 +222,10 @@ class QuickReaderControls extends ConsumerWidget {
             ),
             Expanded(
               child: Slider(
-                min: AppTypography.minTranslationFontSize,
-                max: AppTypography.maxTranslationFontSize,
-                divisions: 56,
-                value: settings.translationFontSize.clamp(
-                  AppTypography.minTranslationFontSize,
-                  AppTypography.maxTranslationFontSize,
-                ),
+                min: AppTypography.activeMinTranslationSize(settings),
+                max: AppTypography.activeMaxTranslationSize(settings),
+                divisions: AppTypography.activeSliderDivisions(settings),
+                value: AppTypography.activeTranslationFontSize(settings),
                 onChanged: (v) => notifier.updateWith(
                   (s) => AppTypography.withLockedTranslationSize(s, v),
                 ),
