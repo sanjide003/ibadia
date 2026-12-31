@@ -50,10 +50,10 @@ FLAVORS: Dict[str, dict] = {
         "theme_color": "#065F46",
         "description": (
             "Ibadia — Offline-cached Quran, Prayer Times, Auto-Silent DND, "
-            "Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam."
+            "Tajweed, AnyFile Viewer (with PDF Mask), Whiteboard, and Arabi-Malayalam."
         ),
-        "needs_opencv": True,
-        "needs_pdfbox": True,
+        "needs_opencv": False,
+        "needs_pdfbox": False,
         "is_full": True,
         "assets": ALL_ASSETS,
         "fonts": [
@@ -71,7 +71,7 @@ FLAVORS: Dict[str, dict] = {
     "quran": {
         "id": "quran",
         "entrypoint": "lib/main_quran.dart",
-        "display_name": "Ibadia Quran",
+        "display_name": "Quran",
         "short_name": "Quran",
         "subpath": "quran",
         "base_href": "/quran/",
@@ -79,7 +79,7 @@ FLAVORS: Dict[str, dict] = {
         "apk_name": "Ibadia-Quran.apk",
         "theme_color": "#065F46",
         "description": (
-            "Ibadia Quran — Lightweight offline Quran reader with Mushaf & Verse "
+            "Quran — Lightweight offline Quran reader with Mushaf & Verse "
             "modes, bookmarks, audio recitation, and PDF/PNG export."
         ),
         "needs_opencv": False,
@@ -112,7 +112,7 @@ FLAVORS: Dict[str, dict] = {
     "tajweed": {
         "id": "tajweed",
         "entrypoint": "lib/main_tajweed.dart",
-        "display_name": "Ibadia Tajweed",
+        "display_name": "Tajweed",
         "short_name": "Tajweed",
         "subpath": "tajweed",
         "base_href": "/tajweed/",
@@ -120,7 +120,7 @@ FLAVORS: Dict[str, dict] = {
         "apk_name": "Ibadia-Tajweed.apk",
         "theme_color": "#065F46",
         "description": (
-            "Ibadia Tajweed — Tajweed Primer, interactive Makharij Atlas, "
+            "Tajweed — Tajweed Primer, interactive Makharij Atlas, "
             "and TTQ curriculum with audio guides."
         ),
         "needs_opencv": False,
@@ -151,7 +151,7 @@ FLAVORS: Dict[str, dict] = {
     "anyfile": {
         "id": "anyfile",
         "entrypoint": "lib/main_anyfile.dart",
-        "display_name": "Ibadia AnyFile",
+        "display_name": "AnyFile",
         "short_name": "AnyFile",
         "subpath": "anyfile",
         "base_href": "/anyfile/",
@@ -159,8 +159,8 @@ FLAVORS: Dict[str, dict] = {
         "apk_name": "Ibadia-AnyFile.apk",
         "theme_color": "#065F46",
         "description": (
-            "Ibadia AnyFile — PDF, Word, Excel, PowerPoint, Image editor, "
-            "Document Scanner, Audio, and Video classroom studio."
+            "AnyFile — Full studio for PDF, Word, Excel, PowerPoint, Image editor, "
+            "Document Scanner, Audio, and Video."
         ),
         "needs_opencv": True,
         "needs_pdfbox": True,
@@ -181,7 +181,7 @@ FLAVORS: Dict[str, dict] = {
     "whiteboard": {
         "id": "whiteboard",
         "entrypoint": "lib/main_whiteboard.dart",
-        "display_name": "Ibadia Whiteboard",
+        "display_name": "Whiteboard",
         "short_name": "Whiteboard",
         "subpath": "whiteboard",
         "base_href": "/whiteboard/",
@@ -189,7 +189,7 @@ FLAVORS: Dict[str, dict] = {
         "apk_name": "Ibadia-Whiteboard.apk",
         "theme_color": "#065F46",
         "description": (
-            "Ibadia Whiteboard — Classroom whiteboard with freehand ink, "
+            "Whiteboard — Classroom whiteboard with freehand ink, "
             "handwriting input, image editing, and PNG export."
         ),
         "needs_opencv": False,
@@ -216,7 +216,7 @@ FLAVORS: Dict[str, dict] = {
     "arabi-malayalam": {
         "id": "arabi-malayalam",
         "entrypoint": "lib/main_arabi_malayalam.dart",
-        "display_name": "Ibadia Arabi-Malayalam",
+        "display_name": "Arabi-Malayalam",
         "short_name": "Arabi-Mal",
         "subpath": "arabi-malayalam",
         "base_href": "/arabi-malayalam/",
@@ -224,7 +224,7 @@ FLAVORS: Dict[str, dict] = {
         "apk_name": "Ibadia-ArabiMalayalam.apk",
         "theme_color": "#065F46",
         "description": (
-            "Ibadia Arabi-Malayalam — Arabi-Malayalam converter, script studio, "
+            "Arabi-Malayalam — Arabi-Malayalam converter, script studio, "
             "and shareable PNG card creator."
         ),
         "needs_opencv": False,

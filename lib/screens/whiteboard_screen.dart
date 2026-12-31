@@ -3934,7 +3934,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
             ],
             Flexible(
               child: Text(
-                isStandaloneBoard ? 'Ibadia Whiteboard' : t.actionWhiteboard,
+                isStandaloneBoard ? 'Whiteboard' : t.actionWhiteboard,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

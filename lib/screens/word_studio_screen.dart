@@ -12,6 +12,7 @@ import '../services/media_library_models.dart';
 import '../services/ooxml_docx_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
 
@@ -20,6 +21,7 @@ class WordStudioScreen extends ConsumerStatefulWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const WordStudioScreen({
     super.key,
@@ -27,6 +29,7 @@ class WordStudioScreen extends ConsumerStatefulWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -891,15 +894,21 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              Text(_dirty ? 'Unsaved changes' : 'Word Studio', style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82))),
+              Text(
+                widget.readOnly
+                    ? 'View only · AnyFile'
+                    : (_dirty ? 'Unsaved changes' : 'Word Studio'),
+                style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82)),
+              ),
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Layers',
-              icon: const Icon(Icons.layers_rounded, size: 20),
-              onPressed: _doc == null ? null : _openLayersSheet,
-            ),
+            if (!widget.readOnly)
+              IconButton(
+                tooltip: 'Layers',
+                icon: const Icon(Icons.layers_rounded, size: 20),
+                onPressed: _doc == null ? null : _openLayersSheet,
+              ),
             IconButton(
               tooltip: _pageView ? strings.officeReflowModeLabel : strings.officePageViewLabel,
               icon: Icon(_pageView ? Icons.view_headline_rounded : Icons.article_outlined, size: 20),
@@ -926,13 +935,28 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
               icon: const Icon(Icons.share_rounded, size: 19),
               onPressed: _shareFile,
             ),
-            IconButton(
-              tooltip: strings.anyFileSaveTitle,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.save_rounded),
-              onPressed: _doc == null || _saving ? null : _saveDocument,
-            ),
+            if (widget.readOnly)
+              TextButton.icon(
+                onPressed: () => launchFullAnyFileStudio(
+                  context,
+                  textDirection: strings.textDirection,
+                  featureLabel: 'Word Editor',
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: const Icon(Icons.edit_rounded, size: 17),
+                label: const Text('Edit'),
+              )
+            else
+              IconButton(
+                tooltip: strings.anyFileSaveTitle,
+                icon: _saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.save_rounded),
+                onPressed: _doc == null || _saving ? null : _saveDocument,
+              ),
           ],
         ),
         body: _loading
@@ -942,7 +966,7 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
                 : Column(
                     children: [
                       if (_doc!.complexFeatures.isNotEmpty) _buildComplexBanner(strings, isDark),
-                      _buildRibbon(strings, isDark, cs),
+                      if (!widget.readOnly) _buildRibbon(strings, isDark, cs),
                       Expanded(child: _buildCanvas(isDark, cs)),
                       _buildStatusBar(isDark, cs),
                     ],
@@ -1303,14 +1327,14 @@ class _WordStudioScreenState extends ConsumerState<WordStudioScreen> {
                   child: TextField(
                     controller: ctrl,
                     maxLines: null,
-                    readOnly: locked,
+                    readOnly: locked || widget.readOnly,
                     textAlign: tAlign,
                     onTap: () {
                       setState(() => _activeIndex = index);
-                      if (locked) _showBlockLockedNotice();
+                      if (locked && !widget.readOnly) _showBlockLockedNotice();
                     },
                     onChanged: (v) {
-                      if (locked) return;
+                      if (locked || widget.readOnly) return;
                       block.plainText = v;
                       if (!_dirty) setState(() => _dirty = true);
                     },

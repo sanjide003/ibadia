@@ -13,6 +13,7 @@ import '../services/ooxml_xlsx_engine.dart';
 import '../services/spreadsheet_formula_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
 
@@ -23,6 +24,7 @@ class ExcelStudioScreen extends ConsumerStatefulWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const ExcelStudioScreen({
     super.key,
@@ -30,6 +32,7 @@ class ExcelStudioScreen extends ConsumerStatefulWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -1578,7 +1581,9 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      _dirty ? 'Unsaved changes' : 'Excel Studio',
+                      widget.readOnly
+                          ? 'View only · AnyFile'
+                          : (_dirty ? 'Unsaved changes' : 'Excel Studio'),
                       style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82)),
                     ),
                   ],
@@ -1587,15 +1592,16 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Layers',
-              icon: Icon(
-                _layerPrefs.sheetLocked ? Icons.lock_rounded : Icons.layers_rounded,
-                size: 20,
-                color: _layerPrefs.sheetLocked ? const Color(0xFFFCD34D) : Colors.white,
+            if (!widget.readOnly)
+              IconButton(
+                tooltip: 'Layers',
+                icon: Icon(
+                  _layerPrefs.sheetLocked ? Icons.lock_rounded : Icons.layers_rounded,
+                  size: 20,
+                  color: _layerPrefs.sheetLocked ? const Color(0xFFFCD34D) : Colors.white,
+                ),
+                onPressed: _workbook == null ? null : _openLayersSheet,
               ),
-              onPressed: _workbook == null ? null : _openLayersSheet,
-            ),
             IconButton(
               tooltip: _meta.isStarred ? strings.mediaUnstarLabel : strings.mediaStarLabel,
               icon: Icon(_meta.isStarred ? Icons.star_rounded : Icons.star_border_rounded,
@@ -1612,17 +1618,32 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
               icon: const Icon(Icons.share_rounded, size: 20),
               onPressed: _shareFile,
             ),
-            IconButton(
-              tooltip: strings.anyFileSaveTitle,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.save_rounded),
-              onPressed: _workbook == null || _saving ? null : _saveWorkbook,
-            ),
+            if (widget.readOnly)
+              TextButton.icon(
+                onPressed: () => launchFullAnyFileStudio(
+                  context,
+                  textDirection: strings.textDirection,
+                  featureLabel: 'Excel Editor',
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: const Icon(Icons.edit_rounded, size: 17),
+                label: const Text('Edit'),
+              )
+            else
+              IconButton(
+                tooltip: strings.anyFileSaveTitle,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.save_rounded),
+                onPressed: _workbook == null || _saving ? null : _saveWorkbook,
+              ),
           ],
         ),
         body: _loading
@@ -1633,9 +1654,10 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
                     children: [
                       if (_workbook!.complexFeatures.isNotEmpty)
                         _buildComplexBanner(strings, isDark),
-                      if (_showRibbon) _buildRibbon(strings, isDark, cs),
-                      _buildFormulaBar(isDark, cs),
-                      if (_selMode != _ExcelSelMode.cell)
+                      if (!widget.readOnly && _showRibbon)
+                        _buildRibbon(strings, isDark, cs),
+                      if (!widget.readOnly) _buildFormulaBar(isDark, cs),
+                      if (!widget.readOnly && _selMode != _ExcelSelMode.cell)
                         _buildSelectionActionStrip(isDark, cs),
                       if (_showFilterBar) _buildFilterBar(isDark, cs),
                       Expanded(
@@ -2298,12 +2320,14 @@ class _ExcelStudioScreenState extends ConsumerState<ExcelStudioScreen> {
 
       final cellBody = GestureDetector(
         onTap: () => _selectCell(r, c),
-        onDoubleTap: () {
-          _selectCell(r, c);
-          if (_checkSheetUnlocked()) {
-            _fxFocus.requestFocus();
-          }
-        },
+        onDoubleTap: widget.readOnly
+            ? null
+            : () {
+                _selectCell(r, c);
+                if (_checkSheetUnlocked()) {
+                  _fxFocus.requestFocus();
+                }
+              },
         onLongPress: () => _selectCell(r, c, extendRange: true),
         child: Container(
           width: w,

@@ -1865,7 +1865,22 @@ internal object MediaLibraryHelper {
     @Volatile
     private var pdfBoxInitialized = false
 
+    private fun isPdfBoxAvailable(): Boolean {
+        return try {
+            Class.forName("com.tom_roush.pdfbox.pdmodel.PDDocument")
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun ensurePdfBox(context: Context) {
+        if (!isPdfBoxAvailable()) {
+            throw PdfAuthException(
+                "PDF_BOX_UNAVAILABLE",
+                "Password-protected PDFs require the AnyFile app."
+            )
+        }
         if (!pdfBoxInitialized) {
             synchronized(this) {
                 if (!pdfBoxInitialized) {
@@ -2316,6 +2331,12 @@ internal object MediaLibraryHelper {
         } catch (sec: SecurityException) {
             isEncrypted = true
             try { sourcePfd.close() } catch (_: Exception) {}
+            if (!isPdfBoxAvailable()) {
+                throw PdfAuthException(
+                    "PDF_BOX_UNAVAILABLE",
+                    "Password-protected PDFs require the AnyFile app."
+                )
+            }
             if (password.isNullOrEmpty()) {
                 throw PdfAuthException("PDF_PASSWORD_REQUIRED", "Password required")
             }

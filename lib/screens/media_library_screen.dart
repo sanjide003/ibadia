@@ -41,6 +41,7 @@ Future<void> openAnyMediaItem(
       meta ?? await MediaLibraryService.instance.getMeta(item.stableKey);
   if (!context.mounted) return;
   Widget screen;
+  final bool canEdit = AppFlavorConfig.currentSpec.canEditAnyFile;
   switch (item.kind) {
     case MediaKind.pdf:
       screen = PdfReaderScreen(item: item);
@@ -60,22 +61,39 @@ Future<void> openAnyMediaItem(
       );
       break;
     case MediaKind.image:
-      screen = ImageEditorScreen(
-        item: item,
-        initialMeta: effectiveMeta,
-        queue: queue?.where((e) => e.isImage).toList(),
-        initialThumbnail: initialThumbnail,
-        thumbsMap: thumbsMap,
-      );
+      screen = canEdit
+          ? ImageEditorScreen(
+              item: item,
+              initialMeta: effectiveMeta,
+              queue: queue?.where((e) => e.isImage).toList(),
+              initialThumbnail: initialThumbnail,
+              thumbsMap: thumbsMap,
+            )
+          : _LightImagePreviewScreen(
+              item: item,
+              initialThumbnail: initialThumbnail,
+            );
       break;
     case MediaKind.excel:
-      screen = ExcelEditorScreen(item: item, initialMeta: effectiveMeta);
+      screen = ExcelEditorScreen(
+        item: item,
+        initialMeta: effectiveMeta,
+        readOnly: !canEdit,
+      );
       break;
     case MediaKind.word:
-      screen = WordTextEditorScreen(item: item, initialMeta: effectiveMeta);
+      screen = WordTextEditorScreen(
+        item: item,
+        initialMeta: effectiveMeta,
+        readOnly: !canEdit,
+      );
       break;
     case MediaKind.ppt:
-      screen = PptViewerEditorScreen(item: item, initialMeta: effectiveMeta);
+      screen = PptViewerEditorScreen(
+        item: item,
+        initialMeta: effectiveMeta,
+        readOnly: !canEdit,
+      );
       break;
     case MediaKind.whiteboard:
       screen = WhiteboardScreen(initialNoteId: item.whiteboardNoteId);
@@ -365,6 +383,14 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
     AppStrings t,
     ScannerEntryMode mode,
   ) async {
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      await launchFullAnyFileStudio(
+        context,
+        textDirection: t.textDirection,
+        featureLabel: 'Document Scanner',
+      );
+      return;
+    }
     final created = await Navigator.of(context).push<MediaLibraryItem>(
       MaterialPageRoute(
         builder: (_) => DocumentScannerScreen(initialMode: mode),
@@ -396,6 +422,14 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   }
 
   Future<void> _showOfficeTemplateSheet(AppStrings t, MediaKind kind) async {
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      await launchFullAnyFileStudio(
+        context,
+        textDirection: t.textDirection,
+        featureLabel: 'AnyFile Studio',
+      );
+      return;
+    }
     final OfficeTemplateKind tKind = kind == MediaKind.excel
         ? OfficeTemplateKind.excel
         : (kind == MediaKind.word
@@ -552,6 +586,14 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen>
   }
 
   Future<void> _showCreateLauncherSheet(AppStrings t) async {
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      await launchFullAnyFileStudio(
+        context,
+        textDirection: t.textDirection,
+        featureLabel: 'AnyFile Studio',
+      );
+      return;
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? const Color(0xFF141D19) : Colors.white;
     final choice = await showModalBottomSheet<String>(
@@ -3487,6 +3529,105 @@ class _PermissionBanner extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Lightweight pinch-to-zoom image preview shown inside the compact **Ibadia**
+/// app. Tapping **Edit in AnyFile** opens the standalone **AnyFile** studio app
+/// (or its web PWA fallback).
+class _LightImagePreviewScreen extends StatefulWidget {
+  final MediaLibraryItem item;
+  final Uint8List? initialThumbnail;
+
+  const _LightImagePreviewScreen({
+    required this.item,
+    this.initialThumbnail,
+  });
+
+  @override
+  State<_LightImagePreviewScreen> createState() =>
+      _LightImagePreviewScreenState();
+}
+
+class _LightImagePreviewScreenState extends State<_LightImagePreviewScreen> {
+  Uint8List? _bytes;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytes = widget.item.webBytes != null && widget.item.webBytes!.isNotEmpty
+        ? Uint8List.fromList(widget.item.webBytes!)
+        : widget.initialThumbnail;
+    _loadFullBytes();
+  }
+
+  Future<void> _loadFullBytes() async {
+    if (widget.item.webBytes != null && widget.item.webBytes!.isNotEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    final loaded = await MediaLibraryBridge.instance.readFileBytes(
+      filePath: widget.item.path.isNotEmpty ? widget.item.path : null,
+      contentUri:
+          widget.item.contentUri.isNotEmpty ? widget.item.contentUri : null,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (loaded != null && loaded.isNotEmpty) {
+        _bytes = loaded;
+      }
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dir = Directionality.of(context);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: AppBranding.headerEmerald,
+        foregroundColor: Colors.white,
+        title: Text(
+          widget.item.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => launchFullAnyFileStudio(
+              context,
+              textDirection: dir,
+              featureLabel: 'Image Editor',
+            ),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            icon: const Icon(Icons.edit_rounded, size: 17),
+            label: const Text('AnyFile'),
+          ),
+        ],
+      ),
+      body: Center(
+        child: _bytes != null && _bytes!.isNotEmpty
+            ? InteractiveViewer(
+                minScale: 0.5,
+                maxScale: 6.0,
+                child: Image.memory(
+                  _bytes!,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                ),
+              )
+            : _loading
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                    size: 56,
+                  ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../providers/quran_providers.dart';
 import '../services/file_layer_prefs_service.dart';
@@ -16,6 +17,7 @@ import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
 import '../widgets/media_library_dialogs.dart';
 import '../widgets/pdf_annotation_controls.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/web_pwa_widgets.dart';
 
 /// Vertical continuous-scroll HiDPI PDF Studio with:
@@ -682,6 +684,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
       });
       return;
     }
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      unawaited(
+        launchFullAnyFileStudio(
+          context,
+          textDirection: Directionality.of(context),
+          featureLabel: 'PDF Text Search',
+        ),
+      );
+      return;
+    }
     setState(() {
       _searching = true;
       _lastSearchQuery = q;
@@ -713,6 +725,16 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
     Size pageSize,
   ) async {
     if (_annotateMode || _maskMode || _isDraggingMaskHandle || _pointerCount >= 2) {
+      return;
+    }
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      unawaited(
+        launchFullAnyFileStudio(
+          context,
+          textDirection: t.textDirection,
+          featureLabel: 'PDF Text Selection',
+        ),
+      );
       return;
     }
     final yNorm = (localPos.dy / math.max(1.0, pageSize.height)).clamp(0.0, 1.0);
@@ -915,6 +937,14 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
   }
 
   Future<bool> _saveFlattenedPdf(AppStrings t) async {
+    if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+      await launchFullAnyFileStudio(
+        context,
+        textDirection: t.textDirection,
+        featureLabel: 'Save Flattened PDF',
+      );
+      return false;
+    }
     if (kIsWeb) {
       if (_item.webBytes != null && _item.webBytes!.isNotEmpty) {
         final mode = await showSaveOriginalOrDuplicateDialog(
@@ -3315,14 +3345,26 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                           : Colors.white,
                       tooltip: t.pdfSearchHint,
                       onPressed: _pageCount > 0
-                          ? () => setState(() {
+                          ? () {
+                              if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+                                unawaited(
+                                  launchFullAnyFileStudio(
+                                    context,
+                                    textDirection: t.textDirection,
+                                    featureLabel: 'PDF Text Search',
+                                  ),
+                                );
+                                return;
+                              }
+                              setState(() {
                                 _searchOpen = !_searchOpen;
                                 if (!_searchOpen) {
                                   _searchCtrl.clear();
                                   _searchHits = const [];
                                   _activeSearchIdx = -1;
                                 }
-                              })
+                              });
+                            }
                           : null,
                     ),
                     const SizedBox(width: 4),
@@ -3369,7 +3411,18 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                           : Colors.white,
                       tooltip: t.mediaAnnotateLabel,
                       onPressed: _pageCount > 0
-                          ? () => setState(() {
+                          ? () {
+                              if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+                                unawaited(
+                                  launchFullAnyFileStudio(
+                                    context,
+                                    textDirection: t.textDirection,
+                                    featureLabel: 'PDF Annotate',
+                                  ),
+                                );
+                                return;
+                              }
+                              setState(() {
                                 _annotateMode = !_annotateMode;
                                 if (_annotateMode) {
                                   _maskMode = false;
@@ -3381,7 +3434,8 @@ class _PdfReaderScreenState extends ConsumerState<PdfReaderScreen>
                                 }
                                 _activeInkPage = _currentPage;
                                 _activeStroke = null;
-                              })
+                              });
+                            }
                           : null,
                     ),
                     const SizedBox(width: 4),

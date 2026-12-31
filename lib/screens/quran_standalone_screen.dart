@@ -101,7 +101,7 @@ class _QuranStandaloneScreenState extends ConsumerState<QuranStandaloneScreen> {
         appBarTitle = t.settingsTab;
         break;
       default:
-        appBarTitle = 'Ibadia Quran';
+        appBarTitle = 'Quran';
         break;
     }
 

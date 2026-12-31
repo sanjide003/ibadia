@@ -8,10 +8,12 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../core/config/app_branding.dart';
+import '../core/config/app_flavor.dart';
 import '../core/l10n/app_strings.dart';
 import '../services/media_library_bridge.dart';
 import '../services/media_library_models.dart';
 import '../services/media_library_service.dart';
+import 'standalone_apps_sheet.dart';
 import 'web_pwa_widgets.dart';
 
 Future<String?> showMediaRenameDialog(
@@ -1698,6 +1700,14 @@ Future<bool> showPdfLockFlow(
   required MediaLibraryItem item,
   required String displayTitle,
 }) async {
+  if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+    await launchFullAnyFileStudio(
+      context,
+      textDirection: strings.textDirection,
+      featureLabel: 'PDF Lock',
+    );
+    return false;
+  }
   if (!MediaLibraryBridge.instance.isPdfSecuritySupported) {
     showTopForegroundNotice(
       context,
@@ -1869,6 +1879,14 @@ Future<bool> showPdfRemovePasswordFlow(
   required String displayTitle,
   String? knownPassword,
 }) async {
+  if (!AppFlavorConfig.currentSpec.canEditAnyFile) {
+    await launchFullAnyFileStudio(
+      context,
+      textDirection: strings.textDirection,
+      featureLabel: 'PDF Unlock',
+    );
+    return false;
+  }
   if (!MediaLibraryBridge.instance.isPdfSecuritySupported) {
     showTopForegroundNotice(
       context,

@@ -46,6 +46,10 @@ class AppFlavorSpec {
 
   bool get isFullSuite => flavor == AppFlavor.full;
 
+  /// Full AnyFile editing, Document Scanner (OpenCV), and PDFBox tools are
+  /// bundled strictly inside the standalone AnyFile app to keep Ibadia small.
+  bool get canEditAnyFile => needsOpenCv && needsPdfBox;
+
   /// Canonical web PWA URL on the shared Vercel domain.
   String get webUrl {
     final base = AppBranding.webAppUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -111,15 +115,15 @@ class AppFlavorConfig {
       themeColorHex: _brandHex,
       accentColor: _brandEmerald,
       description:
-          'Complete suite with Quran, Prayer Times, Tajweed, AnyFile, Whiteboard, and Arabi-Malayalam.',
+          'Complete suite with Quran, Prayer Times, Tajweed, lightweight AnyFile viewer (with PDF Mask), Whiteboard, and Arabi-Malayalam.',
       icon: Icons.mosque_rounded,
-      needsOpenCv: true,
-      needsPdfBox: true,
+      needsOpenCv: false,
+      needsPdfBox: false,
     ),
     AppFlavorSpec(
       flavor: AppFlavor.quran,
       id: 'quran',
-      displayName: 'Ibadia Quran',
+      displayName: 'Quran',
       shortName: 'Quran',
       subpath: 'quran',
       androidPackageId: 'com.ibadia.quran',
@@ -135,7 +139,7 @@ class AppFlavorConfig {
     AppFlavorSpec(
       flavor: AppFlavor.tajweed,
       id: 'tajweed',
-      displayName: 'Ibadia Tajweed',
+      displayName: 'Tajweed',
       shortName: 'Tajweed',
       subpath: 'tajweed',
       androidPackageId: 'com.ibadia.tajweed',
@@ -151,7 +155,7 @@ class AppFlavorConfig {
     AppFlavorSpec(
       flavor: AppFlavor.anyfile,
       id: 'anyfile',
-      displayName: 'Ibadia AnyFile',
+      displayName: 'AnyFile',
       shortName: 'AnyFile',
       subpath: 'anyfile',
       androidPackageId: 'com.ibadia.anyfile',
@@ -159,7 +163,7 @@ class AppFlavorConfig {
       themeColorHex: _brandHex,
       accentColor: _brandEmerald,
       description:
-          'All-in-one PDF, Word, Excel, PowerPoint, Image, Scanner, Audio, and Video studio.',
+          'Full studio for PDF, Word, Excel, PowerPoint, Image editing, Document Scanner, Audio, and Video.',
       icon: Icons.folder_copy_rounded,
       needsOpenCv: true,
       needsPdfBox: true,
@@ -167,7 +171,7 @@ class AppFlavorConfig {
     AppFlavorSpec(
       flavor: AppFlavor.whiteboard,
       id: 'whiteboard',
-      displayName: 'Ibadia Whiteboard',
+      displayName: 'Whiteboard',
       shortName: 'Whiteboard',
       subpath: 'whiteboard',
       androidPackageId: 'com.ibadia.whiteboard',
@@ -183,7 +187,7 @@ class AppFlavorConfig {
     AppFlavorSpec(
       flavor: AppFlavor.arabiMalayalam,
       id: 'arabi-malayalam',
-      displayName: 'Ibadia Arabi-Malayalam',
+      displayName: 'Arabi-Malayalam',
       shortName: 'Arabi-Mal',
       subpath: 'arabi-malayalam',
       androidPackageId: 'com.ibadia.arabimalayalam',

@@ -14,6 +14,7 @@ import '../services/media_library_models.dart';
 import '../services/ooxml_pptx_engine.dart';
 import '../services/studio_pdf_export.dart';
 import '../widgets/media_library_dialogs.dart';
+import '../widgets/standalone_apps_sheet.dart';
 import '../widgets/studio_canvas_controls.dart';
 import '../widgets/web_pwa_widgets.dart';
 
@@ -22,6 +23,7 @@ class PptStudioScreen extends ConsumerStatefulWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const PptStudioScreen({
     super.key,
@@ -29,6 +31,7 @@ class PptStudioScreen extends ConsumerStatefulWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -1183,20 +1186,27 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              Text(_dirty ? 'Unsaved changes' : 'PowerPoint Studio', style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82))),
+              Text(
+                widget.readOnly
+                    ? 'View only · AnyFile'
+                    : (_dirty ? 'Unsaved changes' : 'PowerPoint Studio'),
+                style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.82)),
+              ),
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Undo',
-              icon: const Icon(Icons.undo_rounded, size: 20),
-              onPressed: _deck == null || _undoStack.isEmpty ? null : _undo,
-            ),
-            IconButton(
-              tooltip: 'Redo',
-              icon: const Icon(Icons.redo_rounded, size: 20),
-              onPressed: _deck == null || _redoStack.isEmpty ? null : _redo,
-            ),
+            if (!widget.readOnly) ...[
+              IconButton(
+                tooltip: 'Undo',
+                icon: const Icon(Icons.undo_rounded, size: 20),
+                onPressed: _deck == null || _undoStack.isEmpty ? null : _undo,
+              ),
+              IconButton(
+                tooltip: 'Redo',
+                icon: const Icon(Icons.redo_rounded, size: 20),
+                onPressed: _deck == null || _redoStack.isEmpty ? null : _redo,
+              ),
+            ],
             IconButton(
               tooltip: _isLandscape ? 'Portrait View' : 'Landscape View',
               icon: Icon(
@@ -1205,11 +1215,12 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
               ),
               onPressed: _deck == null ? null : _toggleLandscape,
             ),
-            IconButton(
-              tooltip: 'Layers',
-              icon: const Icon(Icons.layers_rounded, size: 20),
-              onPressed: _deck == null ? null : _openLayersSheet,
-            ),
+            if (!widget.readOnly)
+              IconButton(
+                tooltip: 'Layers',
+                icon: const Icon(Icons.layers_rounded, size: 20),
+                onPressed: _deck == null ? null : _openLayersSheet,
+              ),
             IconButton(
               tooltip: 'Export PDF / PNG',
               icon: const Icon(Icons.file_download_rounded, size: 21),
@@ -1251,13 +1262,28 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                 ),
               ],
             ),
-            IconButton(
-              tooltip: strings.anyFileSaveTitle,
-              icon: _saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.save_rounded),
-              onPressed: _deck == null || _saving ? null : _saveDeck,
-            ),
+            if (widget.readOnly)
+              TextButton.icon(
+                onPressed: () => launchFullAnyFileStudio(
+                  context,
+                  textDirection: strings.textDirection,
+                  featureLabel: 'PowerPoint Editor',
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: const Icon(Icons.edit_rounded, size: 17),
+                label: const Text('Edit'),
+              )
+            else
+              IconButton(
+                tooltip: strings.anyFileSaveTitle,
+                icon: _saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.save_rounded),
+                onPressed: _deck == null || _saving ? null : _saveDeck,
+              ),
           ],
         ),
         body: _loading
@@ -1266,14 +1292,14 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                 ? _buildLegacyFallback(strings, cs)
                 : Column(
                     children: [
-                      if (_focusMode && _selectedEl != null) _buildFocusEditBar(isDark),
+                      if (!widget.readOnly && _focusMode && _selectedEl != null) _buildFocusEditBar(isDark),
                       if (!_focusMode && _deck!.complexFeatures.isNotEmpty) _buildComplexBanner(strings, isDark),
-                      _buildToolbar(strings, isDark, cs),
+                      if (!widget.readOnly) _buildToolbar(strings, isDark, cs),
                       Expanded(
                         child: Stack(
                           children: [
                             _buildSlideStage(isDark),
-                            if (_showNudgePad && _selectedEl != null && !_isElLocked(_selectedEl!))
+                            if (!widget.readOnly && _showNudgePad && _selectedEl != null && !_isElLocked(_selectedEl!))
                               Positioned(
                                 right: 12,
                                 bottom: 12,
@@ -1282,7 +1308,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
                           ],
                         ),
                       ),
-                      if (_selectedEl != null) _buildSelectionBar(isDark, cs),
+                      if (!widget.readOnly && _selectedEl != null) _buildSelectionBar(isDark, cs),
                       _buildThumbStrip(strings, isDark, cs),
                       if (_showNotes) _buildNotesPanel(strings, isDark, cs),
                     ],
@@ -1770,23 +1796,29 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
           angle: el.rotationDeg * math.pi / 180.0,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (_focusMode) return;
-              _enterSelection(index, lockFocus: !locked);
-            },
-            onDoubleTap: () {
-              if (locked) {
-                _showLockedNotice();
-                return;
-              }
-              if (el is PptxTextElement) {
-                _editTextElementDialog(el);
-              } else if (el is PptxImageElement) {
-                if (!_focusMode) _enterSelection(index, lockFocus: true);
-                setState(() => _cropMode = !_cropMode);
-              }
-            },
-            onPanStart: (_) {
+            onTap: widget.readOnly
+                ? null
+                : () {
+                    if (_focusMode) return;
+                    _enterSelection(index, lockFocus: !locked);
+                  },
+            onDoubleTap: widget.readOnly
+                ? null
+                : () {
+                    if (locked) {
+                      _showLockedNotice();
+                      return;
+                    }
+                    if (el is PptxTextElement) {
+                      _editTextElementDialog(el);
+                    } else if (el is PptxImageElement) {
+                      if (!_focusMode) _enterSelection(index, lockFocus: true);
+                      setState(() => _cropMode = !_cropMode);
+                    }
+                  },
+            onPanStart: widget.readOnly
+                ? null
+                : (_) {
               if (locked) {
                 _showLockedNotice();
                 return;
@@ -1797,7 +1829,7 @@ class _PptStudioScreenState extends ConsumerState<PptStudioScreen> {
               setState(() => _isDraggingElement = true);
             },
             onPanUpdate: (d) {
-              if (locked || blockedByFocus) return;
+              if (widget.readOnly || locked || blockedByFocus) return;
               setState(() {
                 el.xPt += d.delta.dx / scaleX;
                 el.yPt += d.delta.dy / scaleY;

@@ -212,6 +212,27 @@ Future<void> showStandaloneAppsSheet(BuildContext context) async {
   );
 }
 
+/// Launches the standalone **AnyFile** studio app (APK if installed, otherwise
+/// Web PWA) for full editing, Document Scanner (OpenCV), and PDFBox tools.
+Future<void> launchFullAnyFileStudio(
+  BuildContext context, {
+  required TextDirection textDirection,
+  String? featureLabel,
+}) async {
+  final res = await SuiteLinksBridge.instance.launchModule(AppFlavor.anyfile);
+  if (!context.mounted) return;
+  if (res == SuiteLaunchTarget.failed) {
+    showTopForegroundNotice(
+      context,
+      message: featureLabel != null && featureLabel.isNotEmpty
+          ? 'Open AnyFile app to use $featureLabel.'
+          : 'Could not open AnyFile.',
+      textDirection: textDirection,
+      isError: true,
+    );
+  }
+}
+
 Widget _buildSheetBody(BuildContext context, ScrollController scrollCtrl) {
   return _StandaloneAppsSheetContent(scrollController: scrollCtrl);
 }

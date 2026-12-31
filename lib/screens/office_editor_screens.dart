@@ -18,6 +18,7 @@ class ExcelEditorScreen extends StatelessWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const ExcelEditorScreen({
     super.key,
@@ -25,6 +26,7 @@ class ExcelEditorScreen extends StatelessWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -38,6 +40,7 @@ class ExcelEditorScreen extends StatelessWidget {
       initialMeta: initialMeta,
       initialBytes: resolvedBytes,
       isNewUnsaved: isNewUnsaved,
+      readOnly: readOnly,
     );
   }
 }
@@ -49,6 +52,7 @@ class WordTextEditorScreen extends StatelessWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const WordTextEditorScreen({
     super.key,
@@ -56,6 +60,7 @@ class WordTextEditorScreen extends StatelessWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -69,6 +74,7 @@ class WordTextEditorScreen extends StatelessWidget {
       initialMeta: initialMeta,
       initialBytes: resolvedBytes,
       isNewUnsaved: isNewUnsaved,
+      readOnly: readOnly,
     );
   }
 }
@@ -80,6 +86,7 @@ class PptViewerEditorScreen extends StatelessWidget {
   final MediaItemMeta initialMeta;
   final Uint8List? initialBytes;
   final bool isNewUnsaved;
+  final bool readOnly;
 
   const PptViewerEditorScreen({
     super.key,
@@ -87,6 +94,7 @@ class PptViewerEditorScreen extends StatelessWidget {
     required this.initialMeta,
     this.initialBytes,
     this.isNewUnsaved = false,
+    this.readOnly = false,
   });
 
   @override
@@ -100,6 +108,7 @@ class PptViewerEditorScreen extends StatelessWidget {
       initialMeta: initialMeta,
       initialBytes: resolvedBytes,
       isNewUnsaved: isNewUnsaved,
+      readOnly: readOnly,
     );
   }
 }
