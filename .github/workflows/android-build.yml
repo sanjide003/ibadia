@@ -413,6 +413,7 @@ jobs:
         with:
           name: apk-${{ matrix.flavor }}
           path: build/flavor_out/*
+          retention-days: 7
 
   publish-release:
     needs: build-apk
